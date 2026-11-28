@@ -9,6 +9,7 @@
 //   dungeon  downstairs: three cells for secret meetings, and the door log
 //   gallery  sixteen portraits
 //   shop     where coins are spent
+//   clock    the clock tower: the great clock that runs the game, one gear for each player
 window.DP_WORLD = (function () {
   var GOLD = "#E0B040", TEAL = "#35C2B0", RED = "#E5544B", BLUE = "#6C9BF2", GREEN = "#4FBF7A", VIOLET = "#A98BEA", AMBER = "#E0893C", ROSE = "#E9A3B4";
   var CX = 900, CY = 800; // the vault in the middle of the hall
@@ -22,7 +23,7 @@ window.DP_WORLD = (function () {
   var ROOMS = {
     hall: {
       id: "hall", w: 1800, h: 1500, name: "The hall", color: "#FFFFFF",
-      floor: [[58, 162, 1742, 1440], [800, 100, 1000, 170], [800, 1430, 1000, 1490], [10, 540, 70, 740], [10, 880, 70, 1080], [1730, 540, 1790, 740], [1730, 880, 1790, 1080]],
+      floor: [[58, 162, 1742, 1440], [800, 100, 1000, 170], [800, 1430, 1000, 1490], [1250, 1430, 1450, 1490], [10, 540, 70, 740], [10, 880, 70, 1080], [1730, 540, 1790, 740], [1730, 880, 1790, 1080]],
       blocks: [{ c: [CX, CY, 176] }, [316, 330, 404, 446], [1396, 330, 1484, 446], [316, 1090, 404, 1206], [1396, 1090, 1484, 1206], [60, 1270, 300, 1440], [1500, 160, 1742, 330]],
       doors: [
         { to: "arena", zone: [800, 96, 1000, 126], center: [900, 110], arrive: [900, 240] },
@@ -31,6 +32,7 @@ window.DP_WORLD = (function () {
         { to: "studio", zone: [1766, 540, 1794, 740], center: [1782, 640], arrive: [1660, 640] },
         { to: "gallery", zone: [1766, 880, 1794, 1080], center: [1782, 980], arrive: [1660, 980] },
         { to: "shop", zone: [800, 1464, 1000, 1494], center: [900, 1480], arrive: [900, 1360] },
+        { to: "clock", zone: [1250, 1464, 1450, 1494], center: [1350, 1480], arrive: [1350, 1370] },
       ],
       spots: [],
     },
@@ -100,6 +102,15 @@ window.DP_WORLD = (function () {
       blocks: [[200, 290, 860, 394], [80, 600, 330, 706], [930, 700, 1200, 900]],
       doors: [{ to: "hall", zone: [990, 96, 1190, 126], center: [1090, 110], arrive: [1090, 240] }],
       spots: [{ at: [530, 450], mark: [530, 292], label: "See what is for sale", scene: "shop" }],
+    },
+    // The clock tower: the inside of the great clock. Its dial is the back wall, seen from behind; the mechanism turns
+    // in a pit in the middle of the floor, one small gear for each player; a pendulum swings far below a glass well.
+    clock: {
+      id: "clock", w: 1300, h: 1000, name: "Clock tower", color: "#E3A857",
+      floor: [[58, 190, 1242, 935], [550, 930, 750, 990]],
+      blocks: [{ c: [650, 545, 284] }, { c: [222, 805, 102] }, [40, 196, 278, 440], [1140, 184, 1252, 492], [872, 684, 1208, 888]],
+      doors: [{ to: "hall", zone: [550, 964, 750, 994], center: [650, 980], arrive: [650, 880] }],
+      spots: [{ at: [650, 872], mark: [650, 812], label: "Read the clock", scene: "clock" }],
     },
   };
   // Where each portrait hangs in the gallery: eight on the back wall, four on each standing panel.
@@ -272,11 +283,11 @@ window.DP_WORLD = (function () {
 
   var exits = {
     hall: 'Hall', arena: 'Arena', puzzle: 'Puzzle room', betting: 'Betting room', studio: 'Broadcast',
-    gallery: 'Gallery', dungeon: 'Dungeon', shop: 'Shop', sky: 'Observatory'
+    gallery: 'Gallery', dungeon: 'Dungeon', shop: 'Shop', sky: 'Observatory', clock: 'Clock tower'
   };
   var signColors = {
     hall: '#e0d4b7', arena: '#ddc188', puzzle: '#c6b6de', betting: '#abceb5', studio: '#deb0a3',
-    gallery: '#d3b0ba', dungeon: '#d3ae83', shop: '#a9c8be', sky: '#b5cce0'
+    gallery: '#d3b0ba', dungeon: '#d3ae83', shop: '#a9c8be', sky: '#b5cce0', clock: '#e8c48e'
   };
 
   // Tapping a label and tapping the visible passage lead to the same threshold.
@@ -401,6 +412,106 @@ window.DP_WORLD = (function () {
     shopOpen = !!open;
   }
 
+  // ---------- the clock tower: the live mechanism ----------
+  // Every player is a small gear around the great wheel. A player still in turns; an eliminated player's gear has stopped.
+  var clockInfo = { seats: [], you: 0, stage: 0, stages: 0, endsAt: "", open: false };
+  function setClock(info) { clockInfo = info || clockInfo; }
+  function clockKey() {
+    return clockInfo.seats.map(function (s) { return s.out ? "x" : "o"; }).join("") + clockInfo.you + clockInfo.stage + clockInfo.endsAt + clockInfo.open + Math.floor(Date.now() / 60000);
+  }
+  function gearPath(r, teeth, depth) {
+    var d = "", n = teeth * 4;
+    for (var i = 0; i < n; i++) {
+      var a = 2 * Math.PI * i / n, rr = r + ((i % 4 === 1 || i % 4 === 2) ? depth : 0);
+      d += (i ? "L" : "M") + (rr * Math.cos(a)).toFixed(1) + " " + (rr * Math.sin(a)).toFixed(1);
+    }
+    return d + "Z";
+  }
+  function spin(cx, cy, secs, reverse, inner, steps) {
+    return '<g style="transform-origin:' + cx + 'px ' + cy + 'px;animation:' + (reverse ? 'dp-ccw ' : 'dp-cw ') + secs + 's ' + (steps ? 'steps(' + steps + ') ' : 'linear ') + 'infinite">' + inner + '</g>';
+  }
+  function estateTime() {
+    var t = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+    return { h: t.getHours() % 12, m: t.getMinutes(), s: t.getSeconds() };
+  }
+  function closesAt() {
+    if (!clockInfo.endsAt) return "";
+    var d = new Date(clockInfo.endsAt);
+    if (isNaN(d)) return "";
+    return d.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+  }
+  function plaque(x, y, top, big) {
+    return panel(x, y, 132, 78, 6, '#1d160c', ' stroke="#c9a14a" stroke-width="2.5"') +
+      panel(x + 6, y + 6, 120, 66, 4, 'none', ' stroke="#c9a14a" stroke-opacity=".35" stroke-width="1"') +
+      lettering(x + 66, y + 30, top, 15, '#c9a14a', 'middle', '3') + lettering(x + 66, y + 58, big, 24, '#f3d98f', 'middle', '1');
+  }
+  function clockFixtures() {
+    var o = '', CX0 = 650, CY0 = 545, i, a;
+    // the hands, dark iron against the glowing glass; from inside the tower they turn the other way
+    var t = estateTime(), mAng = (t.m + t.s / 60) * 6, hAng = (t.h + t.m / 60) * 30;
+    var hand = function (len, w, ang, secs) {
+      return '<g transform="rotate(' + (-ang).toFixed(2) + ' 650 -70)">' + spin(650, -70, secs, true,
+        '<path d="M' + (650 - w) + ' -70 L650 ' + (-70 + len) + ' L' + (650 + w) + ' -70Z" fill="#1c140b"/><path d="M650 -70 L650 ' + (-70 + len - 18) + '" stroke="#5a4528" stroke-width="2"/>' +
+        '<circle cx="650" cy="' + (-70 + len - 34) + '" r="' + (w + 3) + '" fill="#1c140b"/>') + '</g>';
+    };
+    o += '<clipPath id="ck-dial"><circle cx="650" cy="-70" r="248"/></clipPath><g clip-path="url(#ck-dial)">' + hand(150, 9, hAng + 180, 43200) + hand(232, 6, mAng + 180, 3600) + '</g>';
+    // the great wheel
+    var wheel = '<path d="' + gearPath(150, 72, 8) + '" transform="translate(650 545)" fill="#9c7536"/>' +
+      '<path d="' + gearPath(146, 72, 8) + '" transform="translate(650 545)" fill="url(#ck-brass)"/>' +
+      '<circle cx="650" cy="545" r="126" fill="none" stroke="#6e4f22" stroke-width="7"/><circle cx="650" cy="545" r="118" fill="#140f0a" fill-opacity=".55"/>';
+    for (i = 0; i < 6; i++) {
+      a = i * 60;
+      wheel += '<g transform="rotate(' + a + ' 650 545)"><path d="M638 545 L640 432 Q650 424 660 432 L662 545Z" fill="url(#ck-brass)" stroke="#6e4f22" stroke-width="1.5"/></g>';
+    }
+    wheel += '<circle cx="650" cy="545" r="46" fill="url(#ck-brass)" stroke="#6e4f22" stroke-width="3"/><circle cx="650" cy="545" r="36" fill="none" stroke="#6e4f22" stroke-width="1.5"/>' +
+      '<path id="ck-ring" d="M650 515 a30 30 0 1 1 -0.1 0" fill="none"/>' +
+      '<text font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="10" letter-spacing="3.2" fill="#4a3415"><textPath href="#ck-ring">CRANE &amp; SONS · 1888 ·</textPath></text>' +
+      '<circle cx="650" cy="545" r="12" fill="#3a2a14"/><circle cx="646" cy="541" r="4" fill="#fff2c4" fill-opacity=".7"/>';
+    o += '<circle cx="656" cy="556" r="156" fill="#000" fill-opacity=".45"/>' + spin(650, 545, 360, false, wheel);
+    // the escape wheel and its anchor, ticking at the top of the pit
+    var esc = '<path d="' + gearPath(19, 15, 6) + '" transform="translate(650 324)" fill="url(#ck-brass)" stroke="#6e4f22" stroke-width="1.5"/><circle cx="650" cy="324" r="6" fill="#3a2a14"/>';
+    o += spin(650, 324, 30, false, esc, 30);
+    o += '<g style="transform-origin:650px 292px;animation:dp-rock 1s ease-in-out infinite alternate"><path d="M650 292 L632 312 M650 292 L668 312" stroke="#2a2016" stroke-width="6" stroke-linecap="round" fill="none"/><path d="M650 292 L632 312 M650 292 L668 312" stroke="#c9a14a" stroke-width="2.6" stroke-linecap="round" fill="none"/><circle cx="650" cy="292" r="5.5" fill="#c9a14a"/></g>';
+    // sixteen gears, one for each player, around the great wheel
+    var seats = clockInfo.seats.length ? clockInfo.seats : Array.from({ length: 16 }, function (_, k) { return { number: k + 1, out: 0 }; });
+    seats.slice(0, 16).forEach(function (st, k) {
+      var ang = (k * 22.5 + 11.25) * Math.PI / 180, gx = 650 + 176 * Math.sin(ang), gy = 545 - 176 * Math.cos(ang);
+      var me = st.number === clockInfo.you, dead = !!st.out;
+      var fill = dead ? '#3b3f40' : me ? 'url(#ck-gold)' : 'url(#ck-brass)';
+      var g = '<path d="' + gearPath(23, 12, 6) + '" transform="translate(' + gx.toFixed(1) + ' ' + gy.toFixed(1) + ')" fill="' + fill + '" stroke="' + (dead ? '#1d2122' : '#6e4f22') + '" stroke-width="1.5"/>' +
+        '<circle cx="' + gx.toFixed(1) + '" cy="' + gy.toFixed(1) + '" r="13" fill="' + (dead ? '#202425' : '#2a1d0e') + '"/>';
+      o += '<circle cx="' + (gx + 4).toFixed(1) + '" cy="' + (gy + 6).toFixed(1) + '" r="27" fill="#000" fill-opacity=".4"/>';
+      o += dead ? g : spin(gx.toFixed(1), gy.toFixed(1), 57.6, true, g);
+      if (me) o += '<circle cx="' + gx.toFixed(1) + '" cy="' + gy.toFixed(1) + '" r="33" fill="none" stroke="#ffd36a" stroke-width="2.5" stroke-dasharray="4 5" style="transform-origin:' + gx.toFixed(1) + 'px ' + gy.toFixed(1) + 'px;animation:dp-cw 20s linear infinite"/>';
+      o += lettering(gx, gy + 5.5, st.number, 15, dead ? '#6f7778' : me ? '#ffe7a3' : '#f1dca6');
+      if (dead) o += '<path d="M' + (gx - 9) + ' ' + (gy - 9) + 'l18 18m0 -18l-18 18" stroke="#c4473d" stroke-width="3" stroke-linecap="round"/>';
+    });
+    // the pendulum, far below the glass well
+    o += '<clipPath id="ck-well"><circle cx="222" cy="805" r="82"/></clipPath><g clip-path="url(#ck-well)">' +
+      '<path d="M222 805h1" stroke="#c9a14a" stroke-width="3" style="transform-origin:222px 805px;animation:dp-rod 1.6s ease-in-out infinite alternate"/>' +
+      '<g style="animation:dp-swing 1.6s ease-in-out infinite alternate"><circle cx="222" cy="805" r="20" fill="#ffd36a" fill-opacity=".18"/><circle cx="222" cy="805" r="14" fill="url(#ck-brass)" stroke="#6e4f22" stroke-width="1.5"/><circle cx="218" cy="801" r="4" fill="#fff2c4" fill-opacity=".8"/></g>' +
+      '<circle cx="222" cy="805" r="4" fill="#c9a14a"/></g>';
+    // dust in the light
+    for (i = 0; i < 14; i++) {
+      var dx = 470 + ((i * 97) % 360), dy = 220 + ((i * 53) % 600);
+      o += '<circle cx="' + dx + '" cy="' + dy + '" r="' + (1.2 + (i % 3) * 0.6) + '" fill="#ffe7b0" style="animation:dp-mote ' + (9 + i % 5) + 's ease-in-out ' + (-i * 1.3) + 's infinite alternate"/>';
+    }
+    // two plaques on the wall: which stage, and when it closes
+    var open = clockInfo.open && clockInfo.stage;
+    o += plaque(56, 60, open ? 'STAGE' : 'THE CLOCK', open ? clockInfo.stage + ' of ' + clockInfo.stages : 'is waiting');
+    o += plaque(1112, 60, open ? 'CLOSES · ET' : 'NEXT GAME', open ? (closesAt() || 'soon') : 'soon');
+    return '<defs><linearGradient id="ck-brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6df9c"/><stop offset=".5" stop-color="#d0a85c"/><stop offset="1" stop-color="#8a6230"/></linearGradient>' +
+      '<linearGradient id="ck-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#ffd36a"/><stop offset="1" stop-color="#c98a1f"/></linearGradient></defs>' + o;
+  }
+
+  // the stairs up to the clock tower, in the hall's bottom wall
+  function hallClockDoor() {
+    return '<defs><linearGradient id="ck-st" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14232a"/><stop offset="1" stop-color="#3c4e4e"/></linearGradient></defs>' +
+      panel(1244, 1438, 212, 62, 0, '#11191b') + panel(1256, 1438, 188, 62, 0, 'url(#ck-st)') +
+      panel(1244, 1438, 12, 62, 0, '#a8b4ad') + panel(1444, 1438, 12, 62, 0, '#2b393a') +
+      line('M1262 1443h176', '#e3c79a', 3) + line('M1262 1460h176M1262 1474h176M1262 1488h176', '#6b7d74', 2);
+  }
+
   function vaultSet() {
     var out = panel(404, 480, 692, 314, 6, '#10171b', ' stroke="#2c3940" stroke-width="2"') +
       line('M404 794H1096', '#d4b471', 3, 0.7);
@@ -434,7 +545,8 @@ window.DP_WORLD = (function () {
   }
 
   function fixtures(id) {
-    if (id === 'hall') return positions(); // the hall picture itself now has six doors, not eight
+    if (id === 'hall') return positions() + hallClockDoor(); // six doors in the picture, and the stairs up to the clock tower
+    if (id === 'clock') return clockFixtures();
     if (id === 'arena') return ''; // Night 1's vaults are painted into their own picture of the arena
     if (id === 'betting') return betStage ? oddsBoard() : payoffBoard();
     if (id === 'studio') return '<circle cx="581" cy="82" r="6" fill="#e0a099"/>' + lettering(663, 93, 'ON AIR', 30, '#f0d3c6', 'middle', '3');
@@ -466,7 +578,7 @@ window.DP_WORLD = (function () {
 
   var roomsDrawn = {};
   function svg(id) {
-    var drawn = id === 'arena' ? id + ':' + arenaSet : id === 'shop' ? id + ':' + shopOpen : id === 'betting' ? id + ':' + betStage : id;
+    var drawn = id === 'arena' ? id + ':' + arenaSet : id === 'shop' ? id + ':' + shopOpen : id === 'betting' ? id + ':' + betStage : id === 'clock' ? id + ':' + clockKey() : id;
     if (!roomsDrawn[drawn]) {
       var room = ROOMS[id];
       roomsDrawn[drawn] = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + room.w + ' ' + room.h +
@@ -571,6 +683,6 @@ window.DP_WORLD = (function () {
 
   return {
     ROOMS: ROOMS, CELLS: CELLS, CX: CX, CY: CY, HUB: "hall",
-    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
+    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, setClock: setClock, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
   };
 })();

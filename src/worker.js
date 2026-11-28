@@ -32,7 +32,7 @@ const SECURITY_HEADERS = {
 const MESSAGE_MAX = 600;
 const MESSAGE_GAP_MS = 700;
 const AVATAR_LIMITS = { s: 6, h: 24, c: 9, g: 4, b: 5, m: 4, o: 9, t: 4, x: 9, e: 2, f: 2 };
-const WORLD_ROOMS = ["hall", "arena", "puzzle", "betting", "studio", "sky", "dungeon", "gallery", "shop"];
+const WORLD_ROOMS = ["hall", "arena", "puzzle", "betting", "studio", "sky", "dungeon", "gallery", "shop", "clock"];
 // The three cells in the dungeon, as rectangles of its floor. public/world.js draws the same ones.
 const CELLS = [[90, 162, 470, 462], [560, 162, 940, 462], [1030, 162, 1410, 462]];
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1503,6 +1503,7 @@ export class Game extends DurableObject {
       status: night.status,
       endsAt: night.endsAt || "",
       stage: night.stage,
+      stages: night.stages,
       opened: night.status === "open" && !!row && !!this.ladderSealOf(inv.number, night.stage),
       // has this player ever submitted cards in this game? Then they have had the rules, whatever their phone
       // remembers: a private tab forgets, and must not send them back to the attendant.

@@ -31,7 +31,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -1171,6 +1171,20 @@
       },
     },
 
+    // The clock tower's page: how long this stage has left, what comes after, and a gear for every player.
+    clock: {
+      html: function () {
+        return (
+          '<section class="screen room page" style="--place: ' + PLACES.clock.color + '">' + backdrop("clock") +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">← Back</button><h1>' + PLACES.clock.title + "</h1></header>" +
+          '<div class="sched" id="clockpage"></div></section>'
+        );
+      },
+      mount: function () {
+        (hall ? Promise.resolve() : loadHall()).then(drawClock).catch(function (err) { toast(err.message); });
+      },
+    },
+
     shop: {
       html: function () {
         return (
@@ -1604,6 +1618,7 @@
     dungeon: ic("M4 4h16v16H4zM8 4v16M12 4v16M16 4v16"),
     gallery: ic("M4 3h16v18H4zM7.5 6.5h9v11h-9z", '<circle cx="12" cy="10.5" r="1.6" fill="currentColor"/>'),
     shop: ic("M4 9h16l-1.5 11h-13zM8 9V7a4 4 0 0 1 8 0v2"),
+    clock: ic("M12 7v5l3 2", '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/>'),
     whispers: ic("M3 5h18v14H3zM3.5 6l8.5 7 8.5-7"),
     study: ic("M4 5h16v11H10l-4 4v-4H4zM10 9a2 2 0 1 1 3 1.7c-.6.4-1 .8-1 1.5", '<circle cx="12" cy="14.2" r="0.9" fill="currentColor"/>'),
     standings: ic("M3 21h18M5 18v-6h4v6m1 0V6h4v12m1 0v-9h4v9"),
@@ -1628,6 +1643,7 @@
     dungeon: { title: "Dungeon", color: "#E0893C" },
     gallery: { title: "Gallery", color: "#E9A3B4" },
     shop: { title: "The shop", color: "#35C2B0" },
+    clock: { title: "Clock tower", color: "#E3A857" },
     whispers: { title: "Messages", color: "#35C2B0", art: "hall" },
     study: { title: "Ask the GM", color: "#E5544B", art: "hall" },
     board: { title: "Notice board", color: "#6C9BF2", art: "hall" },
@@ -1690,6 +1706,7 @@
     puzzle: { name: "Attendant", at: [812, 338], look: { s: 1, h: 8, c: 1, e: 1, m: 0, o: 8, t: 3 } },
     arena: { name: "Attendant", at: [905, 965], look: { f: 1, s: 2, h: 11, c: 1, m: 0, o: 8, t: 3 } },
     shop: { name: "Shopkeeper", at: [640, 282], look: { f: 1, s: 0, h: 13, c: 1, b: 4, m: 2, o: 8, t: 3 } },
+    clock: { name: "Clockkeeper", at: [800, 880], look: { s: 1, h: 4, c: 1, e: 1, b: 1, m: 3, o: 8, t: 3 } },
   };
 
   // Has a game begun that this player has not been told about?
@@ -1755,6 +1772,12 @@
       if (hall.out) return { text: "Game " + n.n + " is being played at the vaults.", act: ["introRules", "Show me the rules"] };
       if (n.opened) return { text: "Your two vaults are sealed. The result comes when the vaults close.", act: ["introRules", "The rules again"] };
       return { text: "The vaults are open. Walk up to them when you are ready to open two.", act: ["introRules", "The rules again"] };
+    }
+    if (id === "clock") {
+      var cl = clockState();
+      return cl.open
+        ? { text: "Stage " + cl.stage + " closes at " + cl.closes + " ET, " + cl.left + " from now. Every gear in the pit is a player. When a player is eliminated, their gear stops.", go: ["clock", "Read the clock"] }
+        : { text: "This clock runs the game. Every gear in the pit is a player. When a player is eliminated, their gear stops.", go: ["clock", "Read the clock"] };
     }
     if (id === "shop" && trapsOn()) {
       var tp = hall.traps;
@@ -2438,7 +2461,9 @@
     WORLD.setArena(n ? n.game : "");
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
-    return (n ? n.game + ":" + n.status : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    var cl = clockState();
+    WORLD.setClock({ seats: (hall && hall.seats) || [], you: hall ? hall.you : 0, stage: cl.stage, stages: cl.stages, endsAt: cl.endsAt, open: cl.open });
+    return (n ? n.game + ":" + n.status + ":" + n.stage : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
@@ -4434,6 +4459,82 @@
           (n.opened ? "<p>You have already opened your vaults.</p>"
             : n.canBuy ? '<button type="button" class="btn" data-act="clueBuy">Buy a clue for ' + price + "</button>"
             : "<p>You do not have " + price + ".</p>") + "</div>") + purse;
+  }
+
+  // ----- the clock tower -----
+  function clockState() {
+    var n = hall && hall.night, open = !!(n && n.status === "open" && n.endsAt);
+    var end = open ? new Date(n.endsAt) : null, ms = end ? end - Date.now() : 0;
+    var left = ms > 0 ? (ms >= 36e5 ? Math.floor(ms / 36e5) + (Math.floor(ms / 36e5) === 1 ? " hour" : " hours") + (ms % 36e5 >= 6e4 ? " " + Math.floor((ms % 36e5) / 6e4) + " min" : "") : Math.max(1, Math.ceil(ms / 6e4)) + " min") : "moments";
+    return {
+      open: open, stage: n ? n.stage || 0 : 0, stages: n ? n.stages || 5 : 0, endsAt: n ? n.endsAt || "" : "", ms: ms, left: left,
+      closes: end ? end.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) : "",
+      game: n ? n.n : 0,
+    };
+  }
+
+  function gearSVG(size, fill, stroke, label, labelColor, spinning, mine) {
+    var d = "", teeth = 12, n = teeth * 4, r = 23, dep = 6;
+    for (var i = 0; i < n; i++) { var a = 2 * Math.PI * i / n, rr = r + ((i % 4 === 1 || i % 4 === 2) ? dep : 0); d += (i ? "L" : "M") + (32 + rr * Math.cos(a)).toFixed(1) + " " + (32 + rr * Math.sin(a)).toFixed(1); }
+    return '<svg viewBox="0 0 64 64" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+      (mine ? '<circle cx="32" cy="32" r="31" fill="#ffd36a" fill-opacity=".18"/>' : "") +
+      '<g class="' + (spinning ? "ck-spin" : "") + '"><path d="' + d + 'Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.5"/></g>' +
+      '<circle cx="32" cy="32" r="14" fill="#1d150c"/><text x="32" y="38" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="17" fill="' + labelColor + '">' + label + "</text></svg>";
+  }
+
+  function drawClock() {
+    var box = $("clockpage");
+    if (!box || !hall) return;
+    var cl = clockState();
+    clearInterval(ui.clockTick);
+    // the face: a ring of the day, the hand at how much of it this stage has left
+    var frac = cl.open ? Math.max(0, Math.min(1, cl.ms / 864e5)) : 0;
+    var R = 92, C = 2 * Math.PI * R;
+    var ticks = "";
+    for (var i = 0; i < 24; i++) { var a = i * 15 * Math.PI / 180; ticks += '<path d="M' + (120 + 104 * Math.sin(a)).toFixed(1) + " " + (120 - 104 * Math.cos(a)).toFixed(1) + "L" + (120 + (i % 6 ? 98 : 94) * Math.sin(a)).toFixed(1) + " " + (120 - (i % 6 ? 98 : 94) * Math.cos(a)).toFixed(1) + '" stroke="#c9a14a" stroke-width="' + (i % 6 ? 1.5 : 3) + '"/>'; }
+    var face = '<svg class="ck-face" viewBox="0 0 240 240" aria-hidden="true"><defs><radialGradient id="ckf"><stop offset="0" stop-color="#3a2c18"/><stop offset="1" stop-color="#140f09"/></radialGradient></defs>' +
+      '<circle cx="120" cy="120" r="116" fill="#8a6230"/><circle cx="120" cy="120" r="111" fill="url(#ckf)"/>' + ticks +
+      '<circle cx="120" cy="120" r="' + R + '" fill="none" stroke="#ffffff14" stroke-width="10"/>' +
+      '<circle cx="120" cy="120" r="' + R + '" fill="none" stroke="' + (cl.open && cl.ms < 3 * 36e5 ? "#E5544B" : "#E3A857") + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (C * frac).toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 120 120)"/>' +
+      '<text x="120" y="108" text-anchor="middle" class="ck-small">' + (cl.open ? "Stage " + cl.stage + " closes in" : "The clock is") + "</text>" +
+      '<text x="120" y="142" text-anchor="middle" class="ck-big" id="ck-count">' + (cl.open ? "" : "waiting") + "</text>" +
+      '<text x="120" y="166" text-anchor="middle" class="ck-small">' + (cl.open ? "at " + cl.closes + " ET" : "for the next game") + "</text></svg>";
+    // what comes next
+    var steps = [];
+    if (cl.open && cl.stage) {
+      for (var s = 1; s <= cl.stages; s++) steps.push({ t: "Stage " + s, sub: s < cl.stage ? "Closed" : s === cl.stage ? "Now · closes " + cl.closes + " ET" : s === cl.stages ? "The last stage of Game " + cl.game : "", state: s < cl.stage ? "ck-done" : s === cl.stage ? "ck-now" : "" });
+      if (trapsOn()) {
+        steps.splice(Math.min(4, steps.length), 0, { t: "Design your zone", sub: "Game 2 · The Labyrinth, after Stage 4", state: cl.stage > 4 ? "ck-now" : "", g2: true });
+        steps.push({ t: "The Labyrinth", sub: "Game 2 · after Stage 5. The slowest runner is eliminated.", state: "", g2: true });
+      }
+    }
+    var tl = steps.map(function (x) { return '<li class="ck-step ' + x.state + (x.g2 ? " g2" : "") + '"><i></i><div><b>' + x.t + "</b>" + (x.sub ? "<small>" + x.sub + "</small>" : "") + "</div></li>"; }).join("");
+    // a gear for every player
+    var seats = hall.seats || [];
+    var gears = seats.map(function (st) {
+      var mine = st.number === hall.you, dead = !!st.out;
+      return '<button type="button" class="ck-gear' + (dead ? " out" : "") + (mine ? " me" : "") + '" data-act="card" data-n="' + st.number + '">' +
+        gearSVG(54, dead ? "#3b3f40" : mine ? "#ffd36a" : "#d0a85c", dead ? "#1d2122" : "#6e4f22", st.number, dead ? "#6f7778" : mine ? "#ffe7a3" : "#f1dca6", !dead, mine) +
+        "<span>" + (mine ? "You" : dead ? "Out" : "") + "</span></button>";
+    }).join("");
+    var stillIn = seats.filter(function (x) { return x.avatar && !x.out; }).length;
+    box.innerHTML =
+      '<div class="ck-head">' + face + "</div>" +
+      (tl ? '<div class="ck-card"><h3>What comes next</h3><ol class="ck-tl">' + tl + "</ol></div>" : "") +
+      '<div class="ck-card"><h3>The gears</h3><p>Every gear in the pit is a player. ' + stillIn + " still turning. When a player is eliminated, their gear stops for good.</p>" +
+      '<div class="ck-gears">' + gears + "</div></div>" +
+      '<p class="ck-foot">The great clock keeps Eastern time. Every deadline in the game is set by it.</p>';
+    function tick() {
+      var el = $("ck-count");
+      if (!el) return clearInterval(ui.clockTick);
+      if (!cl.open) return;
+      var ms = new Date(cl.endsAt) - Date.now();
+      if (ms <= 0) { el.textContent = "now"; return; }
+      var h = Math.floor(ms / 36e5), m = Math.floor((ms % 36e5) / 6e4), sec = Math.floor((ms % 6e4) / 1e3);
+      el.textContent = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
+    }
+    tick();
+    ui.clockTick = setInterval(tick, 1000);
   }
 
   // ----- the trap shop: Game 2, The Labyrinth -----

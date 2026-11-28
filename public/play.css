@@ -923,3 +923,40 @@ body, body.desk { transition:none; }
 .ts-body p { margin: 0; font-size: 14px; line-height: 1.42; color: #D6D0C0; }
 .ts-buy { align-self: flex-start; margin-top: 4px; padding: 9px 16px; font-size: 15px; }
 .ts-why { font-size: 12.5px; font-weight: 700; letter-spacing: 0.06em; color: #8f8a7c; text-transform: uppercase; margin-top: 2px; }
+
+/* ----- the clock tower: the mechanism turns, the anchor rocks, the pendulum swings ----- */
+@keyframes dp-cw { to { transform: rotate(360deg); } }
+@keyframes dp-ccw { to { transform: rotate(-360deg); } }
+@keyframes dp-rock { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+@keyframes dp-swing { from { transform: translateX(-58px); } to { transform: translateX(58px); } }
+@keyframes dp-rod { from { transform: scaleX(-58); } to { transform: scaleX(58); } }
+@keyframes dp-mote { 0% { transform: translate(0, 0); opacity: 0; } 30% { opacity: 0.7; } 100% { transform: translate(18px, -60px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .map-art [style*="animation"] { animation: none !important; } }
+
+/* ----- the clock tower page ----- */
+.ck-head { display: flex; justify-content: center; padding: 18px 0 6px; }
+.ck-face { width: 240px; height: 240px; filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.6)); }
+.ck-face .ck-small { font-family: var(--label); font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; fill: #c9b88f; }
+.ck-face .ck-big { font-family: var(--label); font-weight: 700; font-size: 40px; letter-spacing: 0.02em; fill: #F7E3A0; }
+.ck-card { margin-top: 10px; padding: 16px 16px 14px; background: rgba(12, 13, 15, 0.92); border: 1px solid #ffffff1a; border-radius: 14px; }
+.ck-card h3 { margin: 0 0 8px; font-family: var(--label); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: #E3A857; }
+.ck-card > p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.5; color: #D6D0C0; }
+.ck-tl { list-style: none; margin: 0; padding: 0; }
+.ck-step { position: relative; display: flex; gap: 14px; padding: 0 0 14px; }
+.ck-step:not(:last-child)::before { content: ""; position: absolute; left: 7px; top: 18px; bottom: 0; width: 2px; background: #ffffff1f; }
+.ck-step i { flex: 0 0 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 2px #8f8a7c; }
+.ck-step.ck-done i { background: #5d5a52; box-shadow: none; }
+.ck-step.ck-now i { background: #E3A857; box-shadow: 0 0 0 4px rgba(227, 168, 87, 0.25); }
+.ck-step.g2 i { box-shadow: inset 0 0 0 2px #4FBF7A; }
+.ck-step b { display: block; font-size: 15.5px; color: #F1EAD6; }
+.ck-step.ck-done b { color: #8f8a7c; }
+.ck-step.ck-now b { color: #F7E3A0; }
+.ck-step small { display: block; margin-top: 2px; font-size: 13px; color: #9aa39f; }
+.ck-step.g2 b { color: #9fdcb2; }
+.ck-gears { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; }
+.ck-gear { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border: 0; background: none; cursor: pointer; }
+.ck-gear span { min-height: 15px; font-family: var(--label); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ffd36a; }
+.ck-gear.out span { color: #c4473d; }
+.ck-gear .ck-spin { transform-origin: 32px 32px; animation: dp-ccw 12s linear infinite; }
+.ck-gear.me .ck-spin { animation-duration: 6s; }
+.ck-foot { margin: 14px 4px 24px; font-size: 12.5px; color: #8f8a7c; text-align: center; }
