@@ -52,7 +52,7 @@ back = lambda n, i: call("POST", "/api/traps/return", {"i": i}, seat(by[n]))
 gm = lambda: call("GET", "/api/host/activity", cookies=host)[1]["traps"]
 
 h = hall(1)
-check("the trap shop is open from the start", h["traps"]["on"] is True and h["traps"]["owned"] == [] and h["traps"]["max"] == 2)
+check("the trap shop is open from the start", h["traps"]["on"] is True and h["traps"]["owned"] == [] and "max" not in h["traps"])
 call("POST", "/api/host/coins", {"number": 1, "amount": 20}, host)
 c0 = hall(1)["coins"]
 check("player 1 has coins to spend", c0 >= 20)
@@ -61,7 +61,8 @@ check("a trapdoor costs 8 coins", s == 200 and b["coins"] == c0 - 8 and b["traps
 s, b, _ = buy(1, "glue")
 check("a second trap: glue for 3", s == 200 and b["coins"] == c0 - 11 and b["traps"]["owned"] == ["door", "glue"])
 s, b, _ = buy(1, "pit")
-check("a third trap is refused", s == 409 and hall(1)["coins"] == c0 - 11)
+check("a third trap is fine: no limit but coins", s == 200 and b["coins"] == c0 - 15 and b["traps"]["owned"] == ["door", "glue", "pit"])
+back(1, 2)
 check("an unknown trap is refused", buy(2, "laser")[0] == 400)
 check("nobody else is told what player 1 bought", hall(2)["traps"]["owned"] == [] and "\"door\", \"glue\"" not in json.dumps(hall(2)))
 s, b, _ = back(1, 0)

@@ -183,11 +183,11 @@ for (const [id, title] of [["arena", "The arena"], ["puzzle", "Puzzle room"], ["
   } else if (got && id === "shop") {
     await sleep(700); await snap("room-shop");
     const t = await talk();
-    ok("The shop: the shopkeeper offers traps for Game 2", t.includes("Traps for Game 2") && t.includes("HOUSE STAFF"));
+    ok("The shop: the shopkeeper offers traps for Game 2", t.includes("Traps for Game 2") && t.includes("as many as your coins allow") && t.includes("HOUSE STAFF"));
     await tryClick('.npc-talk [data-scene="shop"]'); await sleep(1400);
     await snap("trap-shop");
     const shopText = await page.evaluate(() => document.getElementById("shop").innerText.replace(/\s+/g, " "));
-    ok("the trap shop shows all six traps and two empty slots", ["GLUE", "PITFALL", "FOG BOMB", "SPINNER", "DECOY EXIT", "TRAPDOOR"].every((w) => shopText.toUpperCase().includes(w)) && (await page.$$(".ts-slot:not(.full)")).length === 2);
+    ok("the trap shop shows all six traps and a place to add one", ["GLUE", "PITFALL", "FOG BOMB", "SPINNER", "DECOY EXIT", "TRAPDOOR"].every((w) => shopText.toUpperCase().includes(w)) && (await page.$$(".ts-slot:not(.full)")).length === 1);
     const coinsBefore = (await call("GET", "/api/hall", null, seat(0))).coins;
     const canBuy = await page.$('[data-act="trapBuy"][data-k="glue"]');
     if (canBuy) {

@@ -1726,8 +1726,7 @@
     if (id === "shop" && trapsOn()) {
       var tp = hall.traps;
       if (hall.out) return { text: "The trap shop is open for the players still in the game." };
-      if (tp.owned.length >= tp.max) return { text: "You have your two traps. You will set them in your zone of the maze after Stage 4.", go: ["shop", "See your traps"] };
-      return { text: tp.owned.length ? "You have one trap. You can buy one more." : "Traps for Game 2, The Labyrinth, are on sale. Up to two each.", go: ["shop", "Buy traps"] };
+      return { text: tp.owned.length ? "You have " + plural(tp.owned.length, "trap", "traps") + ". Buy as many as your coins allow. You set them in your zone after Stage 4." : "Traps for Game 2, The Labyrinth, are on sale. Buy as many as your coins allow.", go: ["shop", "Buy traps"] };
     }
     if (id === "shop") {
       return roomOpen(id)
@@ -2111,7 +2110,7 @@
       if (tz.slot >= 0 && !tz.solved) out.push({ key: "trsolve", title: "Solve your puzzle for the treasury", sub: "It hides one letter of the passcode. " + tz.found + " of " + tz.of + " letters found so far.", walk: "Walk to the puzzle room." });
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
-    if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. Up to two each.", walk: "Walk to the shop." });
+    if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
       var done = solvedToday().length;
       // named, and first on the list: a new puzzle is the news
@@ -4410,18 +4409,16 @@
   function drawTraps() {
     var box = $("shop");
     if (!box || !hall || !hall.traps) return;
-    var T = window.DP_TRAPS, tp = hall.traps, coins = hall.coins || 0, full = tp.owned.length >= tp.max;
+    var T = window.DP_TRAPS, tp = hall.traps, coins = hall.coins || 0;
     var shut = hall.out || tp.locked;
-    var slots = "";
-    for (var i = 0; i < tp.max; i++) {
-      var k = tp.owned[i], t = k && T.find(k);
-      slots += t
-        ? '<div class="ts-slot full">' + T.art(k, 84) + "<b>" + t.name + "</b>" + (shut ? "" : '<button type="button" class="link quiet" data-act="trapBack" data-i="' + i + '">Return · +' + t.price + "</button>") + "</div>"
-        : '<div class="ts-slot"><span class="ts-empty">+</span><b>Empty</b><small>Pick a trap below</small></div>';
-    }
+    var slots = tp.owned.map(function (k, i) {
+      var t = T.find(k);
+      return '<div class="ts-slot full">' + T.art(k, 72) + "<b>" + t.name + "</b>" + (shut ? "" : '<button type="button" class="link quiet" data-act="trapBack" data-i="' + i + '">Return · +' + t.price + "</button>") + "</div>";
+    }).join("");
+    if (!shut) slots += '<div class="ts-slot"><span class="ts-empty">+</span><b>Add a trap</b><small>Pick one below</small></div>';
     var cards = T.LIST.map(function (t) {
-      var can = !shut && !full && coins >= t.price;
-      var why = shut ? "" : full ? "You have two traps" : coins < t.price ? "You need " + t.price + " coins" : "";
+      var can = !shut && coins >= t.price;
+      var why = shut ? "" : coins < t.price ? "You need " + t.price + " coins" : "";
       return '<div class="ts-card' + (can ? "" : " off") + '">' + T.art(t.k, 96) +
         '<div class="ts-body"><div class="ts-top"><b>' + t.name + '</b><span class="ts-price"><i></i>' + t.price + "</span></div><p>" + t.what + "</p>" +
         (can ? '<button type="button" class="btn ts-buy" data-act="trapBuy" data-k="' + t.k + '">Buy for ' + plural(t.price, "coin", "coins") + "</button>" : why ? '<span class="ts-why">' + why + "</span>" : "") +
@@ -4430,7 +4427,7 @@
     box.innerHTML =
       '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Buy your traps</h2>' +
       "<p>After Stage 4 you design one zone of the maze and set your traps in it. Every other player has to run through your zone. Traps only catch opponents, never you.</p></div>" +
-      '<div class="ts-mine"><div class="ts-mine-top"><i>Your traps · ' + tp.owned.length + " of " + tp.max + '</i><span class="ts-purse"><i></i>' + plural(coins, "coin", "coins") + "</span></div>" +
+      '<div class="ts-mine"><div class="ts-mine-top"><i>Your traps · ' + tp.owned.length + '</i><span class="ts-purse"><i></i>' + plural(coins, "coin", "coins") + "</span></div>" +
       '<div class="ts-slots">' + slots + "</div>" +
       (hall.out ? "<p>You are out of the game, so you cannot buy traps.</p>" : tp.locked ? "<p>Traps are locked in for the maze.</p>" : "<p>Changed your mind? Return a trap for every coin back, until Stage 4 ends.</p>") + "</div>" +
       '<div class="ts-list">' + cards + "</div>";

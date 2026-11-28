@@ -53,7 +53,7 @@ const PUZZLE_REWARDS = { truth: 5 }; // AI among us pays more than a daily puzzl
 // Game 2, The Labyrinth: traps a player buys now and sets in their own zone of the maze later.
 // The price list lives here so the shop cannot be talked into a cheaper trap.
 const TRAPS = { glue: 3, pit: 4, fog: 5, spin: 5, decoy: 6, door: 8 };
-const TRAPS_MAX = 2;
+const TRAPS_MAX = 40; // no real limit: coins are the limit. This only stops a runaway list.
 const rewardOf = (p) => PUZZLE_REWARDS[p.type] || PUZZLE_REWARD;
 // A deal: each player stakes this many coins and seals Cooperate (c) or Betray (b).
 // The table gives what each one gains or loses, first player then second.
@@ -2581,7 +2581,7 @@ export class Game extends DurableObject {
   }
 
   // ---------- the trap shop (Game 2: The Labyrinth) ----------
-  // A player buys up to two traps now and sets them in their own zone of the maze after stage 4.
+  // A player buys as many traps as their coins allow now and sets them in their own zone of the maze after stage 4.
   // What a player bought is theirs alone: no other player is ever told.
 
   trapsOpen() { return this.get("traps_on", "1") === "1"; }
@@ -2589,7 +2589,7 @@ export class Game extends DurableObject {
   trapsOf(n) { try { const v = JSON.parse(this.get("traps:" + n, "[]")); return Array.isArray(v) ? v.filter((k) => TRAPS[k]) : []; } catch (e) { return []; } }
 
   trapsBrief(inv) {
-    return { on: this.trapsOpen(), locked: this.trapsLocked(), owned: this.trapsOf(inv.number), max: TRAPS_MAX, prices: TRAPS };
+    return { on: this.trapsOpen(), locked: this.trapsLocked(), owned: this.trapsOf(inv.number), prices: TRAPS };
   }
 
   trapsActor(request) {
@@ -2609,7 +2609,7 @@ export class Game extends DurableObject {
     const price = TRAPS[kind];
     if (!price) return json({ error: "There is no such trap." }, 400);
     const me = a.inv.number, owned = this.trapsOf(me);
-    if (owned.length >= TRAPS_MAX) return json({ error: `You already have ${TRAPS_MAX} traps. Return one to buy another.` }, 409);
+    if (owned.length >= TRAPS_MAX) return json({ error: `You already have ${TRAPS_MAX} traps, more than a zone can hold.` }, 409);
     const coins = this.balance(a.inv) || 0;
     if (coins < price) return json({ error: `You need ${price} coins. You have ${coins}.` }, 409);
     this.addCoins(me, -price);
