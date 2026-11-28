@@ -568,7 +568,7 @@
       }
       setKeepingOpen($("activity"), out);
       drawBoard(a.board);
-      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps);
+      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps); drawClockTower(a.clock);
     }).catch(function () {});
   }
 
@@ -750,6 +750,14 @@
       return '<div class="act-row' + (p.score === 0 ? " none" : "") + '"><b class="act-rank">' + (i + 1) + '</b><div class="act-main"><div class="act-top"><b>' + esc(hwho(p.n)) + "</b><span>" + (p.online ? "Online now" : "Last online: " + esc(et(p.seen))) + "</span></div>" +
         '<div class="act-bar"><i style="width:' + Math.round(p.score / top * 100) + '%"></i></div><div class="act-did">' + (did.length ? esc(did.join(" \u00b7 ")) : "Nothing yet") + '</div></div><b class="act-score">' + p.score + "</b></div>";
     }).join("");
+  }
+
+  // ----- the clock tower (secret) -----
+  function drawClockTower(c) {
+    var box = $("clock-box");
+    if (!box || !c) return;
+    var names = function (l) { return l.length ? l.map(function (n) { return esc(hwho(n)); }).join(", ") : "nobody yet"; };
+    box.innerHTML = '<div class="night-box"><p><b>Found the stair:</b> ' + names(c.found) + "</p><p><b>Solved the ledger (+20 coins):</b> " + names(c.solved) + "</p></div>";
   }
 
   // ----- the trap shop (Game 2) -----

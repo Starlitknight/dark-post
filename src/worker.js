@@ -369,8 +369,7 @@ export class Game extends DurableObject {
       if (path === "/api/notices/seen" && method === "POST") return this.noticesSeen(request);
       if (path === "/api/bell/seen" && method === "POST") return this.bellSeen(request);
       if (path === "/api/heard" && method === "POST") return this.heardSave(request);
-      if (path === "/api/clock/key" && method === "POST") return this.clockKeyFound(request);
-      if (path === "/api/clock/carve" && method === "POST") return this.clockCarve(request);
+      if (path === "/api/clock/solve" && method === "POST") return this.clockSolve(request);
       if (path === "/api/deals" && method === "GET") return this.deals(request);
       if (path === "/api/deal" && method === "POST") return this.dealOffer(request);
       if (path === "/api/deal/answer" && method === "POST") return this.dealAnswer(request);
@@ -701,8 +700,8 @@ export class Game extends DurableObject {
       bellSeen: JSON.parse(this.get("bell_seen:" + inv.number, "[]")),
       // what this player has already been shown (the rules, the calls, the welcomes), on any browser
       heard: JSON.parse(this.get("heard:" + inv.number, "[]")),
-      // the clock tower's secret: who has finished the seventh figure, in order, and whether this player holds the key
-      clock: { keepers: JSON.parse(this.get("clock_keepers", "[]")), key: this.get("clock_key:" + inv.number, "") === "1" },
+      // the clock tower's secret: has this player answered Lily's ledger (never the answer itself)
+      clock: { solved: this.get("clock_solved:" + inv.number, "") !== "" },
       // this player's own standing on today's puzzle, so the game can nudge only those who have not done it
       puzzle: this.puzzleStanding(inv),
       pos: this.positions(),
@@ -1033,23 +1032,45 @@ export class Game extends DurableObject {
     return json({ ok: true });
   }
 
-  // The clock tower's secret. Someone curious enough finds the hidden stair, then a key in the well, then the
-  // drawer in the clockmaker's bench. Whoever finishes the seventh figure first gives it their face.
-  async clockKeyFound(request) {
+  // The clock tower's secret. A player who finds the hidden stair and reads Lily's ledger can set the great clock to
+  // the moment it first struck for her. Papa read the numerals from inside the tower, through the glass, so he saw them
+  // backwards: IV looks like VI and IX looks like XI. "Between the V and the VI" and "at the XI" mean a quarter to five.
+  // Twenty coins, once per player.
+  // A few tries an hour, so the answer cannot simply be guessed by trying every time.
+  async clockSolve(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    this.set("clock_key:" + inv.number, "1");
-    return json({ ok: true });
+    if (this.get("clock_solved:" + inv.number, "")) return json({ right: true, already: true, coins: this.balance(inv) });
+    const body = await readJson(request);
+    const m = Math.round(Number(body.m)), h = ((Number(body.h) % 360) + 360) % 360;
+    const hour = Math.floor(Date.now() / 36e5), TRIES = 5;
+    let t = {};
+    try { t = JSON.parse(this.get("clock_tries:" + inv.number, "{}")); } catch (e) {}
+    if (t.hour !== hour) t = { hour, used: 0 };
+    if (t.used >= TRIES) return json({ right: false, left: 0 });
+    const right = m === 45 && h >= 125 && h <= 150;
+    if (!right) {
+      t.used += 1;
+      this.set("clock_tries:" + inv.number, JSON.stringify(t));
+      return json({ right: false, left: TRIES - t.used });
+    }
+    this.set("clock_solved:" + inv.number, String(Date.now()));
+    this.addCoins(inv.number, 20);
+    inv.extra = (inv.extra || 0) + 20;
+    return json({ right: true, coins: this.balance(inv) });
   }
-  async clockCarve(request) {
-    const inv = this.inHall(request);
-    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    if (this.get("clock_key:" + inv.number, "") !== "1") return json({ error: "The drawer is locked." }, 409);
-    const keepers = JSON.parse(this.get("clock_keepers", "[]"));
-    if (!keepers.includes(inv.number)) keepers.push(inv.number);
-    this.set("clock_keepers", JSON.stringify(keepers));
-    this.broadcast({ t: "news" });
-    return json({ ok: true, keepers });
+
+  // For the GM: who has found the clock tower, and who has answered Lily's ledger.
+  hostClockView() {
+    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const found = [], solved = [];
+    for (const p of players) {
+      let heard = [];
+      try { heard = JSON.parse(this.get("heard:" + p.number, "[]")); } catch (e) {}
+      if (heard.includes("ck_found")) found.push(p.number);
+      if (this.get("clock_solved:" + p.number, "")) solved.push(p.number);
+    }
+    return { found, solved };
   }
 
   async noticesSeen(request) {
@@ -2617,6 +2638,7 @@ export class Game extends DurableObject {
       active: this.hostActive(players),
       treasury: this.hostTreasuryView(),
       traps: this.hostTrapsView(),
+      clock: this.hostClockView(),
     });
   }
 

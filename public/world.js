@@ -110,10 +110,10 @@ window.DP_WORLD = (function () {
       blocks: [{ c: [650, 545, 284] }, { c: [222, 805, 102] }, [40, 196, 278, 440], [1140, 184, 1252, 492], [930, 706, 1230, 894], [306, 476, 384, 552]],
       doors: [{ to: "hall", zone: [550, 964, 750, 994], center: [650, 980], arrive: [650, 880] }],
       spots: [
-        { at: [400, 640], mark: [352, 590], label: "Meet the figures", scene: "clock" },
+        { at: [400, 640], mark: [352, 590], label: "Hear Lily’s story", scene: "clock", cell: "story" },
         { at: [180, 470], mark: [214, 440], label: "Ring the bell", act: "bell" },
         { at: [360, 820], mark: [300, 808], label: "Drop a pebble", act: "pebble" },
-        { at: [900, 920], mark: [1000, 880], label: "Look at the bench", scene: "clock", cell: "seventh" },
+        { at: [900, 920], mark: [1000, 880], label: "Read Lily’s ledger", scene: "clock", cell: "ledger" },
       ],
     },
   };
@@ -432,17 +432,14 @@ window.DP_WORLD = (function () {
   function hallCrack() {
     var crack = 'M1338 1440 l6 14 -5 9 7 12 -3 13 M1344 1454 l14 4 9 -6 M1336 1468 l-12 6 -6 10 M1351 1476 l11 9';
     var o = '<path d="' + crack + '" stroke="#0a0f10" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<path d="' + crack + '" stroke="#ffcf7a" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" style="animation:dp-glow 4.5s ease-in-out infinite"/>';
-    for (var i = 0; i < 4; i++) o += '<circle cx="' + (1340 + i * 6) + '" cy="' + (1452 + i * 8) + '" r="1.6" fill="#ffe7b0" style="animation:dp-draft ' + (5 + i) + 's ease-out ' + (-i * 1.4) + 's infinite"/>';
+      '<path d="' + crack + '" stroke="#ffcf7a" stroke-width="1.1" fill="none" stroke-linecap="round" stroke-linejoin="round" style="animation:dp-glow 7s ease-in-out infinite"/>';
     return o;
   }
 
   // ---------- the clock tower: a curiosity of its own ----------
   // The estate's great clock, built by Edmund Crane in 1888. It keeps real Eastern time, shows tonight's real moon,
   // and on every hour six carved figures walk once round the mechanism. It has nothing to do with the games.
-  var keeperLook = null;
-  function setClockKeeper(look) { keeperLook = look || null; }
-  function clockKey() { return Math.floor(Date.now() / 60000) + JSON.stringify(keeperLook); }
+  function clockKey() { return Math.floor(Date.now() / 60000); }
   function gearPath(r, teeth, depth) {
     var d = "", n = teeth * 4;
     for (var i = 0; i < n; i++) {
@@ -543,11 +540,6 @@ window.DP_WORLD = (function () {
     }
     // two plaques on the wall
     o += plaque(56, 60, 'CRANE & SONS', '1888') + plaque(1112, 60, 'TEMPUS', 'FUGIT');
-    // once someone has finished the seventh figure, it wears their face
-    if (keeperLook && window.DP_AVATAR) {
-      var face = window.DP_AVATAR.draw(keeperLook, { label: "" }).replace('<svg ', '<svg x="996" y="789" width="42" height="42" ');
-      o += '<circle cx="1017" cy="810" r="21" fill="#e3caa0"/>' + face + '<circle cx="1017" cy="810" r="21" fill="none" stroke="#a6875a" stroke-width="2.5"/>';
-    }
     return '<defs><linearGradient id="ck-brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6df9c"/><stop offset=".5" stop-color="#d0a85c"/><stop offset="1" stop-color="#8a6230"/></linearGradient></defs>' + o;
   }
   function plaque(x, y, top, big) {
@@ -735,6 +727,6 @@ window.DP_WORLD = (function () {
 
   return {
     ROOMS: ROOMS, CELLS: CELLS, CX: CX, CY: CY, HUB: "hall",
-    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, figure: figure, FIGURES: FIGURES, setClockFound: setClockFound, setClockKeeper: setClockKeeper, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
+    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, figure: figure, FIGURES: FIGURES, setClockFound: setClockFound, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
   };
 })();
