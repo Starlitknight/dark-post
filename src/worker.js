@@ -50,6 +50,10 @@ const GAME_DAY_STARTS_UTC_MS = 5 * 60 * 60 * 1000; // midnight EST is 05:00 UTC
 const PUZZLE_TRIES = 3;
 const PUZZLE_REWARD = 1;
 const PUZZLE_REWARDS = { truth: 5 }; // AI among us pays more than a daily puzzle
+// Game 2, The Labyrinth: traps a player buys now and sets in their own zone of the maze later.
+// The price list lives here so the shop cannot be talked into a cheaper trap.
+const TRAPS = { glue: 3, pit: 4, fog: 5, spin: 5, decoy: 6, door: 8 };
+const TRAPS_MAX = 2;
 const rewardOf = (p) => PUZZLE_REWARDS[p.type] || PUZZLE_REWARD;
 // A deal: each player stakes this many coins and seals Cooperate (c) or Betray (b).
 // The table gives what each one gains or loses, first player then second.
@@ -382,6 +386,8 @@ export class Game extends DurableObject {
       if (path === "/api/treasury/solve" && method === "POST") return this.treasurySolve(request);
       if (path === "/api/treasury/help" && method === "POST") return this.treasuryHelp(request);
       if (path === "/api/treasury/buy" && method === "POST") return this.treasuryBuy(request);
+      if (path === "/api/traps/buy" && method === "POST") return this.trapsBuy(request);
+      if (path === "/api/traps/return" && method === "POST") return this.trapsReturn(request);
       if (path === "/api/treasury/saw" && method === "POST") return this.treasurySaw(request);
       if (path === "/api/treasury/open" && method === "POST") return this.treasuryOpen(request);
       if (path === "/api/night/stage-seen" && method === "POST") return this.ladderStageSeen(request);
@@ -416,6 +422,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/gm" && method === "POST") return this.hostGmMove(request);
         if (path === "/api/host/gm/say" && method === "POST") return this.hostGmSay(request);
         if (path === "/api/host/treasury" && method === "POST") return this.hostTreasury(request);
+        if (path === "/api/host/traps" && method === "POST") return this.hostTraps(request);
         if (path === "/api/host/night/reset" && method === "POST") return this.hostNightReset();
         if (path === "/api/host/out" && method === "POST") return this.hostOut(request);
       }
@@ -674,6 +681,8 @@ export class Game extends DurableObject {
       // while The Ladder is played the betting room takes bets on a player's own score, and nothing else
       bets: this.betsBrief(inv),
       treasury: this.treasuryBrief(inv),
+      // the trap shop for Game 2: only this player's own traps, never anyone else's
+      traps: this.trapsBrief(inv),
       // behind the bell: news about the other players, newest first, and how far this player has read
       // what the GM has announced: the latest three and how many in all. They stay here after they are read.
       gm: {
@@ -2567,7 +2576,82 @@ export class Game extends DurableObject {
       night: this.hostNightView(),
       active: this.hostActive(players),
       treasury: this.hostTreasuryView(),
+      traps: this.hostTrapsView(),
     });
+  }
+
+  // ---------- the trap shop (Game 2: The Labyrinth) ----------
+  // A player buys up to two traps now and sets them in their own zone of the maze after stage 4.
+  // What a player bought is theirs alone: no other player is ever told.
+
+  trapsOpen() { return this.get("traps_on", "1") === "1"; }
+  trapsLocked() { return this.get("traps_locked", "0") === "1"; }
+  trapsOf(n) { try { const v = JSON.parse(this.get("traps:" + n, "[]")); return Array.isArray(v) ? v.filter((k) => TRAPS[k]) : []; } catch (e) { return []; } }
+
+  trapsBrief(inv) {
+    return { on: this.trapsOpen(), locked: this.trapsLocked(), owned: this.trapsOf(inv.number), max: TRAPS_MAX, prices: TRAPS };
+  }
+
+  trapsActor(request) {
+    const inv = this.inHall(request);
+    if (!inv) return { error: json({ error: "You are not in the hall yet." }, 403) };
+    if (inv.out) return { error: json({ error: "You are out of the game." }, 403) };
+    if (!this.trapsOpen()) return { error: json({ error: "The trap shop is closed." }, 409) };
+    if (this.trapsLocked()) return { error: json({ error: "Traps can no longer be bought or returned." }, 409) };
+    return { inv };
+  }
+
+  async trapsBuy(request) {
+    const a = this.trapsActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request);
+    const kind = String(body.kind || "");
+    const price = TRAPS[kind];
+    if (!price) return json({ error: "There is no such trap." }, 400);
+    const me = a.inv.number, owned = this.trapsOf(me);
+    if (owned.length >= TRAPS_MAX) return json({ error: `You already have ${TRAPS_MAX} traps. Return one to buy another.` }, 409);
+    const coins = this.balance(a.inv) || 0;
+    if (coins < price) return json({ error: `You need ${price} coins. You have ${coins}.` }, 409);
+    this.addCoins(me, -price);
+    a.inv.extra = (a.inv.extra || 0) - price;
+    owned.push(kind);
+    this.set("traps:" + me, JSON.stringify(owned));
+    this.set("trap_log", JSON.stringify(JSON.parse(this.get("trap_log", "[]")).concat([{ n: me, kind, price, at: Date.now() }]).slice(-400)));
+    return json({ ok: true, traps: this.trapsBrief(a.inv), coins: this.balance(a.inv) });
+  }
+
+  // Changed your mind: a trap goes back to the shop for every coin it cost, until traps are locked.
+  async trapsReturn(request) {
+    const a = this.trapsActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request);
+    const me = a.inv.number, owned = this.trapsOf(me), i = Number(body.i);
+    if (!Number.isInteger(i) || i < 0 || i >= owned.length) return json({ error: "You do not have that trap." }, 400);
+    const kind = owned.splice(i, 1)[0], price = TRAPS[kind];
+    this.addCoins(me, price);
+    a.inv.extra = (a.inv.extra || 0) + price;
+    this.set("traps:" + me, JSON.stringify(owned));
+    this.set("trap_log", JSON.stringify(JSON.parse(this.get("trap_log", "[]")).concat([{ n: me, kind, price: -price, at: Date.now() }]).slice(-400)));
+    return json({ ok: true, traps: this.trapsBrief(a.inv), coins: this.balance(a.inv) });
+  }
+
+  hostTrapsView() {
+    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    return {
+      on: this.trapsOpen(),
+      locked: this.trapsLocked(),
+      prices: TRAPS,
+      owned: players.map((p) => ({ n: p.number, traps: this.trapsOf(p.number) })).filter((p) => p.traps.length),
+    };
+  }
+
+  // The GM opens or closes the shop, or locks every player's traps in for the maze.
+  async hostTraps(request) {
+    const body = await readJson(request);
+    if (body.on !== undefined) this.set("traps_on", body.on ? "1" : "0");
+    if (body.locked !== undefined) this.set("traps_locked", body.locked ? "1" : "0");
+    this.broadcast({ t: "news" });
+    return json(this.hostTrapsView());
   }
 
   // The GM gives or takes coins by hand: a prize, a penalty, or the result of a night played off the site.

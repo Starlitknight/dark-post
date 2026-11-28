@@ -568,7 +568,7 @@
       }
       setKeepingOpen($("activity"), out);
       drawBoard(a.board);
-      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury);
+      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps);
     }).catch(function () {});
   }
 
@@ -750,6 +750,29 @@
       return '<div class="act-row' + (p.score === 0 ? " none" : "") + '"><b class="act-rank">' + (i + 1) + '</b><div class="act-main"><div class="act-top"><b>' + esc(hwho(p.n)) + "</b><span>" + (p.online ? "Online now" : "Last online: " + esc(et(p.seen))) + "</span></div>" +
         '<div class="act-bar"><i style="width:' + Math.round(p.score / top * 100) + '%"></i></div><div class="act-did">' + (did.length ? esc(did.join(" \u00b7 ")) : "Nothing yet") + '</div></div><b class="act-score">' + p.score + "</b></div>";
     }).join("");
+  }
+
+  // ----- the trap shop (Game 2) -----
+  var TRAP_NAMES = { glue: "Glue", pit: "Pitfall", fog: "Fog bomb", spin: "Spinner", decoy: "Decoy exit", door: "Trapdoor" };
+  function drawTraps(t) {
+    var box = $("traps-box");
+    if (!box || !t) return;
+    var spent = 0, list = t.owned.map(function (p) {
+      var cost = p.traps.reduce(function (s, k) { return s + (t.prices[k] || 0); }, 0);
+      spent += cost;
+      return "<tr><td>" + esc(hwho(p.n)) + "</td><td>" + p.traps.map(function (k) { return esc(TRAP_NAMES[k] || k); }).join(" and ") + "</td><td>" + cost + "</td></tr>";
+    }).join("");
+    box.innerHTML = '<div class="night-box"><p><b>' + (t.on ? "The shop is open." : "The shop is closed.") + "</b> " + (t.locked ? "Traps are locked in: no buying or returning." : "Players can buy and return.") + " " +
+      t.owned.length + " players own traps; " + spent + " coins spent.</p>" +
+      '<p><button type="button" class="link quiet" data-traps="on">' + (t.on ? "Close the shop" : "Open the shop") + '</button> · <button type="button" class="link quiet" data-traps="lock">' + (t.locked ? "Unlock the traps" : "Lock the traps in") + "</button></p>" +
+      (list ? '<table class="table"><thead><tr><th>Player</th><th>Traps</th><th>Coins</th></tr></thead><tbody>' + list + "</tbody></table>" : "<p>Nobody has bought a trap yet.</p>") + "</div>";
+    box.onclick = function (e) {
+      var b = e.target.closest("[data-traps]");
+      if (!b) return;
+      var body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
+      if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
+      api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
+    };
   }
 
   // ----- the treasury -----
