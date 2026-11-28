@@ -1780,6 +1780,8 @@
         "Drop a pebble down the well and count. Most people stop counting before it lands.",
         "Look at the moon in the middle of the great wheel. It is tonight's moon. Nobody has ever had to set it.",
         "There is a seventh figure on the bench. Edmund Crane never carved its face.",
+        "When the figures walk, the whole tower listens. Even the well.",
+        "You found the stair. Most never do. Do not tell them where it is. Let them look.",
       ];
       return { text: CK[Math.floor(Date.now() / 6e5) % CK.length], go: ["clock", "Meet the figures"] };
     }
@@ -2465,6 +2467,9 @@
     WORLD.setArena(n ? n.game : "");
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
+    WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
+    var kp = hall && hall.clock && hall.clock.keepers[0], ks = kp && seatOf(kp);
+    WORLD.setClockKeeper(ks && ks.avatar ? ks.avatar : null);
     return (n ? n.game + ":" + n.status : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
@@ -2750,6 +2755,7 @@
         if (approaching) warmRoom(approaching.to);
       }
     }
+    if (a && stage.room === "hall") secretStair(a, dt);
     offerSpot();
     camera(dt);
     stage.raf = requestAnimationFrame(tick);
@@ -4491,14 +4497,62 @@
       var L = FIGURE_LORE[k];
       return '<div class="fg-card">' + figSVG(k, 76, 92) + "<div><b>" + L[0] + "</b><p>" + L[1] + "</p></div></div>";
     }).join("");
-    var seventh = '<div class="fg-card seventh" id="fg-seventh"><svg viewBox="-30 -58 60 64" width="76" height="92" aria-hidden="true"><ellipse cx="0" cy="0" rx="13" ry="5" fill="#000" fill-opacity=".45"/><path d="M-9 -4 Q-11 -22 -7 -26 H7 Q11 -22 9 -4Z" fill="#d8bd8e"/><circle cx="0" cy="-32" r="8" fill="#e3caa0"/><path d="M-6 -14q6 3 12 0M-7 -8q7 3 14 0" stroke="#b99a6a" stroke-width="1" fill="none"/></svg>' +
-      "<div><b>The seventh figure</b><p>On the bench, unfinished, in pale wood. It has no face. Edmund Crane died in 1889 before he decided who it would be, and nobody has dared to finish it.</p></div></div>";
+    var ck = (hall && hall.clock) || { keepers: [], key: false }, first = ck.keepers[0], mineDone = hall && ck.keepers.indexOf(hall.you) >= 0;
+    var blank = '<svg viewBox="-30 -58 60 64" width="76" height="92" aria-hidden="true"><ellipse cx="0" cy="0" rx="13" ry="5" fill="#000" fill-opacity=".45"/><path d="M-9 -4 Q-11 -22 -7 -26 H7 Q11 -22 9 -4Z" fill="#d8bd8e"/><circle cx="0" cy="-32" r="8" fill="#e3caa0"/><path d="M-6 -14q6 3 12 0M-7 -8q7 3 14 0" stroke="#b99a6a" stroke-width="1" fill="none"/></svg>';
+    var seventh = '<div class="fg-card seventh" id="fg-seventh"><span class="fg-face">' + blank + (first ? '<span class="av">' + faceHTML(first) + "</span>" : "") + "</span>" +
+      "<div><b>The seventh figure</b><p>" + (first
+        ? "On the bench, in pale wood. For a hundred and thirty years it had no face. Now it has " + (first === (hall && hall.you) ? "yours" : "the face of " + who(first)) + ", the first to finish it."
+        : "On the bench, unfinished, in pale wood. It has no face. Edmund Crane died in 1889 before he decided who it would be, and nobody has dared to finish it.") + "</p>" +
+      (ck.key && !mineDone ? '<button type="button" class="btn" data-act="clockDrawer" style="margin-top:10px">Try the Clockmaker’s key</button>' : "") + "</div></div>";
+    var keyCard = ui.cell === "key" && ck.key && !mineDone
+      ? '<div class="ck-key" id="fg-key">' + keySVG() + "<h3>The Clockmaker’s key</h3><p>Small, brass, still warm. Its bow is shaped like a crescent moon. It came up the well while the figures walked.</p><p>There is a little drawer in the bench. It has a keyhole.</p></div>"
+      : "";
+    var keepers = ck.keepers.length
+      ? '<div class="ck-keepers"><h3>Keepers of the clock</h3><ol>' + ck.keepers.map(function (n, i) { return "<li>" + who(n) + (i === 0 ? " · carved the face" : "") + "</li>"; }).join("") + "</ol></div>"
+      : "";
     box.innerHTML =
       '<div class="fg-intro"><p>Edmund Crane built the great clock in <b>1888</b>. On every hour, six carved figures leave their little house and walk <b>once round the works</b>, while the bell strikes. Then they go back inside and wait.</p></div>' +
       '<div class="fg-next"><span>Next procession<b id="fg-count">' + nh.mins + " min</b></span>" +
       '<button type="button" class="btn" data-act="clockBell">Ring the bell now</button></div>' +
-      '<div class="fg-list">' + cards + seventh + "</div>";
-    if (ui.cell === "seventh") { ui.cell = null; var el = $("fg-seventh"); if (el) setTimeout(function () { el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 200); }
+      keyCard + '<div class="fg-list">' + cards + seventh + keepers + "</div>";
+    if (ui.cell === "seventh" || ui.cell === "key") { var target = $(ui.cell === "key" ? "fg-key" : "fg-seventh"); ui.cell = null; if (target) setTimeout(function () { target.scrollIntoView({ block: "center", behavior: "smooth" }); }, 200); }
+  }
+
+  function keySVG() {
+    return '<svg viewBox="0 0 120 60" width="150" height="75" aria-hidden="true"><defs><linearGradient id="kb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff2b8"/><stop offset=".5" stop-color="#d9b25e"/><stop offset="1" stop-color="#8a6230"/></linearGradient></defs>' +
+      '<circle cx="30" cy="30" r="26" fill="#ffd36a" fill-opacity=".15"/><path d="M30 10a20 20 0 1 0 0 40a14 14 0 1 1 0 -40z" fill="url(#kb)" stroke="#6e4f22" stroke-width="1.5"/>' +
+      '<rect x="44" y="26" width="64" height="8" rx="3" fill="url(#kb)" stroke="#6e4f22" stroke-width="1.2"/><path d="M92 34v12h6v-6h4v8h6V34z" fill="url(#kb)" stroke="#6e4f22" stroke-width="1.2"/></svg>';
+  }
+  // the drawer: a chisel and a note, and the seventh figure finished at last
+  function clockDrawer() {
+    var box = $("clockpage");
+    if (!box) return;
+    box.innerHTML = '<div class="ck-key">' + keySVG() + "<h3>The drawer opens</h3><p>The key turns with a soft click. Inside: a chisel worn smooth, and a note in faded ink.</p>" +
+      '<p class="note">He was always meant to be whoever finished him. — E.C.</p>' +
+      '<button type="button" class="btn" data-act="clockCarve">Carve the face</button></div>';
+  }
+  function clockCarve() {
+    api("POST", "/api/clock/carve", {}).then(function (r) {
+      hall.clock.keepers = r.keepers;
+      var first = r.keepers[0] === hall.you;
+      toast(first ? "You carve the last line. The seventh figure has your face now. Everyone who finds the tower will see it." : "You carve your mark under the bench. You are a keeper of the clock.");
+      ui.cell = "seventh";
+      drawFigures();
+    }).catch(function (err) { toast(err.message); });
+  }
+
+  // a hidden stair: stand against the glowing crack in the hall's south wall long enough, and the wall gives way
+  function secretStair(a, dt) {
+    if (heard("ck_found")) return;
+    var near = a.x > 1270 && a.x < 1440 && a.y > 1380;
+    if (!near || a.walking) { stage.crack = 0; return; }
+    stage.crack = (stage.crack || 0) + dt;
+    if (stage.crack < 1.6) return;
+    stage.crack = 0;
+    markHeard("ck_found");
+    WORLD.setClockFound(true);
+    toast("The wall gives way under your hand. Behind it, a narrow stair climbs into the dark, and you can hear ticking.");
+    buildRoom(false);
   }
 
   // the procession: once round the track, the Fool a second behind
@@ -4532,8 +4586,21 @@
   }
   // a pebble down the well: count, and listen
   function clockPebble() {
-    var p = document.querySelector("#world .ck-pebble");
+    var p = document.querySelector("#world .ck-pebble"), figs = document.querySelector("#world .ck-figs");
     var fall = 2.9 + Math.random() * 0.7, caught = Math.random() < 0.04;
+    var walking = figs && figs.classList.contains("parade"), haveKey = hall && hall.clock && hall.clock.key;
+    if (walking && !haveKey) {
+      if (p) { p.classList.remove("drop"); void p.getBoundingClientRect(); p.style.setProperty("--fall", "3.2s"); p.classList.add("drop"); }
+      toast("You let go of the pebble…");
+      clearTimeout(ui.pebble);
+      ui.pebble = setTimeout(function () {
+        toast("No splash. A click, deep below. Something is coming back up the well.");
+        setTimeout(function () {
+          api("POST", "/api/clock/key", {}).then(function () { hall.clock.key = true; ui.cell = "key"; go("clock"); }).catch(function (err) { toast(err.message); });
+        }, 2600);
+      }, 3400);
+      return;
+    }
     if (p) { p.classList.remove("drop"); void p.getBoundingClientRect(); p.style.setProperty("--fall", fall.toFixed(2) + "s"); p.classList.add("drop"); }
     toast("You let go of the pebble…");
     clearTimeout(ui.pebble);
@@ -5036,6 +5103,8 @@
         .catch(function (err) { toast(err.message); })
         .then(function () { ui.busy = false; });
     }
+    else if (name === "clockDrawer") clockDrawer();
+    else if (name === "clockCarve") clockCarve();
     else if (name === "clockBell") { go("hall"); setTimeout(function () { clockParade(true); }, 900); }
     else if (name === "trapBuy") trapsSend("/api/traps/buy", { kind: el.getAttribute("data-k") });
     else if (name === "trapBack") trapsSend("/api/traps/return", { i: Number(el.getAttribute("data-i")) });

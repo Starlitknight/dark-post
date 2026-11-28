@@ -32,7 +32,6 @@ window.DP_WORLD = (function () {
         { to: "studio", zone: [1766, 540, 1794, 740], center: [1782, 640], arrive: [1660, 640] },
         { to: "gallery", zone: [1766, 880, 1794, 1080], center: [1782, 980], arrive: [1660, 980] },
         { to: "shop", zone: [800, 1464, 1000, 1494], center: [900, 1480], arrive: [900, 1360] },
-        { to: "clock", zone: [1250, 1464, 1450, 1494], center: [1350, 1480], arrive: [1350, 1370] },
       ],
       spots: [],
     },
@@ -417,10 +416,33 @@ window.DP_WORLD = (function () {
     shopOpen = !!open;
   }
 
+  // ---------- the hidden stair: the clock tower is a secret ----------
+  // There is no sign and no door until a player finds it. A crack in the hall's south wall glows faintly;
+  // whoever stands against it long enough finds the wall gives way. From then on, for that player, the stair is there.
+  var CLOCK_DOOR = { to: "clock", zone: [1250, 1464, 1450, 1494], center: [1350, 1480], arrive: [1350, 1370] };
+  var clockFound = false;
+  function setClockFound(f) {
+    f = !!f;
+    if (f === clockFound) return;
+    clockFound = f;
+    var ds = ROOMS.hall.doors, i = ds.indexOf(CLOCK_DOOR);
+    if (f && i < 0) ds.push(CLOCK_DOOR);
+    if (!f && i >= 0) ds.splice(i, 1);
+  }
+  function hallCrack() {
+    var crack = 'M1338 1440 l6 14 -5 9 7 12 -3 13 M1344 1454 l14 4 9 -6 M1336 1468 l-12 6 -6 10 M1351 1476 l11 9';
+    var o = '<path d="' + crack + '" stroke="#0a0f10" stroke-width="3.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="' + crack + '" stroke="#ffcf7a" stroke-width="1.3" fill="none" stroke-linecap="round" stroke-linejoin="round" style="animation:dp-glow 4.5s ease-in-out infinite"/>';
+    for (var i = 0; i < 4; i++) o += '<circle cx="' + (1340 + i * 6) + '" cy="' + (1452 + i * 8) + '" r="1.6" fill="#ffe7b0" style="animation:dp-draft ' + (5 + i) + 's ease-out ' + (-i * 1.4) + 's infinite"/>';
+    return o;
+  }
+
   // ---------- the clock tower: a curiosity of its own ----------
   // The estate's great clock, built by Edmund Crane in 1888. It keeps real Eastern time, shows tonight's real moon,
   // and on every hour six carved figures walk once round the mechanism. It has nothing to do with the games.
-  function clockKey() { return Math.floor(Date.now() / 60000); }
+  var keeperLook = null;
+  function setClockKeeper(look) { keeperLook = look || null; }
+  function clockKey() { return Math.floor(Date.now() / 60000) + JSON.stringify(keeperLook); }
   function gearPath(r, teeth, depth) {
     var d = "", n = teeth * 4;
     for (var i = 0; i < n; i++) {
@@ -521,6 +543,11 @@ window.DP_WORLD = (function () {
     }
     // two plaques on the wall
     o += plaque(56, 60, 'CRANE & SONS', '1888') + plaque(1112, 60, 'TEMPUS', 'FUGIT');
+    // once someone has finished the seventh figure, it wears their face
+    if (keeperLook && window.DP_AVATAR) {
+      var face = window.DP_AVATAR.draw(keeperLook, { label: "" }).replace('<svg ', '<svg x="996" y="789" width="42" height="42" ');
+      o += '<circle cx="1017" cy="810" r="21" fill="#e3caa0"/>' + face + '<circle cx="1017" cy="810" r="21" fill="none" stroke="#a6875a" stroke-width="2.5"/>';
+    }
     return '<defs><linearGradient id="ck-brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6df9c"/><stop offset=".5" stop-color="#d0a85c"/><stop offset="1" stop-color="#8a6230"/></linearGradient></defs>' + o;
   }
   function plaque(x, y, top, big) {
@@ -570,7 +597,7 @@ window.DP_WORLD = (function () {
   }
 
   function fixtures(id) {
-    if (id === 'hall') return positions() + hallClockDoor(); // six doors in the picture, and the stairs up to the clock tower
+    if (id === 'hall') return positions() + (clockFound ? hallClockDoor() : hallCrack()); // six doors in the picture; the seventh is a secret
     if (id === 'clock') return clockFixtures();
     if (id === 'arena') return ''; // Night 1's vaults are painted into their own picture of the arena
     if (id === 'betting') return betStage ? oddsBoard() : payoffBoard();
@@ -603,7 +630,7 @@ window.DP_WORLD = (function () {
 
   var roomsDrawn = {};
   function svg(id) {
-    var drawn = id === 'arena' ? id + ':' + arenaSet : id === 'shop' ? id + ':' + shopOpen : id === 'betting' ? id + ':' + betStage : id === 'clock' ? id + ':' + clockKey() : id;
+    var drawn = id === 'arena' ? id + ':' + arenaSet : id === 'shop' ? id + ':' + shopOpen : id === 'betting' ? id + ':' + betStage : id === 'clock' ? id + ':' + clockKey() : id === 'hall' ? id + ':' + clockFound : id;
     if (!roomsDrawn[drawn]) {
       var room = ROOMS[id];
       roomsDrawn[drawn] = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + room.w + ' ' + room.h +
@@ -708,6 +735,6 @@ window.DP_WORLD = (function () {
 
   return {
     ROOMS: ROOMS, CELLS: CELLS, CX: CX, CY: CY, HUB: "hall",
-    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, figure: figure, FIGURES: FIGURES, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
+    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, figure: figure, FIGURES: FIGURES, setClockFound: setClockFound, setClockKeeper: setClockKeeper, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
   };
 })();

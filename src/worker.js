@@ -369,6 +369,8 @@ export class Game extends DurableObject {
       if (path === "/api/notices/seen" && method === "POST") return this.noticesSeen(request);
       if (path === "/api/bell/seen" && method === "POST") return this.bellSeen(request);
       if (path === "/api/heard" && method === "POST") return this.heardSave(request);
+      if (path === "/api/clock/key" && method === "POST") return this.clockKeyFound(request);
+      if (path === "/api/clock/carve" && method === "POST") return this.clockCarve(request);
       if (path === "/api/deals" && method === "GET") return this.deals(request);
       if (path === "/api/deal" && method === "POST") return this.dealOffer(request);
       if (path === "/api/deal/answer" && method === "POST") return this.dealAnswer(request);
@@ -699,6 +701,8 @@ export class Game extends DurableObject {
       bellSeen: JSON.parse(this.get("bell_seen:" + inv.number, "[]")),
       // what this player has already been shown (the rules, the calls, the welcomes), on any browser
       heard: JSON.parse(this.get("heard:" + inv.number, "[]")),
+      // the clock tower's secret: who has finished the seventh figure, in order, and whether this player holds the key
+      clock: { keepers: JSON.parse(this.get("clock_keepers", "[]")), key: this.get("clock_key:" + inv.number, "") === "1" },
       // this player's own standing on today's puzzle, so the game can nudge only those who have not done it
       puzzle: this.puzzleStanding(inv),
       pos: this.positions(),
@@ -1027,6 +1031,25 @@ export class Game extends DurableObject {
     const all = had.filter((k) => !keys.includes(k)).concat(keys).slice(-400);
     this.set("heard:" + inv.number, JSON.stringify(all));
     return json({ ok: true });
+  }
+
+  // The clock tower's secret. Someone curious enough finds the hidden stair, then a key in the well, then the
+  // drawer in the clockmaker's bench. Whoever finishes the seventh figure first gives it their face.
+  async clockKeyFound(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    this.set("clock_key:" + inv.number, "1");
+    return json({ ok: true });
+  }
+  async clockCarve(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (this.get("clock_key:" + inv.number, "") !== "1") return json({ error: "The drawer is locked." }, 409);
+    const keepers = JSON.parse(this.get("clock_keepers", "[]"));
+    if (!keepers.includes(inv.number)) keepers.push(inv.number);
+    this.set("clock_keepers", JSON.stringify(keepers));
+    this.broadcast({ t: "news" });
+    return json({ ok: true, keepers });
   }
 
   async noticesSeen(request) {
