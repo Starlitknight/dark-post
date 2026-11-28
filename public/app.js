@@ -1171,7 +1171,7 @@
       },
     },
 
-    // The clock tower's page: how long this stage has left, what comes after, and a gear for every player.
+    // The clock tower's page: the six carved figures that walk on the hour, and the seventh that was never finished.
     clock: {
       html: function () {
         return (
@@ -1181,7 +1181,7 @@
         );
       },
       mount: function () {
-        (hall ? Promise.resolve() : loadHall()).then(drawClock).catch(function (err) { toast(err.message); });
+        drawFigures();
       },
     },
 
@@ -1774,10 +1774,14 @@
       return { text: "The vaults are open. Walk up to them when you are ready to open two.", act: ["introRules", "The rules again"] };
     }
     if (id === "clock") {
-      var cl = clockState();
-      return cl.open
-        ? { text: "Stage " + cl.stage + " closes at " + cl.closes + " ET, " + cl.left + " from now. Every gear in the pit is a player. When a player is eliminated, their gear stops.", go: ["clock", "Read the clock"] }
-        : { text: "This clock runs the game. Every gear in the pit is a player. When a player is eliminated, their gear stops.", go: ["clock", "Read the clock"] };
+      var CK = [
+        "Edmund Crane built this clock in 1888. It has struck every hour since, except one. Nobody wrote down which.",
+        "On the hour, six figures walk once round the works. The Fool is always a second late. Three clockmakers tried to fix him.",
+        "Drop a pebble down the well and count. Most people stop counting before it lands.",
+        "Look at the moon in the middle of the great wheel. It is tonight's moon. Nobody has ever had to set it.",
+        "There is a seventh figure on the bench. Edmund Crane never carved its face.",
+      ];
+      return { text: CK[Math.floor(Date.now() / 6e5) % CK.length], go: ["clock", "Meet the figures"] };
     }
     if (id === "shop" && trapsOn()) {
       var tp = hall.traps;
@@ -2461,14 +2465,13 @@
     WORLD.setArena(n ? n.game : "");
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
-    var cl = clockState();
-    WORLD.setClock({ seats: (hall && hall.seats) || [], you: hall ? hall.you : 0, stage: cl.stage, stages: cl.stages, endsAt: cl.endsAt, open: cl.open });
-    return (n ? n.game + ":" + n.status + ":" + n.stage : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
     var id = stage.room;
     var R = WORLD.ROOMS[id];
+    if (id === "clock") setTimeout(clockWatch, 500);
     var extras = "";
     if (id === "hall") {
       extras =
@@ -2548,6 +2551,7 @@
 
   function useSpot(spot) {
     if (!spot) return;
+    if (spot.act) return clockAct(spot.act);
     if (spot.cell) ui.cell = spot.cell;
     go(spot.scene);
   }
@@ -4461,80 +4465,96 @@
             : "<p>You do not have " + price + ".</p>") + "</div>") + purse;
   }
 
-  // ----- the clock tower -----
-  function clockState() {
-    var n = hall && hall.night, open = !!(n && n.status === "open" && n.endsAt);
-    var end = open ? new Date(n.endsAt) : null, ms = end ? end - Date.now() : 0;
-    var left = ms > 0 ? (ms >= 36e5 ? Math.floor(ms / 36e5) + (Math.floor(ms / 36e5) === 1 ? " hour" : " hours") + (ms % 36e5 >= 6e4 ? " " + Math.floor((ms % 36e5) / 6e4) + " min" : "") : Math.max(1, Math.ceil(ms / 6e4)) + " min") : "moments";
-    return {
-      open: open, stage: n ? n.stage || 0 : 0, stages: n ? n.stages || 5 : 0, endsAt: n ? n.endsAt || "" : "", ms: ms, left: left,
-      closes: end ? end.toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" }) : "",
-      game: n ? n.n : 0,
-    };
+  // ----- the clock tower: a curiosity, nothing to do with the games -----
+  var FIGURE_LORE = {
+    maker: ["The Clockmaker", "Edmund Crane carved himself first. He strikes the first note of every hour, and has since 1888."],
+    bride: ["The Bride", "Nobody knows whose bride she is. Her veil was painted blue in 1931. The next morning it was white again."],
+    knight: ["The Knight", "He walks with his eyes shut. His visor was carved closed, and nobody knows why."],
+    fool: ["The Fool", "Always one second late. Three clockmakers have tried to fix him. The clock let none of them."],
+    raven: ["The Raven", "The only figure that looks backwards. It watches where the procession has been."],
+    death: ["Death", "Rings the last bell. Count the strokes: there is always one more than the hour."],
+  };
+  function nextHour() {
+    var t = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+    var mins = 59 - t.getMinutes(), secs = 60 - t.getSeconds();
+    return { mins: mins, secs: secs === 60 ? 0 : secs, hour: (t.getHours() + 1) % 12 || 12 };
+  }
+  function figSVG(k, w, h) {
+    return '<svg viewBox="-30 -58 60 64" width="' + w + '" height="' + h + '" aria-hidden="true">' + WORLD.figure(k) + "</svg>";
   }
 
-  function gearSVG(size, fill, stroke, label, labelColor, spinning, mine) {
-    var d = "", teeth = 12, n = teeth * 4, r = 23, dep = 6;
-    for (var i = 0; i < n; i++) { var a = 2 * Math.PI * i / n, rr = r + ((i % 4 === 1 || i % 4 === 2) ? dep : 0); d += (i ? "L" : "M") + (32 + rr * Math.cos(a)).toFixed(1) + " " + (32 + rr * Math.sin(a)).toFixed(1); }
-    return '<svg viewBox="0 0 64 64" width="' + size + '" height="' + size + '" aria-hidden="true">' +
-      (mine ? '<circle cx="32" cy="32" r="31" fill="#ffd36a" fill-opacity=".18"/>' : "") +
-      '<g class="' + (spinning ? "ck-spin" : "") + '"><path d="' + d + 'Z" fill="' + fill + '" stroke="' + stroke + '" stroke-width="1.5"/></g>' +
-      '<circle cx="32" cy="32" r="14" fill="#1d150c"/><text x="32" y="38" text-anchor="middle" font-family="Barlow Condensed, sans-serif" font-weight="700" font-size="17" fill="' + labelColor + '">' + label + "</text></svg>";
-  }
-
-  function drawClock() {
+  function drawFigures() {
     var box = $("clockpage");
-    if (!box || !hall) return;
-    var cl = clockState();
-    clearInterval(ui.clockTick);
-    // the face: a ring of the day, the hand at how much of it this stage has left
-    var frac = cl.open ? Math.max(0, Math.min(1, cl.ms / 864e5)) : 0;
-    var R = 92, C = 2 * Math.PI * R;
-    var ticks = "";
-    for (var i = 0; i < 24; i++) { var a = i * 15 * Math.PI / 180; ticks += '<path d="M' + (120 + 104 * Math.sin(a)).toFixed(1) + " " + (120 - 104 * Math.cos(a)).toFixed(1) + "L" + (120 + (i % 6 ? 98 : 94) * Math.sin(a)).toFixed(1) + " " + (120 - (i % 6 ? 98 : 94) * Math.cos(a)).toFixed(1) + '" stroke="#c9a14a" stroke-width="' + (i % 6 ? 1.5 : 3) + '"/>'; }
-    var face = '<svg class="ck-face" viewBox="0 0 240 240" aria-hidden="true"><defs><radialGradient id="ckf"><stop offset="0" stop-color="#3a2c18"/><stop offset="1" stop-color="#140f09"/></radialGradient></defs>' +
-      '<circle cx="120" cy="120" r="116" fill="#8a6230"/><circle cx="120" cy="120" r="111" fill="url(#ckf)"/>' + ticks +
-      '<circle cx="120" cy="120" r="' + R + '" fill="none" stroke="#ffffff14" stroke-width="10"/>' +
-      '<circle cx="120" cy="120" r="' + R + '" fill="none" stroke="' + (cl.open && cl.ms < 3 * 36e5 ? "#E5544B" : "#E3A857") + '" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (C * frac).toFixed(1) + " " + C.toFixed(1) + '" transform="rotate(-90 120 120)"/>' +
-      '<text x="120" y="108" text-anchor="middle" class="ck-small">' + (cl.open ? "Stage " + cl.stage + " closes in" : "The clock is") + "</text>" +
-      '<text x="120" y="142" text-anchor="middle" class="ck-big" id="ck-count">' + (cl.open ? "" : "waiting") + "</text>" +
-      '<text x="120" y="166" text-anchor="middle" class="ck-small">' + (cl.open ? "at " + cl.closes + " ET" : "for the next game") + "</text></svg>";
-    // what comes next
-    var steps = [];
-    if (cl.open && cl.stage) {
-      for (var s = 1; s <= cl.stages; s++) steps.push({ t: "Stage " + s, sub: s < cl.stage ? "Closed" : s === cl.stage ? "Now · closes " + cl.closes + " ET" : s === cl.stages ? "The last stage of Game " + cl.game : "", state: s < cl.stage ? "ck-done" : s === cl.stage ? "ck-now" : "" });
-      if (trapsOn()) {
-        steps.splice(Math.min(4, steps.length), 0, { t: "Design your zone", sub: "Game 2 · The Labyrinth, after Stage 4", state: cl.stage > 4 ? "ck-now" : "", g2: true });
-        steps.push({ t: "The Labyrinth", sub: "Game 2 · after Stage 5. The slowest runner is eliminated.", state: "", g2: true });
-      }
-    }
-    var tl = steps.map(function (x) { return '<li class="ck-step ' + x.state + (x.g2 ? " g2" : "") + '"><i></i><div><b>' + x.t + "</b>" + (x.sub ? "<small>" + x.sub + "</small>" : "") + "</div></li>"; }).join("");
-    // a gear for every player
-    var seats = hall.seats || [];
-    var gears = seats.map(function (st) {
-      var mine = st.number === hall.you, dead = !!st.out;
-      return '<button type="button" class="ck-gear' + (dead ? " out" : "") + (mine ? " me" : "") + '" data-act="card" data-n="' + st.number + '">' +
-        gearSVG(54, dead ? "#3b3f40" : mine ? "#ffd36a" : "#d0a85c", dead ? "#1d2122" : "#6e4f22", st.number, dead ? "#6f7778" : mine ? "#ffe7a3" : "#f1dca6", !dead, mine) +
-        "<span>" + (mine ? "You" : dead ? "Out" : "") + "</span></button>";
+    if (!box) return;
+    var nh = nextHour();
+    var cards = WORLD.FIGURES.map(function (k) {
+      var L = FIGURE_LORE[k];
+      return '<div class="fg-card">' + figSVG(k, 76, 92) + "<div><b>" + L[0] + "</b><p>" + L[1] + "</p></div></div>";
     }).join("");
-    var stillIn = seats.filter(function (x) { return x.avatar && !x.out; }).length;
+    var seventh = '<div class="fg-card seventh" id="fg-seventh"><svg viewBox="-30 -58 60 64" width="76" height="92" aria-hidden="true"><ellipse cx="0" cy="0" rx="13" ry="5" fill="#000" fill-opacity=".45"/><path d="M-9 -4 Q-11 -22 -7 -26 H7 Q11 -22 9 -4Z" fill="#d8bd8e"/><circle cx="0" cy="-32" r="8" fill="#e3caa0"/><path d="M-6 -14q6 3 12 0M-7 -8q7 3 14 0" stroke="#b99a6a" stroke-width="1" fill="none"/></svg>' +
+      "<div><b>The seventh figure</b><p>On the bench, unfinished, in pale wood. It has no face. Edmund Crane died in 1889 before he decided who it would be, and nobody has dared to finish it.</p></div></div>";
     box.innerHTML =
-      '<div class="ck-head">' + face + "</div>" +
-      (tl ? '<div class="ck-card"><h3>What comes next</h3><ol class="ck-tl">' + tl + "</ol></div>" : "") +
-      '<div class="ck-card"><h3>The gears</h3><p>Every gear in the pit is a player. ' + stillIn + " still turning. When a player is eliminated, their gear stops for good.</p>" +
-      '<div class="ck-gears">' + gears + "</div></div>" +
-      '<p class="ck-foot">The great clock keeps Eastern time. Every deadline in the game is set by it.</p>';
-    function tick() {
-      var el = $("ck-count");
-      if (!el) return clearInterval(ui.clockTick);
-      if (!cl.open) return;
-      var ms = new Date(cl.endsAt) - Date.now();
-      if (ms <= 0) { el.textContent = "now"; return; }
-      var h = Math.floor(ms / 36e5), m = Math.floor((ms % 36e5) / 6e4), sec = Math.floor((ms % 6e4) / 1e3);
-      el.textContent = (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(sec).padStart(2, "0");
-    }
-    tick();
-    ui.clockTick = setInterval(tick, 1000);
+      '<div class="fg-intro"><p>Edmund Crane built the great clock in <b>1888</b>. On every hour, six carved figures leave their little house and walk <b>once round the works</b>, while the bell strikes. Then they go back inside and wait.</p></div>' +
+      '<div class="fg-next"><span>Next procession<b id="fg-count">' + nh.mins + " min</b></span>" +
+      '<button type="button" class="btn" data-act="clockBell">Ring the bell now</button></div>' +
+      '<div class="fg-list">' + cards + seventh + "</div>";
+    if (ui.cell === "seventh") { ui.cell = null; var el = $("fg-seventh"); if (el) setTimeout(function () { el.scrollIntoView({ block: "center", behavior: "smooth" }); }, 200); }
+  }
+
+  // the procession: once round the track, the Fool a second behind
+  function clockParade(withBell) {
+    var g = document.querySelector("#world .ck-figs");
+    if (withBell) chime();
+    if (!g) return false;
+    g.classList.remove("parade");
+    void g.getBoundingClientRect();
+    g.classList.add("parade");
+    clearTimeout(ui.paradeEnd);
+    ui.paradeEnd = setTimeout(function () { g.classList.remove("parade"); }, 46000);
+    return true;
+  }
+  // a few strokes of a small bell, made on the spot
+  function chime() {
+    try {
+      var A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return;
+      var ctx = ui.audio || (ui.audio = new A());
+      var hour = nextHour().hour === 1 ? 12 : nextHour().hour - 1, n = Math.min(4, Math.max(1, hour % 4 || 3));
+      for (var i = 0; i < n; i++) {
+        [523.25, 1046.5, 1569.8].forEach(function (f, j) {
+          var o = ctx.createOscillator(), gn = ctx.createGain(), t0 = ctx.currentTime + i * 1.1;
+          o.frequency.value = f; o.type = "sine";
+          gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime([0.18, 0.06, 0.03][j], t0 + 0.02); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.8);
+          o.connect(gn); gn.connect(ctx.destination); o.start(t0); o.stop(t0 + 1.9);
+        });
+      }
+    } catch (e) {}
+  }
+  // a pebble down the well: count, and listen
+  function clockPebble() {
+    var p = document.querySelector("#world .ck-pebble");
+    var fall = 2.9 + Math.random() * 0.7, caught = Math.random() < 0.04;
+    if (p) { p.classList.remove("drop"); void p.getBoundingClientRect(); p.style.setProperty("--fall", fall.toFixed(2) + "s"); p.classList.add("drop"); }
+    toast("You let go of the pebble…");
+    clearTimeout(ui.pebble);
+    ui.pebble = setTimeout(function () {
+      if (caught) return toast("No splash. Something down there caught it.");
+      toast("Splash, " + fall.toFixed(1) + " seconds later. The well is about " + Math.round(4.9 * fall * fall) + " metres deep.");
+    }, fall * 1000 + 200);
+  }
+  function clockAct(act) {
+    if (act === "bell") { clockParade(true); toast("The bell rings. The figures come out to walk."); }
+    else if (act === "pebble") clockPebble();
+  }
+  // on the hour, whoever is standing in the tower sees the procession
+  function clockWatch() {
+    clearInterval(ui.clockWatch);
+    if (!stage || stage.room !== "clock") return;
+    ui.clockWatch = setInterval(function () {
+      if (!stage || stage.room !== "clock") return clearInterval(ui.clockWatch);
+      var t = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" })), key = t.getHours() + ":" + t.getDate();
+      if (t.getMinutes() === 0 && ui.paradeHour !== key) { ui.paradeHour = key; clockParade(false); }
+    }, 5000);
   }
 
   // ----- the trap shop: Game 2, The Labyrinth -----
@@ -5016,6 +5036,7 @@
         .catch(function (err) { toast(err.message); })
         .then(function () { ui.busy = false; });
     }
+    else if (name === "clockBell") { go("hall"); setTimeout(function () { clockParade(true); }, 900); }
     else if (name === "trapBuy") trapsSend("/api/traps/buy", { kind: el.getAttribute("data-k") });
     else if (name === "trapBack") trapsSend("/api/traps/return", { i: Number(el.getAttribute("data-i")) });
     else if (name === "clueBuy") {

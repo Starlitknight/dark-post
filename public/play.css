@@ -933,30 +933,23 @@ body, body.desk { transition:none; }
 @keyframes dp-mote { 0% { transform: translate(0, 0); opacity: 0; } 30% { opacity: 0.7; } 100% { transform: translate(18px, -60px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .map-art [style*="animation"] { animation: none !important; } }
 
-/* ----- the clock tower page ----- */
-.ck-head { display: flex; justify-content: center; padding: 18px 0 6px; }
-.ck-face { width: 240px; height: 240px; filter: drop-shadow(0 18px 40px rgba(0, 0, 0, 0.6)); }
-.ck-face .ck-small { font-family: var(--label); font-weight: 700; font-size: 13px; letter-spacing: 0.14em; text-transform: uppercase; fill: #c9b88f; }
-.ck-face .ck-big { font-family: var(--label); font-weight: 700; font-size: 40px; letter-spacing: 0.02em; fill: #F7E3A0; }
-.ck-card { margin-top: 10px; padding: 16px 16px 14px; background: rgba(12, 13, 15, 0.92); border: 1px solid #ffffff1a; border-radius: 14px; }
-.ck-card h3 { margin: 0 0 8px; font-family: var(--label); font-size: 13px; letter-spacing: 0.2em; text-transform: uppercase; color: #E3A857; }
-.ck-card > p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.5; color: #D6D0C0; }
-.ck-tl { list-style: none; margin: 0; padding: 0; }
-.ck-step { position: relative; display: flex; gap: 14px; padding: 0 0 14px; }
-.ck-step:not(:last-child)::before { content: ""; position: absolute; left: 7px; top: 18px; bottom: 0; width: 2px; background: #ffffff1f; }
-.ck-step i { flex: 0 0 16px; height: 16px; margin-top: 2px; border-radius: 50%; box-shadow: inset 0 0 0 2px #8f8a7c; }
-.ck-step.ck-done i { background: #5d5a52; box-shadow: none; }
-.ck-step.ck-now i { background: #E3A857; box-shadow: 0 0 0 4px rgba(227, 168, 87, 0.25); }
-.ck-step.g2 i { box-shadow: inset 0 0 0 2px #4FBF7A; }
-.ck-step b { display: block; font-size: 15.5px; color: #F1EAD6; }
-.ck-step.ck-done b { color: #8f8a7c; }
-.ck-step.ck-now b { color: #F7E3A0; }
-.ck-step small { display: block; margin-top: 2px; font-size: 13px; color: #9aa39f; }
-.ck-step.g2 b { color: #9fdcb2; }
-.ck-gears { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px 6px; }
-.ck-gear { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; border: 0; background: none; cursor: pointer; }
-.ck-gear span { min-height: 15px; font-family: var(--label); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #ffd36a; }
-.ck-gear.out span { color: #c4473d; }
-.ck-gear .ck-spin { transform-origin: 32px 32px; animation: dp-ccw 12s linear infinite; }
-.ck-gear.me .ck-spin { animation-duration: 6s; }
-.ck-foot { margin: 14px 4px 24px; font-size: 12.5px; color: #8f8a7c; text-align: center; }
+/* ----- the clock tower: the procession, the pebble, the figures' page ----- */
+#world .ck-fig { offset-path: path("M344 545 A306 306 0 1 1 956 545 A306 306 0 1 1 344 545"); offset-distance: 0%; offset-rotate: 0deg; }
+#world .ck-figs.parade .ck-fig { animation: dp-parade 30s cubic-bezier(.35, .05, .65, .95) both; animation-delay: calc(var(--n) * 2.4s); }
+#world .ck-figs.parade .ck-fig:nth-child(4) { animation-delay: calc(var(--n) * 2.4s + 1s); } /* the Fool, always a second late */
+@keyframes dp-parade { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+#world .ck-pebble { opacity: 0; }
+#world .ck-pebble.drop { animation: dp-pebble var(--fall, 3.2s) cubic-bezier(.4, 0, 1, 1) forwards; }
+@keyframes dp-pebble { 0% { opacity: 1; transform: translate(0, 0) scale(1); } 90% { opacity: 0.9; } 100% { opacity: 0; transform: translate(-28px, 23px) scale(0.05); } }
+.fg-intro { padding: 16px 16px 14px; background: rgba(12, 13, 15, 0.92); border-left: 4px solid var(--place); }
+.fg-intro p { margin: 0; font-size: 14.5px; line-height: 1.5; color: #D6D0C0; }
+.fg-intro b { color: #F7E3A0; }
+.fg-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px 16px; background: rgba(12, 13, 15, 0.92); border: 1px solid #ffffff1a; border-radius: 14px; }
+.fg-next span { font-size: 14px; color: #c9c3b2; }
+.fg-next b { display: block; font-family: var(--label); font-size: 24px; letter-spacing: 0.04em; color: #F7E3A0; }
+.fg-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-bottom: 24px; }
+.fg-card { display: flex; gap: 14px; align-items: center; padding: 12px 14px 12px 8px; background: rgba(12, 13, 15, 0.92); border: 1px solid #ffffff1a; border-radius: 16px; }
+.fg-card svg { flex: 0 0 76px; height: 92px; }
+.fg-card b { display: block; font-family: var(--label); font-size: 19px; letter-spacing: 0.08em; text-transform: uppercase; color: #F1EAD6; }
+.fg-card p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: #D6D0C0; }
+.fg-card.seventh { border-color: #c9a14a66; background: linear-gradient(180deg, rgba(40, 30, 16, 0.94), rgba(12, 13, 15, 0.94)); }
