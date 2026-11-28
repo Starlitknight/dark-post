@@ -368,6 +368,7 @@ export class Game extends DurableObject {
       if (path === "/api/puzzle" && method === "POST") return this.puzzleAnswer(request);
       if (path === "/api/notices/seen" && method === "POST") return this.noticesSeen(request);
       if (path === "/api/bell/seen" && method === "POST") return this.bellSeen(request);
+      if (path === "/api/heard" && method === "POST") return this.heardSave(request);
       if (path === "/api/deals" && method === "GET") return this.deals(request);
       if (path === "/api/deal" && method === "POST") return this.dealOffer(request);
       if (path === "/api/deal/answer" && method === "POST") return this.dealAnswer(request);
@@ -696,6 +697,8 @@ export class Game extends DurableObject {
       noticeMark: mark("notices"),
       // the bell's to-do rows this player has already seen: each is shown once, on any browser
       bellSeen: JSON.parse(this.get("bell_seen:" + inv.number, "[]")),
+      // what this player has already been shown (the rules, the calls, the welcomes), on any browser
+      heard: JSON.parse(this.get("heard:" + inv.number, "[]")),
       // this player's own standing on today's puzzle, so the game can nudge only those who have not done it
       puzzle: this.puzzleStanding(inv),
       pos: this.positions(),
@@ -1010,6 +1013,19 @@ export class Game extends DurableObject {
     const had = JSON.parse(this.get("bell_seen:" + inv.number, "[]"));
     const all = had.filter((k) => !keys.includes(k)).concat(keys).slice(-200);
     this.set("bell_seen:" + inv.number, JSON.stringify(all));
+    return json({ ok: true });
+  }
+
+  // What a player has already been shown: the rules of a game, a room's welcome, a call. Kept here as well as
+  // on their phone, so a new browser, a private tab or an app's built-in browser never shows the rules again.
+  async heardSave(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = await readJson(request);
+    const keys = (Array.isArray(body.keys) ? body.keys : []).map(String).filter((k) => /^[A-Za-z0-9:_.-]{1,40}$/.test(k)).slice(0, 40);
+    const had = JSON.parse(this.get("heard:" + inv.number, "[]"));
+    const all = had.filter((k) => !keys.includes(k)).concat(keys).slice(-400);
+    this.set("heard:" + inv.number, JSON.stringify(all));
     return json({ ok: true });
   }
 

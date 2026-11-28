@@ -199,23 +199,41 @@
     }
   }
 
-  // Has this device already heard a given line? Used so rooms introduce themselves once.
+  // Has this player already heard a given line? Used so rooms introduce themselves once and the rules are given once.
+  // Remembered on the phone and by the game, so a new browser, a private tab or an app's own browser
+  // (Instagram's forgets everything when it closes) does not make them sit through it again.
   function heard(key) {
-    if (demo) return !!heard.memo[key];
+    if (heard.memo[key]) return true;
+    if (demo) return false;
+    if (hall && hall.heard && hall.heard.indexOf(key) >= 0) return true;
     try {
       return window.localStorage.getItem("dp_heard_" + key + "_" + (token || "seat")) === "1";
     } catch (e) {
-      return !!heard.memo[key];
+      return false;
     }
   }
   heard.memo = {};
+  heard.out = [];
 
   function markHeard(key) {
+    if (heard.memo[key]) return;
     heard.memo[key] = true;
     if (demo) return;
     try {
       window.localStorage.setItem("dp_heard_" + key + "_" + (token || "seat"), "1");
     } catch (e) {}
+    if (hall && hall.heard && hall.heard.indexOf(key) >= 0) return;
+    heard.out.push(key);
+    clearTimeout(heard.timer);
+    heard.timer = setTimeout(sendHeard, 400);
+  }
+  function sendHeard() {
+    if (!heard.out.length || !hall) return;
+    var keys = heard.out.splice(0, 40);
+    api("POST", "/api/heard", { keys: keys }).then(function () {
+      if (hall && hall.heard) keys.forEach(function (k) { if (hall.heard.indexOf(k) < 0) hall.heard.push(k); });
+    }).catch(function () { heard.out = keys.concat(heard.out); });
+    if (heard.out.length) heard.timer = setTimeout(sendHeard, 400);
   }
 
   // Type a line the first time; show it at once on later visits.
@@ -287,7 +305,22 @@
     return api("GET", "/api/hall").then(function (data) {
       hall = data;
       // a player who has already played this game has had its rules, even if this browser has forgotten
-      if (data.night && data.night.played) ["vb", "vbB", "table"].forEach(function (k) { if (!heard(k + data.night.n)) markHeard(k + data.night.n); });
+      if (data.night && data.night.played) ["vb", "vbB", "table", "call"].forEach(function (k) { if (!heard(k + data.night.n)) markHeard(k + data.night.n); });
+      // what this browser already knows, the game now remembers too, once
+      if (!heard.synced && !demo) {
+        heard.synced = true;
+        try {
+          var pre = "dp_heard_", post = "_" + (token || "seat");
+          for (var i = 0; i < window.localStorage.length; i++) {
+            var lk = window.localStorage.key(i);
+            if (lk && lk.indexOf(pre) === 0 && lk.slice(-post.length) === post && window.localStorage.getItem(lk) === "1") {
+              var hk = lk.slice(pre.length, lk.length - post.length);
+              if ((data.heard || []).indexOf(hk) < 0 && heard.out.indexOf(hk) < 0) heard.out.push(hk);
+            }
+          }
+        } catch (e) {}
+      }
+      if (heard.out.length) sendHeard();
       syncWallet();
       setTimeout(megaCheck, 600);
       return data;
