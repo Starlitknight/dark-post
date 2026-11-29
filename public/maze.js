@@ -72,8 +72,73 @@
     return G;
   }
 
-  // The best of many tries: a long way through, forks along it, and dead ends. Squares in `keep` (traps already
-  // set) stay open path.
+  // ---------- how hard is a zone? ----------
+  // Runners are sent through it in the dark and their steps are counted, turning back included. A runner knows
+  // only the squares their lantern has shown them (LIT squares around wherever they have stood), never walks into
+  // a dead end they can already see, and never walks the same false way twice.
+  //   greedy  at every fork takes the way that heads for the way out. This is what most people do.
+  //   left, right  keep one hand on the hedge.
+  //   wander  takes forks at random: the mean of many runs.
+  // A zone that is hard fools all of them.
+  var LIT = 1.9;
+  function explore(G, pick) {
+    var known = {}, visited = {}, stack = [], r = ENTRY, c = 0, steps = 0;
+    function look(r, c) { for (var R = r - 2; R <= r + 2; R++) for (var C = c - 2; C <= c + 2; C++) if (Math.sqrt((R - r) * (R - r) + (C - c) * (C - c)) <= LIT) known[R + "," + C] = 1; }
+    // every way on from this square is known to be hedge: a dead end seen from outside
+    function deadSeen(r, c, fr, fc) {
+      if (isOut(r, c)) return false;
+      for (var d = 0; d < 4; d++) {
+        var R = r + DIRS[d][0], C = c + DIRS[d][1];
+        if ((R === fr && C === fc) || R < 0 || C < 0 || R >= N || C >= N) continue;
+        if (!known[R + "," + C] || !G[R][C]) return false;
+      }
+      return true;
+    }
+    visited[r + "," + c] = 1; look(r, c);
+    for (var guard = 0; guard < 600; guard++) {
+      if (isOut(r, c)) return steps;
+      var cand = [];
+      for (var d = 0; d < 4; d++) {
+        var R = r + DIRS[d][0], C = c + DIRS[d][1];
+        if (open(G, R, C) && !visited[R + "," + C] && !deadSeen(R, C, r, c)) cand.push([R, C]);
+      }
+      if (cand.length) { var n = pick(cand); stack.push([r, c]); r = n[0]; c = n[1]; visited[r + "," + c] = 1; look(r, c); }
+      else { if (!stack.length) return 999; var b = stack.pop(); r = b[0]; c = b[1]; }
+      steps++;
+    }
+    return 999;
+  }
+  function byHand(G, hand) {
+    var r = ENTRY, c = 0, h = 0, steps = 0; // h: which of DIRS the runner faces. They come in facing right.
+    for (var guard = 0; guard < 600; guard++) {
+      if (isOut(r, c)) return steps;
+      var order = [h + hand, h, h - hand, h + 2], moved = false;
+      for (var i = 0; i < 4 && !moved; i++) {
+        var o = ((order[i] % 4) + 4) % 4, R = r + DIRS[o][0], C = c + DIRS[o][1];
+        if (open(G, R, C)) { r = R; c = C; h = o; steps++; moved = true; }
+      }
+      if (!moved) return 999;
+    }
+    return 999;
+  }
+  function difficulty(G) {
+    var P = route(G);
+    if (!P) return null;
+    function far(p) { return Math.sqrt((p[0] - EXIT) * (p[0] - EXIT) + (p[1] - (N - 1)) * (p[1] - (N - 1))); }
+    var seed = 12345, total = 0, RUNS = 24;
+    function dice() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    for (var i = 0; i < RUNS; i++) total += explore(G, function (cand) { return cand[Math.floor(dice() * cand.length)]; });
+    return {
+      len: P.length,
+      greedy: explore(G, function (cand) { return cand.slice().sort(function (a, b) { return far(a) - far(b); })[0]; }),
+      left: byHand(G, -1), right: byHand(G, 1),
+      wander: Math.round(total / RUNS * 10) / 10,
+    };
+  }
+  // one number, for choosing between zones: the runner it fools least counts most
+  function hardness(d) { return d ? Math.min(d.greedy, d.left, d.right) * 2 + d.greedy + d.wander + d.len * 0.5 : -1; }
+
+  // The hardest of many tries. Squares in `keep` (traps already set) stay open path.
   function generate(rand, keep, tries) {
     var best = null, bestScore = -1e9;
     rand = rand || Math.random;
@@ -81,11 +146,7 @@
       var G = grow(rand);
       if (!G) continue;
       if ((keep || []).some(function (x) { return G[x.r][x.c]; })) continue;
-      var P = route(G);
-      if (!P) continue;
-      var forks = 0;
-      for (var i = 0; i < P.length; i++) if (ways(G, P[i][0], P[i][1]) >= 3) forks++;
-      var score = P.length * 4 + forks * 6 + deadEnds(G) * 2 + rand() * 4;
+      var score = hardness(difficulty(G)) + rand() * 2;
       if (score > bestScore) { bestScore = score; best = G; }
     }
     return best;
@@ -113,5 +174,5 @@
     return "";
   }
 
-  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, isIn: isIn, isOut: isOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check };
+  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, isIn: isIn, isOut: isOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check, LIT: LIT, difficulty: difficulty, hardness: hardness };
 })(typeof self !== "undefined" ? self : globalThis);

@@ -4786,6 +4786,7 @@
       hero: me && me.avatar ? AV.sprite(me.avatar, me.number) : "",
       toast: toast,
       save: function (g, t) { return api("POST", "/api/maze", { g: g, t: t }); },
+      fresh: function () { return api("POST", "/api/maze/new", {}); },
       goShop: function () { go("shop"); },
     });
   }

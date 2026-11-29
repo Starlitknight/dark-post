@@ -5,7 +5,7 @@
   const M = root.MAZE, N = M.N, ENTRY = M.ENTRY, EXIT = M.EXIT, DIRS = M.DIRS, isIn = M.isIn, isOut = M.isOut;
   const CELL = 60, B = 24, H = 14, W = N * CELL;
   const VB = { x: -B, y: -B - H, w: W + 2 * B, h: W + 2 * B + H };
-  const LIT = 1.9; // how far the lantern reaches when you walk your own zone
+  const LIT = M.LIT; // how far the lantern reaches when you walk your own zone
 
   // a small picture of each trap, as it sits on the path
   const ICON = {
@@ -92,18 +92,18 @@
     let lockedAll = !!opts.zone.locked;
     let tool = "wall", pick = null, mode = "design";
     let me = null, startAt = 0, ticking = null, trail = [], walking = null, facing = 1;
-    let bad = null, badT = null, saveT = null, saveN = 0, saved = "saved", dead = false;
+    let bad = null, badT = null, saveT = null, saveN = 0, saved = "saved", dead = false, dealing = false;
     const $ = (id) => box.querySelector("#" + id);
 
     box.innerHTML =
       '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Build your zone</h2>' +
-      "<p>Every other player has to run through your zone, from IN to OUT. This layout was made for you alone. Change the hedges as you like, then set your traps. Traps never catch you.</p></div>" +
+      "<p>Every other player has to run through your zone, from IN to OUT, in the dark. This layout was made for you alone, and it is a hard one. Change the hedges as you like, then set your traps. Traps never catch you.</p></div>" +
       '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="Your zone: a 6 by 6 hedge maze"></svg></div>' +
       '<div id="mz-design"><div class="mz-tools"><button type="button" class="mz-tool on" data-mz="wall">Hedges</button><button type="button" class="mz-tool" data-mz="trap">Traps</button></div>' +
       '<p class="mz-hint" id="mz-hint"></p><div class="mz-tray" id="mz-tray" hidden></div></div>' +
       '<div class="mz-status" id="mz-status"></div>' +
       '<div class="mz-row" id="mz-actions"><button type="button" class="btn ghost" data-mz="walk">Walk it yourself</button></div>' +
-      '<button type="button" class="mz-auto" id="mz-auto" data-mz="auto">Want a different layout? Make me a new one</button>' +
+      '<button type="button" class="mz-auto" id="mz-auto" data-mz="auto">Want a different layout? Deal me a new one</button>' +
       '<div id="mz-walkbox" hidden><div class="mz-clock"><span>Your time</span><b id="mz-clock">0:00.0</b></div><p class="mz-hint">Tap a lit square to walk there. Your lantern only shows what is close.</p>' +
       '<div class="mz-row"><button type="button" class="btn ghost" data-mz="back">Back to building</button></div></div>';
     const svg = $("mz-svg");
@@ -153,12 +153,15 @@
       status(P);
     }
 
+    // about how many steps a runner needs who cannot see past their lantern (see MAZE.difficulty)
+    function steps() { const d = M.difficulty(g); return d ? "about " + Math.round((d.greedy + d.wander) / 2) : "many"; }
+
     function status(P) {
       const st = $("mz-status");
       const keep = lockedAll ? "Locked. This is your zone as it will be run." : saved === "saving" ? "Saving…" : saved === "failed" ? "Not saved. Check your connection." : "Saved. You can change it until the mazes are locked.";
       if (P) {
         st.className = "mz-status ok" + (saved === "failed" ? " warn" : "");
-        st.innerHTML = `<span class="mz-mark">✓</span><span><b>There is a way through</b><small>Shortest way: ${P.length} squares · ${M.deadEnds(g)} dead ends · ${traps.length ? traps.length + (traps.length === 1 ? " trap" : " traps") + " set" : "no traps set"}</small><em>${keep}</em></span>`;
+        st.innerHTML = `<span class="mz-mark">✓</span><span><b>There is a way through</b><small>Shortest way: ${P.length} squares · ${steps(g)} steps for a runner in the dark · ${traps.length ? traps.length + (traps.length === 1 ? " trap" : " traps") + " set" : "no traps set"}</small><em>${keep}</em></span>`;
       } else {
         st.className = "mz-status bad";
         st.innerHTML = `<span class="mz-mark">✕</span><span><b>No way through</b><small>Clear a hedge so runners can reach the way out.</small></span>`;
@@ -329,11 +332,21 @@
       else if (what === "back") stopWalk();
       else if (what === "shop") { if (opts.goShop) opts.goShop(); }
       else if (what === "auto") {
-        if (lockedAll) return;
-        const G = M.generate(Math.random, traps);
-        if (!G) return toast("Try again.");
-        g = G; draw(); save();
-        toast("A new layout. Change anything you like.");
+        if (lockedAll || dealing) return;
+        dealing = true;
+        // anything still waiting to be saved goes first, then the new layout is dealt on the server
+        clearTimeout(saveT);
+        const first = waiting ? opts.save(M.str(g), traps.map((t) => ({ r: t.r, c: t.c, k: t.k }))).catch(() => {}) : Promise.resolve();
+        waiting = false; ++saveN;
+        first.then(() => opts.fresh()).then((z) => {
+          dealing = false;
+          if (dead || !z || !z.g) return;
+          const before = traps.length;
+          g = M.parse(z.g) || g; traps = (z.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k })); owned = (z.owned || owned).slice(); pick = null; saved = "saved";
+          if (z.locked) return lockView();
+          drawTray(); draw();
+          toast(traps.length < before ? "A new layout. Some traps are back in your hand." : "A new layout, and a hard one. Change anything you like.");
+        }).catch((err) => { dealing = false; if (!dead) toast(err && err.message ? err.message : "Try again."); });
       }
     };
 

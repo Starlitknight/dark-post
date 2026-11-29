@@ -7,6 +7,7 @@ import { DurableObject } from "cloudflare:workers";
 import { makePuzzle, sameAnswer, seedOf } from "./puzzles.js";
 import "../public/ladder.js";
 import "../public/maze.js";
+import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
 import { GOLD, RULES, clueText, dealClues, spareClue, shopClue, validThrows, settle } from "./vaults.js";
 
@@ -55,6 +56,7 @@ const PUZZLE_REWARDS = { truth: 5 }; // AI among us pays more than a daily puzzl
 // Game 2, The Labyrinth: traps a player buys now and sets in their own zone of the maze later.
 // The price list lives here so the shop cannot be talked into a cheaper trap.
 const TRAPS = { glue: 3, pit: 4, fog: 5, spin: 5, decoy: 6, door: 8 };
+const MAZE_DEALS = 12; // how many times a player may ask for a different layout for their zone
 const TRAPS_MAX = 40; // no real limit: coins are the limit. This only stops a runaway list.
 const rewardOf = (p) => PUZZLE_REWARDS[p.type] || PUZZLE_REWARD;
 // A deal: each player stakes this many coins and seals Cooperate (c) or Betray (b).
@@ -394,6 +396,7 @@ export class Game extends DurableObject {
       if (path === "/api/traps/return" && method === "POST") return this.trapsReturn(request);
       if (path === "/api/maze" && method === "GET") return this.mazeGet(request);
       if (path === "/api/maze" && method === "POST") return this.mazeSave(request);
+      if (path === "/api/maze/new" && method === "POST") return this.mazeNew(request);
       if (path === "/api/treasury/saw" && method === "POST") return this.treasurySaw(request);
       if (path === "/api/treasury/open" && method === "POST") return this.treasuryOpen(request);
       if (path === "/api/night/stage-seen" && method === "POST") return this.ladderStageSeen(request);
@@ -2729,6 +2732,8 @@ export class Game extends DurableObject {
   // Every player builds one zone of the maze: a six by six square of hedge and path that every other player will
   // have to run through. Each is handed a layout of their own to start from, different from everyone else's, and
   // may change the hedges and set the traps they bought. The rules of a zone live in public/maze.js.
+  // The layouts come from a stock of hard ones (src/zones.js): every one of them fools a runner who heads for the way
+  // out, a runner who follows a hedge, and a runner who wanders. No layout is ever dealt twice.
   // A player's zone is theirs alone: no other player is ever sent it. Only the GM sees them all.
 
   mazeOpen() { return this.get("maze_on", "1") === "1"; }
@@ -2737,19 +2742,39 @@ export class Game extends DurableObject {
     try { const z = JSON.parse(this.get("maze:" + n, "null")); return z && MAZE.parse(z.g) ? z : null; } catch (e) { return null; }
   }
 
-  // This player's zone. The first time it is asked for, one is made that nobody else has.
+  // A hard layout nobody has been dealt before: as unlike the other players' as the stock allows, and of those,
+  // one of the hardest. Traps already set (`keep`) stay on open path if any layout left allows it.
+  mazeDeal(n, keep) {
+    let dealt;
+    try { dealt = new Set(JSON.parse(this.get("maze_dealt", "[]"))); } catch (e) { dealt = new Set(); }
+    const others = [];
+    for (const p of this.sql.exec(`SELECT number FROM invites WHERE number IS NOT NULL`).toArray()) {
+      const other = p.number === n ? null : this.mazeRaw(p.number);
+      if (other) others.push(other.first || other.g);
+    }
+    const apart = (a, b) => { let d = 0; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) d++; return d; };
+    let stock = ZONES.map((z, i) => ({ g: z[0], hard: z[1], i })).filter((z) => !dealt.has(z.i));
+    if (keep && keep.length) {
+      const fits = stock.filter((z) => keep.every((t) => z.g[t.r * MAZE.N + t.c] === "0"));
+      if (fits.length) stock = fits;
+    }
+    if (!stock.length) { const G = MAZE.generate(Math.random, keep, 600); return G ? MAZE.str(G) : ""; }
+    for (const z of stock) z.far = others.length ? Math.min(...others.map((o) => apart(z.g, o))) : 36;
+    const bar = Math.min(8, Math.max(...stock.map((z) => z.far)));
+    const pick = stock.filter((z) => z.far >= bar).sort((a, b) => b.hard - a.hard).slice(0, 6);
+    const z = pick[Math.floor(Math.random() * pick.length)];
+    dealt.add(z.i);
+    this.set("maze_dealt", JSON.stringify([...dealt]));
+    return z.g;
+  }
+
+  // This player's zone. The first time it is asked for, one is dealt that nobody else has.
   mazeOf(n) {
     let z = this.mazeRaw(n);
     if (!z) {
-      const taken = new Set();
-      for (const p of this.sql.exec(`SELECT number FROM invites WHERE number IS NOT NULL`).toArray()) {
-        const other = p.number === n ? null : this.mazeRaw(p.number);
-        if (other) { taken.add(other.g); taken.add(other.first); }
-      }
-      let g = "";
-      for (let i = 0; i < 30 && (!g || taken.has(g)); i++) { const G = MAZE.generate(Math.random); g = G ? MAZE.str(G) : ""; }
+      const g = this.mazeDeal(n, []);
       if (!g) return null;
-      z = { g, first: g, t: [], made: Date.now(), at: 0 };
+      z = { g, first: g, t: [], made: Date.now(), at: 0, deals: 0 };
       this.set("maze:" + n, JSON.stringify(z));
     }
     // a trap that went back to the shop comes out of the zone
@@ -2791,6 +2816,26 @@ export class Game extends DurableObject {
     const wrong = MAZE.check(body.g, traps, this.trapsOf(inv.number));
     if (wrong) return json({ error: wrong }, 400);
     z.g = body.g; z.t = traps; z.at = Date.now();
+    this.set("maze:" + inv.number, JSON.stringify(z));
+    return json(this.mazeView(inv));
+  }
+
+  // "Deal me a new one": another hard layout from the stock, in place of this one. The traps that still sit on open
+  // path stay set; the rest go back to the player's hand. A dozen at most, so one player cannot empty the stock.
+  async mazeNew(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.out) return json({ error: "You are out of the game." }, 403);
+    if (!this.mazeOpen()) return json({ error: "The maze workshop is closed." }, 409);
+    if (this.mazeLocked()) return json({ error: "The mazes are locked. Yours is kept as it was." }, 409);
+    const z = this.mazeOf(inv.number);
+    if (!z) return json({ error: "Your zone could not be made. Try again." }, 500);
+    if ((z.deals || 0) >= MAZE_DEALS) return json({ error: "That was the last new layout for you. Shape this one by hand." }, 409);
+    const g = this.mazeDeal(inv.number, z.t || []);
+    const G = MAZE.parse(g);
+    if (!G) return json({ error: "No new layout could be made. Try again." }, 500);
+    z.t = (z.t || []).filter((t) => !G[t.r][t.c]);
+    z.g = g; z.first = g; z.at = Date.now(); z.deals = (z.deals || 0) + 1;
     this.set("maze:" + inv.number, JSON.stringify(z));
     return json(this.mazeView(inv));
   }

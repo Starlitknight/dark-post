@@ -116,7 +116,10 @@ ok("and returns to building", !(await page.$eval("#mz-design", (e) => e.hidden))
 // a different layout, keeping the traps where they are
 await page.evaluate(() => document.querySelector('#maze [data-mz="auto"]').click()); await sleep(1500);
 const z5 = await zone();
-ok("a new layout on request keeps the traps that were set", z5.g !== z4.g && z5.t.length === 3 && z5.t.every((t) => z5.g[t.r * 6 + t.c] === "0") && (await through(z5.g)));
+ok("a new layout is dealt on request, with every trap still on open path or back in the hand", z5.g !== z4.g && z5.t.length <= 3 && z5.t.every((t) => z5.g[t.r * 6 + t.c] === "0") && (await through(z5.g)) && z5.owned.length === 4);
+const hardNow = await page.evaluate((g) => window.MAZE.difficulty(window.MAZE.parse(g)), z5.g);
+ok("and it is a hard one (" + hardNow.greedy + " steps for a runner heading for the way out)", hardNow.greedy >= 22 && Math.min(hardNow.left, hardNow.right) >= 16);
+ok("the board now shows the new layout", (await page.$eval("#mz-status", (e) => e.innerText)).includes("steps for a runner in the dark"));
 await top(".mz-board"); await page.screenshot({ path: SH + "/6-new-layout.png" });
 
 // leaving and coming back: the zone is as it was left
@@ -143,6 +146,12 @@ ok("the console shows the link, all sixteen zones, and who has set traps", panel
 await hostPage.screenshot({ path: SH + "/8-console.png" });
 await (await hostPage.$("#maze-panel")).screenshot({ path: SH + "/8-console-panel.png" });
 
+// every player's first layout is a hard one
+{
+  let weakest = 99, least = 99;
+  for (let i = 0; i < 16; i++) { if (i === 8) continue; const zi = await call("GET", "/api/maze", null, seat(i)); const d = await page.evaluate((g) => window.MAZE.difficulty(window.MAZE.parse(g)), zi.g); weakest = Math.min(weakest, d.greedy); least = Math.min(least, d.wander); }
+  ok("every player is dealt a hard zone (the easiest: " + weakest + " steps heading for the way out, " + least + " wandering)", weakest >= 22 && least >= 18);
+}
 // four other players' boards, side by side for the mock-up: no two alike
 for (const i of [0, 1, 2, 5]) { const p = await open(i, "/?go=maze&notype=1"); await (await p.$(".mz-board")).screenshot({ path: SH + "/board-" + i + ".png" }); await p.close(); }
 // locked by the GM: the player can look, not change

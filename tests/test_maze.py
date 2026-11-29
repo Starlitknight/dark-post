@@ -78,6 +78,9 @@ check("the hall says the workshop is open, and nothing about anyone's zone", cal
 zones = {n: zone(n)[1] for n in range(1, 17)}
 check("every player is handed a zone", all(z.get("on") and len(z.get("g", "")) == 36 for z in zones.values()))
 check("all sixteen zones are different", len({z["g"] for z in zones.values()}) == 16)
+apart = lambda a, b: sum(1 for x, y in zip(a, b) if x != y)
+closest = min(apart(zones[a]["g"], zones[b]["g"]) for a in zones for b in zones if a < b)
+check(f"and no two are near copies: the two most alike differ by {closest} squares", closest >= 6)
 check("every zone has a way through", all(through(z["g"]) for z in zones.values()))
 check("a zone starts with no traps set", all(z["t"] == [] for z in zones.values()))
 check("asking again gives the same zone", zone(3)[1]["g"] == zones[3]["g"])
@@ -148,6 +151,30 @@ check("unlocked, it can be changed again", s == 200)
 hostmaze({"remake": 2})
 z2 = zone(2)[1]
 check("the GM can hand a player a brand new layout", z2["g"] != zones[2]["g"] and through(z2["g"]) and z2["g"] not in {zones[n]["g"] for n in zones if n != 2})
+
+# "deal me a new one": another layout from the stock, never one already dealt
+new = lambda n: call("POST", "/api/maze/new", {}, seat(by[n]))
+before = zone(3)[1]["g"]
+dealt = {zone(n)[1]["g"] for n in range(1, 17)} | {zones[n]["g"] for n in zones}
+s, b, _ = new(3)
+check("a player can be dealt a new layout", s == 200 and b["g"] != before and through(b["g"]) and b["g"] not in dealt)
+check("the hall counts that as having touched the zone", call("GET", "/api/hall", cookies=seat(by[3]))[1]["maze"]["touched"] is True)
+# a set trap stays if it still sits on open path, and never ends up in a hedge
+z1 = zone(1)[1]
+s, b, _ = new(1)
+check("a set trap is kept on open path or handed back, never left in a hedge", s == 200 and all(b["g"][t["r"] * N + t["c"]] == "0" for t in b["t"]) and len(b["t"]) <= len(z1["t"]) and b["owned"] == z1["owned"])
+g1b = b["g"]
+seen = {b["g"]}
+for i in range(11):
+    s, b, _ = new(3)
+    seen.add(b.get("g"))
+check("eleven more new layouts, all different", s == 200 and len(seen) == 12)
+s, b, _ = new(3)
+check("after a dozen, there are no more for that player", s == 409 and "last" in b["error"])
+check("without a seat nobody is dealt anything", call("POST", "/api/maze/new", {})[0] == 403)
+hostmaze({"locked": True})
+check("and not once the mazes are locked", new(5)[0] == 409)
+hostmaze({"locked": False})
 
 # closed: nobody sees a zone, but it is kept
 hostmaze({"on": False})
