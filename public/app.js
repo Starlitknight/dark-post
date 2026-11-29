@@ -275,7 +275,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/play.css", "/app.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/clockart.js", "/play.css", "/app.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -4482,46 +4482,9 @@
     death: ["Death", "She insisted he walk last, “so he is always behind us.” He rings the final bell."],
   };
 
-  // the story, told in eight pictures
+  // the story, told in eight shadow-theatre pictures (drawn in clockart.js)
   function ckPic(kind) {
-    var V = function (body, extra) { return '<svg class="ck-pic" viewBox="0 0 300 220" aria-hidden="true">' + (extra || "") + body + "</svg>"; };
-    var defs = '<defs><radialGradient id="ckc" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffd27a" stop-opacity=".7"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient></defs>';
-    var man = function (x, y) { return '<g transform="translate(' + x + " " + y + ')"><path d="M-20 0 Q-22 -38 -12 -44 H12 Q22 -38 20 0Z" fill="#4a3a2c"/><path d="M12 -44 Q22 -38 20 0" stroke="#c9a14a" stroke-opacity=".5" stroke-width="2" fill="none"/><circle cx="0" cy="-58" r="13" fill="#d9b48c"/><path d="M-6 -50 q6 5 12 0" stroke="#8a6a4a" stroke-width="3" fill="none"/><circle cx="-4" cy="-60" r="1.4" fill="#2a1a10"/><circle cx="4" cy="-60" r="1.4" fill="#2a1a10"/><path d="M-13 -66 q13 -12 26 0 q-4 -8 -13 -8 t-13 8z" fill="#9a9a96"/></g>'; };
-    var girl = function (x, y, eyesShut) { return '<g transform="translate(' + x + " " + y + ')"><path d="M-13 0 Q-14 -24 -7 -30 H7 Q14 -24 13 0Z" fill="#8a4a5a"/><circle cx="0" cy="-38" r="10" fill="#e8c9a4"/><path d="M-10 -40 q0 -12 10 -12 t10 12 q-2 -6 -10 -6 t-10 6z" fill="#5a3a22"/><path d="M-11 -38 q-4 14 2 22 M11 -38 q4 14 -2 22" stroke="#5a3a22" stroke-width="4" fill="none"/>' +
-      (eyesShut ? '<path d="M-6 -38 q2 2 4 0 M2 -38 q2 2 4 0" stroke="#5a3a22" stroke-width="1.3" fill="none"/>' : '<circle cx="-3.5" cy="-38" r="1.2" fill="#2a1a10"/><circle cx="3.5" cy="-38" r="1.2" fill="#2a1a10"/>') + "</g>"; };
-    var candle = function (x, y, cls) { return '<g transform="translate(' + x + " " + y + ')"><circle cx="0" cy="-26" r="36" fill="url(#ckc)" class="' + (cls || "ck-flicker") + '"/><rect x="-4" y="-18" width="8" height="18" rx="2" fill="#efe4c8"/><path d="M0 -30 q5 6 0 11 q-5 -5 0 -11z" fill="#ffcf4a" class="' + (cls || "ck-flicker") + '"/></g>'; };
-    var gear = function (x, y, r, cls) {
-      var d = "", n = 40;
-      for (var i = 0; i < n; i++) { var a = 2 * Math.PI * i / n, rr = r + (i % 4 === 1 || i % 4 === 2 ? 3 : 0); d += (i ? "L" : "M") + (rr * Math.cos(a)).toFixed(1) + " " + (rr * Math.sin(a)).toFixed(1); }
-      return '<g transform="translate(' + x + " " + y + ')"><g class="' + (cls || "ck-turn") + '"><path d="' + d + 'Z" fill="#c9a14a" stroke="#6e4f22"/><circle r="' + (r * 0.35) + '" fill="#3a2a14"/></g></g>';
-    };
-    switch (kind) {
-      case "bench": return V('<rect width="300" height="220" fill="#15110d"/>' + candle(150, 150) + '<rect x="20" y="150" width="260" height="16" rx="3" fill="#5a3d26"/><rect x="30" y="166" width="10" height="54" fill="#3a2a1c"/><rect x="260" y="166" width="10" height="54" fill="#3a2a1c"/>' + gear(206, 138, 12) + gear(228, 140, 8, "ck-turn-r") + man(92, 150) + girl(188, 150), defs);
-      case "fever": return V('<rect width="300" height="220" fill="#0e1013"/><rect x="190" y="30" width="80" height="100" rx="4" fill="#1d2a36"/><path d="M230 30v100M190 80h80" stroke="#0e1013" stroke-width="4"/>' +
-        Array.from({ length: 14 }, function (_, i) { return '<circle cx="' + (196 + (i * 37) % 70) + '" cy="40" r="1.6" fill="#dfe8f0" class="ck-snow" style="animation-delay:' + (-i * 0.45) + 's"/>'; }).join("") +
-        candle(80, 168, "ck-dim") + '<g transform="translate(150 200) scale(1.9)">' + girl(0, 0, true) + "</g>", defs);
-      case "dark": return V('<rect width="300" height="220" fill="#0b0d10"/><rect x="100" y="24" width="100" height="84" rx="50" fill="#141c26"/><g class="ck-sky"><circle cx="150" cy="44" r="12" fill="#ffd36a"/><circle cx="150" cy="96" r="10" fill="#e8e3d2"/></g><rect x="100" y="24" width="100" height="84" rx="50" fill="none" stroke="#3a3f48" stroke-width="5"/>' +
-        '<rect x="60" y="150" width="180" height="40" rx="8" fill="#3a2a40"/><rect x="60" y="140" width="40" height="20" rx="6" fill="#e8e3d2"/>' + '<circle cx="86" cy="142" r="9" fill="#e8c9a4"/><path d="M80 142 q2 2 4 0 M88 142 q2 2 4 0" stroke="#5a3a22" stroke-width="1.2" fill="none"/>' +
-        '<text x="216" y="140" font-family="Bodoni Moda, Georgia, serif" font-size="36" fill="#ffd36a" class="ck-q">?</text>');
-      case "tower": return V('<rect width="300" height="220" fill="#101418"/><circle cx="60" cy="40" r="10" fill="#e8e3d2"/><g class="ck-rise"><path d="M116 220 V104 L150 70 L184 104 V220Z" fill="#2c3a3e"/><path d="M128 220 V112 M172 220 V112" stroke="#22302f" stroke-width="3"/><circle cx="150" cy="134" r="22" fill="#f3d98f"/><circle cx="150" cy="134" r="22" fill="none" stroke="#6e4f22" stroke-width="3"/><path d="M150 134 V118 M150 134 L162 140" stroke="#2a1d10" stroke-width="2.5"/>' +
-        '<rect x="138" y="84" width="24" height="18" fill="#141c1e"/><g class="ck-swing" style="transform-origin:150px 84px"><path d="M140 100 q10 -18 20 0z" fill="#c9a14a"/></g></g>' +
-        [0, 1, 2].map(function (i) { return '<circle cx="150" cy="92" r="20" fill="none" stroke="#ffd36a" stroke-width="2" class="ck-ring" style="animation-delay:' + i * 0.8 + 's"/>'; }).join(""));
-      case "figures": return V('<rect width="300" height="220" fill="#15110d"/>' + candle(150, 214) +
-        WORLD.FIGURES.map(function (k, i) { return '<g class="ck-pop" style="animation-delay:' + (0.3 + i * 0.55) + 's"><g transform="translate(' + (35 + i * 46) + ' 150) scale(1.5)">' + WORLD.figure(k) + "</g></g>"; }).join(""), defs);
-      case "backwards":
-        var nums = { 1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII", 9: "IX", 10: "X", 11: "XI", 12: "XII" }, t = "";
-        for (var h = 1; h <= 12; h++) { var ang = h * 30 * Math.PI / 180, x = 150 - 64 * Math.sin(ang), y = 104 - 64 * Math.cos(ang); t += '<g transform="translate(' + x.toFixed(1) + " " + y.toFixed(1) + ') scale(-1 1)"><text y="5" text-anchor="middle" font-family="Bodoni Moda, Georgia, serif" font-size="14" font-weight="700" fill="#3a2a14">' + nums[h] + "</text></g>"; }
-        return V('<rect width="300" height="220" fill="#0e1012"/><circle cx="150" cy="104" r="84" fill="#f3d98f" class="ck-glowdial"/><circle cx="150" cy="104" r="84" fill="none" stroke="#6e4f22" stroke-width="5"/>' + t +
-          '<g transform="rotate(90 150 104)"><path d="M150 104 V50" stroke="#2a1d10" stroke-width="3"/></g><g transform="rotate(-142.5 150 104)"><path d="M150 104 V72" stroke="#2a1d10" stroke-width="5"/></g><circle cx="150" cy="104" r="4" fill="#2a1d10"/>' +
-          '<g opacity=".85">' + man(150, 222) + "</g>");
-      case "seventh": return V('<rect width="300" height="220" fill="#15110d"/>' + candle(232, 168) + '<rect x="20" y="168" width="260" height="14" rx="3" fill="#5a3d26"/>' +
-        '<g class="ck-breathe"><g transform="translate(140 168) scale(2.2)"><ellipse cx="0" cy="0" rx="13" ry="5" fill="#000" fill-opacity=".45"/><path d="M-9 -4 Q-11 -22 -7 -26 H7 Q11 -22 9 -4Z" fill="#d8bd8e"/><circle cx="0" cy="-32" r="8" fill="#e3caa0"/></g></g>', defs);
-      case "wind": return V('<rect width="300" height="220" fill="#13100c"/><rect x="40" y="120" width="120" height="76" rx="4" fill="#efe4c8" transform="rotate(-4 100 158)"/>' +
-        '<g transform="rotate(-4 100 158)"><path d="M54 138h80M54 150h70M54 162h86M54 174h60" stroke="#9a8a6a" stroke-width="2"/><text x="54" y="190" font-family="Bodoni Moda, Georgia, serif" font-style="italic" font-size="10" fill="#4a3a24">Papa, it still keeps time.</text></g>' +
-        '<circle cx="222" cy="104" r="40" fill="#c9a14a" stroke="#6e4f22" stroke-width="3"/><circle cx="222" cy="104" r="8" fill="#3a2a14"/><g style="transform-origin:222px 104px" class="ck-key-turn"><rect x="216" y="70" width="12" height="34" rx="3" fill="#8a6230"/><path d="M206 62 a16 10 0 1 1 32 0 a16 10 0 1 1 -32 0z" fill="#d9b25e" stroke="#6e4f22"/></g>' +
-        '<path d="M262 150 q-20 -6 -30 -24 q-6 -10 2 -14 q8 -2 14 8" fill="#d8b48e" stroke="#9a7a5a" stroke-width="1.5"/>');
-    }
-    return "";
+    return window.DP_CLOCKART ? window.DP_CLOCKART.scene(kind, WORLD.figure, WORLD.FIGURES) : "";
   }
   var CK_STORY = [
     { pic: "bench", line: "1887. Edmund Crane was the finest clockmaker in the county. Every evening his daughter Lily, eight years old, sat beside him at his bench." },
@@ -4579,12 +4542,7 @@
     var box = $("ck-dialbox");
     if (!box) return;
     if (ui.ckM == null) { ui.ckM = 0; ui.ckH = 0; }
-    var nums = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"], t = "";
-    for (var h = 0; h < 12; h++) { var a = h * 30 * Math.PI / 180; t += '<text x="' + (120 + 84 * Math.sin(a)).toFixed(1) + '" y="' + (126 - 84 * Math.cos(a)).toFixed(1) + '" text-anchor="middle" font-family="Bodoni Moda, Georgia, serif" font-weight="700" font-size="17" fill="#3a2a14">' + nums[h] + "</text>"; }
-    for (var m = 0; m < 60; m++) { var b = m * 6 * Math.PI / 180, r0 = m % 5 ? 100 : 96; t += '<path d="M' + (120 + 104 * Math.sin(b)).toFixed(1) + " " + (120 - 104 * Math.cos(b)).toFixed(1) + "L" + (120 + r0 * Math.sin(b)).toFixed(1) + " " + (120 - r0 * Math.cos(b)).toFixed(1) + '" stroke="#3a2a14" stroke-width="' + (m % 5 ? 1.2 : 2.5) + '"/>'; }
-    box.innerHTML = '<svg viewBox="0 0 240 240" class="ck-dial" id="ck-face-set"><circle cx="120" cy="120" r="116" fill="#8a6230"/><circle cx="120" cy="120" r="110" fill="#f6e7bd"/>' + t +
-      '<g transform="rotate(' + ui.ckH + ' 120 120)"><path d="M114 120 L120 62 L126 120Z" fill="' + (ui.ckHand === "h" ? "#7a2e20" : "#1c140b") + '"/></g>' +
-      '<g transform="rotate(' + ui.ckM * 6 + ' 120 120)"><path d="M117 120 L120 30 L123 120Z" fill="' + (ui.ckHand !== "h" ? "#7a2e20" : "#1c140b") + '"/></g><circle cx="120" cy="120" r="6" fill="#1c140b"/></svg>';
+    box.innerHTML = '<svg viewBox="0 0 240 240" class="ck-dial" id="ck-face-set">' + (window.DP_CLOCKART ? window.DP_CLOCKART.face(ui.ckH, ui.ckM * 6, ui.ckHand === "h" ? "h" : "m") : "") + "</svg>";
     var dial = $("ck-face-set");
     dial.addEventListener("click", function (e) {
       var r = dial.getBoundingClientRect();

@@ -539,7 +539,7 @@ window.DP_WORLD = (function () {
       o += '<circle cx="' + dx + '" cy="' + dy + '" r="' + (1.2 + (i % 3) * 0.6) + '" fill="#ffe7b0" style="animation:dp-mote ' + (9 + i % 5) + 's ease-in-out ' + (-i * 1.3) + 's infinite alternate"/>';
     }
     // two plaques on the wall
-    o += plaque(56, 60, 'CRANE & SONS', '1888') + plaque(1112, 60, 'TEMPUS', 'FUGIT');
+    o += plaque(56, 60, 'FOR LILY', '1888') + plaque(1112, 60, 'TEMPUS', 'FUGIT');
     return '<defs><linearGradient id="ck-brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6df9c"/><stop offset=".5" stop-color="#d0a85c"/><stop offset="1" stop-color="#8a6230"/></linearGradient></defs>' + o;
   }
   function plaque(x, y, top, big) {

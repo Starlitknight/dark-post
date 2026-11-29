@@ -968,7 +968,7 @@ body, body.desk { transition:none; }
 
 /* ----- Lily's story, told in pictures ----- */
 .ck-story { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px 4px 28px; }
-.ck-frame { width: 100%; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px #c9a14a55, 0 20px 50px rgba(0, 0, 0, 0.6); animation: ck-in 0.9s ease-out both; }
+.ck-frame { width: calc(100% - 14px); margin: 7px; border-radius: 10px; overflow: hidden; box-shadow: 0 0 0 2px #8a6a3a, 0 0 0 5px #120c07, 0 0 0 6px #c9a14a88, 0 24px 60px rgba(0, 0, 0, 0.7); animation: ck-in 1.1s ease-out both; }
 .ck-pic { display: block; width: 100%; height: auto; }
 .ck-line { margin: 0; padding: 0 6px; font-family: var(--display); font-size: 19px; line-height: 1.45; color: #F1EAD6; text-align: center; animation: ck-in 1.2s 0.3s ease-out both; }
 .ck-dots { display: flex; gap: 7px; }
@@ -977,28 +977,6 @@ body, body.desk { transition:none; }
 .ck-dots i.on { background: #E3A857; box-shadow: 0 0 0 3px rgba(227, 168, 87, 0.25); }
 .ck-btns { display: flex; width: 100%; justify-content: space-between; align-items: center; padding: 0 4px; }
 @keyframes ck-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.ck-pic .ck-flicker { animation: ck-flicker 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-@keyframes ck-flicker { 0%, 100% { opacity: 1; } 40% { opacity: 0.75; } 60% { opacity: 0.95; } }
-.ck-pic .ck-dim { animation: ck-dim 5s ease-in forwards; }
-@keyframes ck-dim { to { opacity: 0.08; } }
-.ck-pic .ck-snow { animation: ck-snow 6s linear infinite; }
-@keyframes ck-snow { from { transform: translate(0, 0); } to { transform: translate(-10px, 90px); opacity: 0; } }
-.ck-pic .ck-sky { transform-origin: 150px 70px; animation: dp-cw 6s linear infinite; }
-.ck-pic .ck-q { animation: ck-dim2 2.5s ease-in-out infinite alternate; }
-@keyframes ck-dim2 { from { opacity: 0.2; } to { opacity: 1; } }
-.ck-pic .ck-rise { animation: ck-rise 2.4s ease-out both; }
-@keyframes ck-rise { from { transform: translateY(160px); } to { transform: none; } }
-.ck-pic .ck-swing { animation: dp-rock 0.8s 2.2s ease-in-out infinite alternate; }
-.ck-pic .ck-ring { transform-box: fill-box; transform-origin: center; opacity: 0; animation: ck-ring 2.4s 2.4s ease-out infinite; }
-@keyframes ck-ring { from { transform: scale(0.6); opacity: 0.8; } to { transform: scale(3.2); opacity: 0; } }
-.ck-pic .ck-turn { animation: dp-cw 6s linear infinite; }
-.ck-pic .ck-turn-r { animation: dp-ccw 4s linear infinite; }
-.ck-pic .ck-pop { opacity: 0; animation: ck-pop 0.6s ease-out both; }
-@keyframes ck-pop { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-.ck-pic .ck-ccw { animation: dp-ccw 14s linear infinite; }
-.ck-pic .ck-glowdial { animation: ck-dim2 3s ease-in-out infinite alternate; }
-.ck-pic .ck-breathe { animation: ck-dim2 3.5s ease-in-out infinite alternate; }
-.ck-pic .ck-key-turn { animation: dp-cw 3s ease-in-out infinite; }
 /* the ledger and its question */
 .ck-ledger { margin-top: 10px; }
 .ck-page { padding: 18px 18px 16px; border-radius: 6px; background: linear-gradient(180deg, #efe4c8, #e2d3ad); color: #3a2a18; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); }
@@ -1006,7 +984,7 @@ body, body.desk { transition:none; }
 .ck-page p { margin: 0 0 10px; font-family: var(--display); font-size: 17px; line-height: 1.5; }
 .ck-page p.q { font-style: italic; font-size: 19px; padding: 6px 0 6px 12px; border-left: 3px solid #b08a4a; }
 .ck-set { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 10px; padding: 16px; background: rgba(12, 13, 15, 0.92); border: 1px solid #ffffff1a; border-radius: 14px; }
-.ck-dial { width: 240px; height: 240px; cursor: pointer; filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.5)); }
+.ck-dial { width: 264px; height: 264px; cursor: pointer; filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.6)); }
 .ck-handbtns { display: flex; gap: 8px; }
 .ck-hint { margin: 0; font-size: 13px; color: #9aa39f; }
 .ck-msg { margin: 0; min-height: 18px; font-size: 14px; color: #ff9a8f; text-align: center; }
@@ -1015,3 +993,52 @@ body, body.desk { transition:none; }
 .ck-solved p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.5; color: #D6D0C0; }
 .ck-handbtns .tool { padding: 9px 16px; border-radius: 999px; border: 1px solid #ffffff2a; background: #17191d; color: #D6D0C0; font-family: var(--label); font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
 .ck-handbtns .tool.on { background: #E3A857; border-color: #E3A857; color: #17140d; }
+
+/* ----- Lily's story: eight shadow-theatre pictures (the drawings are in clockart.js) ----- */
+.ls .ls-cw { animation: dp-cw 20s linear infinite; }
+.ls .ls-ccw { animation: dp-ccw 20s linear infinite; }
+.ls .ls-still { animation: none; }
+.ls .ls-swing { animation: ls-swing 2s ease-in-out infinite alternate; }
+@keyframes ls-swing { from { transform: rotate(-9deg); } to { transform: rotate(9deg); } }
+.ls .ls-flick { animation: ls-flick 1.7s ease-in-out infinite; }
+@keyframes ls-flick { 0%, 100% { transform: scale(1, 1); } 30% { transform: scale(0.88, 1.14); } 60% { transform: scale(1.07, 0.9); } 80% { transform: scale(0.94, 1.06); } }
+.ls .ls-glowp { animation: ls-glowp 2.3s ease-in-out infinite; }
+@keyframes ls-glowp { 0%, 100% { opacity: 1; } 45% { opacity: 0.78; } 70% { opacity: 0.93; } }
+.ls .ls-rays { animation: ls-rays 6s ease-in-out infinite alternate; }
+@keyframes ls-rays { from { opacity: 0.6; } to { opacity: 1; } }
+.ls .ls-mote { opacity: 0; animation: ls-mote 9s ease-in-out infinite; }
+@keyframes ls-mote { 0% { transform: translate(0, 0); opacity: 0; } 25% { opacity: 0.85; } 100% { transform: translate(18px, -70px); opacity: 0; } }
+.ls .ls-snow { animation: ls-snow 6s linear infinite; }
+@keyframes ls-snow { from { transform: translate(0, 0); } to { transform: translate(-16px, 270px); } }
+.ls .ls-flameout { animation: ls-flameout 6s ease-in forwards; }
+@keyframes ls-flameout { 0%, 45% { transform: scale(1); opacity: 1; } 60% { transform: scale(0.8, 1.2); } 72% { transform: scale(1.05, 0.9); } 86% { transform: scale(0.45, 0.5); opacity: 0.85; } 100% { transform: scale(0); opacity: 0; } }
+.ls .ls-glowout { animation: ls-glowout 6s ease-in forwards; }
+@keyframes ls-glowout { 0%, 45% { opacity: 1; } 60% { opacity: 0.75; } 72% { opacity: 0.9; } 86% { opacity: 0.35; } 100% { opacity: 0; } }
+.ls .ls-dimroom { opacity: 0; animation: ls-dimroom 3.5s 5.6s ease-in forwards; }
+@keyframes ls-dimroom { to { opacity: 0.4; } }
+.ls .ls-smoke { opacity: 0; animation: ls-smoke 4s 5.9s ease-out forwards; }
+@keyframes ls-smoke { 0% { opacity: 0; transform: translate(0, 0); } 25% { opacity: 0.55; } 100% { opacity: 0; transform: translate(6px, -36px); } }
+.ls .ls-day { animation: ls-day 5s ease-in-out infinite alternate; }
+.ls .ls-night { animation: ls-day 5s ease-in-out infinite alternate-reverse; }
+@keyframes ls-day { from { opacity: 1; } to { opacity: 0; } }
+.ls .ls-wheel { animation: dp-cw 10s linear infinite; }
+.ls .ls-twinkle { animation: ls-twinkle 3s ease-in-out infinite alternate; }
+@keyframes ls-twinkle { from { opacity: 0.2; } to { opacity: 1; } }
+.ls .ls-drift { animation: ls-drift 40s linear infinite alternate; }
+@keyframes ls-drift { from { transform: translateX(-30px); } to { transform: translateX(40px); } }
+.ls .ls-rise { animation: ls-rise 2.8s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes ls-rise { from { transform: translateY(320px); } to { transform: none; } }
+.ls .ls-scaf { animation: ls-scaf 1.2s 2.7s ease-in forwards; }
+@keyframes ls-scaf { to { opacity: 0; } }
+.ls .ls-lightup { opacity: 0; animation: ls-lightup 1.4s 3s ease-out forwards; }
+@keyframes ls-lightup { to { opacity: 1; } }
+.ls .ls-ring { opacity: 0; animation: ls-ring 3.6s ease-out infinite; }
+@keyframes ls-ring { 0% { transform: scale(0.3); opacity: 0.95; } 100% { transform: scale(7); opacity: 0; } }
+.ls .ls-pop { opacity: 0; animation: ls-pop 0.7s cubic-bezier(0.3, 1.4, 0.5, 1) forwards; }
+@keyframes ls-pop { from { opacity: 0; transform: translateY(-26px); } to { opacity: 1; transform: none; } }
+.ls .ls-breathe { animation: ls-breathe 4s ease-in-out infinite alternate; }
+@keyframes ls-breathe { from { opacity: 0.5; } to { opacity: 1; } }
+.ls .ls-sunrise { animation: ls-sunrise 9s ease-out both; }
+@keyframes ls-sunrise { from { transform: translateY(120px); } to { transform: none; } }
+.ls .ls-bird { animation: ls-bird 14s linear infinite; }
+@keyframes ls-bird { from { transform: translate(-60px, 20px); } to { transform: translate(420px, -40px); } }
