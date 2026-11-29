@@ -1,0 +1,117 @@
+// Dark Post, Game 2: The Labyrinth. The rules of one zone, and nothing else, so the server and the game share one copy.
+//
+// A zone is a square of hedge and path, six squares by six. Runners come in on the left, in the third row, and
+// must always be able to reach the way out on the right, in the fourth row.
+// A zone is kept as 36 characters, row by row: "1" is a hedge, "0" is open path.
+// A trap sits on a square of open path, one to a square, never on the way in or the way out.
+(function (root) {
+  var N = 6, ENTRY = 2, EXIT = 3;
+  var DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+  var DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+  function isIn(r, c) { return r === ENTRY && c === 0; }
+  function isOut(r, c) { return r === EXIT && c === N - 1; }
+  function open(G, r, c) { return r >= 0 && c >= 0 && r < N && c < N && !G[r][c]; }
+  function blank(v) { var G = []; for (var r = 0; r < N; r++) { G.push([]); for (var c = 0; c < N; c++) G[r].push(v || 0); } return G; }
+
+  function parse(s) {
+    if (typeof s !== "string" || s.length !== N * N || /[^01]/.test(s)) return null;
+    var G = blank();
+    for (var i = 0; i < s.length; i++) G[Math.floor(i / N)][i % N] = s.charAt(i) === "1" ? 1 : 0;
+    return G;
+  }
+  function str(G) { return G.map(function (row) { return row.join(""); }).join(""); }
+
+  // the shortest way from the way in to the way out, as a list of squares, or null if a hedge shuts it
+  function route(G) {
+    var prev = {}, start = ENTRY + ",0", seen = {}, q = [[ENTRY, 0]];
+    if (!open(G, ENTRY, 0) || !open(G, EXIT, N - 1)) return null;
+    seen[start] = 1;
+    while (q.length) {
+      var at = q.shift(), r = at[0], c = at[1];
+      if (isOut(r, c)) {
+        var path = [[r, c]], k = r + "," + c;
+        while (prev[k]) { k = prev[k]; path.unshift(k.split(",").map(Number)); }
+        return path;
+      }
+      for (var d = 0; d < 4; d++) {
+        var R = r + DIRS[d][0], C = c + DIRS[d][1], key = R + "," + C;
+        if (!open(G, R, C) || seen[key]) continue;
+        seen[key] = 1; prev[key] = r + "," + c; q.push([R, C]);
+      }
+    }
+    return null;
+  }
+
+  function ways(G, r, c) { var n = 0; for (var d = 0; d < 4; d++) if (open(G, r + DIRS[d][0], c + DIRS[d][1])) n++; return n; }
+  function deadEnds(G) {
+    var n = 0;
+    for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) if (!G[r][c] && !isIn(r, c) && !isOut(r, c) && ways(G, r, c) === 1) n++;
+    return n;
+  }
+
+  // Grow the path like a real maze, one square at a time, never joining back onto itself. That gives no short
+  // cuts and plenty of false turns that end in a dead end. Null when the way out cannot be joined cleanly.
+  function grow(rand) {
+    var G = blank(1);
+    G[ENTRY][0] = 0;
+    // no path may touch another only at a corner: that would look like a gap in the hedge
+    function corner(r, c) { return DIAG.some(function (d) { return open(G, r + d[0], c + d[1]) && !open(G, r + d[0], c) && !open(G, r, c + d[1]); }); }
+    function ok(r, c) { return r >= 0 && c >= 0 && r < N && c < N && G[r][c] && !isOut(r, c) && ways(G, r, c) === 1 && !corner(r, c); }
+    var live = [[ENTRY, 0]];
+    while (live.length) {
+      var i = rand() < 0.6 ? live.length - 1 : Math.floor(rand() * live.length);
+      var r = live[i][0], c = live[i][1];
+      var next = DIRS.map(function (d) { return [r + d[0], c + d[1]]; }).filter(function (p) { return ok(p[0], p[1]); });
+      if (!next.length) { live.splice(i, 1); continue; }
+      var p = next[Math.floor(rand() * next.length)];
+      G[p[0]][p[1]] = 0; live.push(p);
+    }
+    if (ways(G, EXIT, N - 1) !== 1 || corner(EXIT, N - 1)) return null;
+    G[EXIT][N - 1] = 0;
+    return G;
+  }
+
+  // The best of many tries: a long way through, forks along it, and dead ends. Squares in `keep` (traps already
+  // set) stay open path.
+  function generate(rand, keep, tries) {
+    var best = null, bestScore = -1e9;
+    rand = rand || Math.random;
+    for (var t = 0; t < (tries || 400); t++) {
+      var G = grow(rand);
+      if (!G) continue;
+      if ((keep || []).some(function (x) { return G[x.r][x.c]; })) continue;
+      var P = route(G);
+      if (!P) continue;
+      var forks = 0;
+      for (var i = 0; i < P.length; i++) if (ways(G, P[i][0], P[i][1]) >= 3) forks++;
+      var score = P.length * 4 + forks * 6 + deadEnds(G) * 2 + rand() * 4;
+      if (score > bestScore) { bestScore = score; best = G; }
+    }
+    return best;
+  }
+
+  // Is this a zone a player may keep? `owned` is the list of traps they hold. Returns what is wrong, or "".
+  function check(s, traps, owned) {
+    var G = parse(s);
+    if (!G) return "That is not a zone.";
+    if (G[ENTRY][0] || G[EXIT][N - 1]) return "The way in and the way out stay open.";
+    if (!route(G)) return "There is no way through. Clear a hedge.";
+    if (!Array.isArray(traps) || traps.length > N * N) return "Those are not traps.";
+    var left = (owned || []).slice(), used = {};
+    for (var i = 0; i < traps.length; i++) {
+      var t = traps[i] || {}, r = t.r, c = t.c;
+      if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= N || c >= N) return "A trap is off the zone.";
+      if (G[r][c]) return "A trap goes on open path, not in a hedge.";
+      if (isIn(r, c) || isOut(r, c)) return "No trap on the way in or the way out.";
+      if (used[r + "," + c]) return "One trap to a square.";
+      used[r + "," + c] = 1;
+      var at = left.indexOf(t.k);
+      if (at < 0) return "You do not have that trap.";
+      left.splice(at, 1);
+    }
+    return "";
+  }
+
+  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, isIn: isIn, isOut: isOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check };
+})(typeof self !== "undefined" ? self : globalThis);

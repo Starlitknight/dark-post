@@ -568,7 +568,7 @@
       }
       setKeepingOpen($("activity"), out);
       drawBoard(a.board);
-      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps); drawClockTower(a.clock);
+      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps); drawMaze(a.maze); drawClockTower(a.clock);
     }).catch(function () {});
   }
 
@@ -780,6 +780,38 @@
       var body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
       if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
       api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
+    };
+  }
+
+  // ----- the maze workshop (Game 2): every player's zone, for the GM's eyes only -----
+  function drawMaze(m) {
+    var box = $("maze-box");
+    if (!box || !m) return;
+    var link = location.origin + "/?go=maze";
+    var changed = m.zones.filter(function (z) { return z.changed; }).length, trapped = m.zones.filter(function (z) { return z.t.length; }).length;
+    var cards = m.zones.map(function (z) {
+      var traps = z.t.map(function (t) { return esc(TRAP_NAMES[t.k] || t.k); });
+      return '<div class="mz-card">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(z.g, z.t, 92) : "") + "<b>" + esc(hwho(z.n)) + "</b><small>" + (z.changed ? "Changed the hedges" : "Layout as made") + "<br>" +
+        (traps.length ? traps.length + (traps.length === 1 ? " trap: " : " traps: ") + traps.join(", ") : "No traps set") + "</small>" +
+        (m.locked ? "" : '<button type="button" class="link quiet" data-maze="remake" data-n="' + z.n + '">New layout</button>') + "</div>";
+    }).join("");
+    box.innerHTML = '<div class="night-box"><p><b>' + (m.on ? "The workshop is open." : "The workshop is closed.") + "</b> " +
+      (m.on ? (m.locked ? "The mazes are locked: nobody can change their zone." : "Players can change their zones.") + " " + changed + " of " + m.zones.length + " have changed their hedges; " + trapped + " have set traps." : "Players cannot see their zones.") + "</p>" +
+      (m.on ? '<p>The link for every player: <b>' + esc(link) + '</b><br><button type="button" class="link" data-maze="copy">Copy the link</button> · <button type="button" class="link" data-maze="msg">Copy a message to send</button></p>' : "") +
+      '<p><button type="button" class="link quiet" data-maze="on">' + (m.on ? "Close the workshop" : "Open the workshop") + "</button>" +
+      (m.on ? ' · <button type="button" class="link quiet" data-maze="lock">' + (m.locked ? "Unlock the mazes" : "Lock the mazes") + "</button>" : "") + "</p>" +
+      (cards ? '<div class="mz-cards">' + cards + "</div>" : "") + "</div>";
+    box.onclick = function (e) {
+      var b = e.target.closest("[data-maze]");
+      if (!b) return;
+      var what = b.getAttribute("data-maze"), body;
+      if (what === "copy") return copy(link, "Link copied.");
+      if (what === "msg") return copy("Dark Post, Game 2: The Labyrinth. Your zone of the maze is ready. Shape the hedges and set your traps here: " + link + " (enter your word if it asks).", "Message copied.");
+      if (what === "on") { body = { on: !m.on }; if (!window.confirm(m.on ? "Close the workshop? Zones are kept, but players cannot see or change them." : "Open the maze workshop to players? Each is handed a zone of their own.")) return; }
+      else if (what === "lock") { body = { locked: !m.locked }; if (!window.confirm(m.locked ? "Unlock the mazes so players can change their zones again?" : "Lock every zone as it stands now? Nobody can change theirs after this.")) return; }
+      else if (what === "remake") { body = { remake: Number(b.getAttribute("data-n")) }; if (!window.confirm("Give " + hwho(body.remake) + " a brand new layout? Their hedges and the traps they set are cleared (they keep the traps they bought).")) return; }
+      else return;
+      api("POST", "/api/host/maze", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
     };
   }
 

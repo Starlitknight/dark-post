@@ -13,6 +13,7 @@
   var demo = query.get("demo");
   var token = ""; // seats are held in a cookie now; personal links are gone
   var switching = !!query.get("switch"); // ?switch=1: type a different word on this device
+  var wantScene = query.get("go") === "maze" ? "maze" : ""; // ?go=maze: the one link every player is sent for the maze workshop
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var instant = reduced || !!query.get("notype");
 
@@ -31,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "maze", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -84,6 +85,12 @@
   function load() {
     return api("GET", "/api/me").then(function (data) {
       me = data;
+      // a link straight to one screen (?go=maze): taken once, as soon as this player is in the hall
+      if (wantScene && me && me.state === "hall") {
+        ui.scene = wantScene;
+        wantScene = "";
+        try { if (window.history && history.replaceState) history.replaceState(null, "", location.pathname); } catch (e) {}
+      }
       render();
     });
   }
@@ -275,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/clockart.js", "/play.css", "/app.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/play.css", "/app.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -1199,6 +1206,20 @@
       },
     },
 
+    // The maze workshop (Game 2): a player's own zone of the labyrinth. Reached from the shop, or by ?go=maze.
+    maze: {
+      html: function () {
+        return (
+          '<section class="screen room page" style="--place: ' + PLACES.shop.color + '">' + backdrop("shop") +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">← Back</button><h1>Maze workshop</h1></header>' +
+          '<div class="sched" id="maze"><p class="mz-wait">Fetching your zone…</p></div></section>'
+        );
+      },
+      mount: function () {
+        (hall ? Promise.resolve() : loadHall()).then(function () { return api("GET", "/api/maze"); }).then(drawMaze).catch(function (err) { toast(err.message); });
+      },
+    },
+
     // The dungeon: who went down to the cells. Not what was said.
     doorlog: {
       html: function () {
@@ -1786,6 +1807,9 @@
       // until someone has heard Lily's story, the Clockkeeper offers it first
       return { text: heard("ck_story") ? CK[Math.floor(Date.now() / 6e5) % CK.length] : "You found the stair. Few do. This clock was built for a girl who could not see. Sit with me, and I will tell you about Lily.", go: ["clock", "Hear Lily’s story"] };
     }
+    if (id === "shop" && mazeOn()) {
+      return { text: hall.maze.locked ? "The mazes are locked. You can still look at your zone." : "The workshop is open. Your zone of the maze is waiting: shape the hedges and set your traps.", go: ["maze", hall.maze.locked ? "See your zone" : "Build your zone"] };
+    }
     if (id === "shop" && trapsOn()) {
       var tp = hall.traps;
       if (hall.out) return { text: "The trap shop is open for the players still in the game." };
@@ -2173,6 +2197,7 @@
       if (tz.slot >= 0 && !tz.solved) out.push({ key: "trsolve", title: "Solve your puzzle for the treasury", sub: "It hides one letter of the passcode. " + tz.found + " of " + tz.of + " letters found so far.", walk: "Walk to the puzzle room." });
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
+    if (mazeOn() && !hall.maze.locked && !hall.maze.touched) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
     if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
       var done = solvedToday().length;
@@ -4727,7 +4752,8 @@
     }).join("");
     box.innerHTML =
       '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Buy your traps</h2>' +
-      "<p>After Stage 4 you design one zone of the maze and set your traps in it. Every other player has to run through your zone. Traps only catch opponents, never you.</p></div>" +
+      "<p>" + (mazeOn() ? "You set these traps in your own zone of the maze." : "After Stage 4 you design one zone of the maze and set your traps in it.") + " Every other player has to run through your zone. Traps only catch opponents, never you.</p>" +
+      (mazeOn() ? '<button type="button" class="btn ts-maze" data-act="mazeGo">' + (hall.maze.locked ? "See your zone" : "Build your zone") + "</button>" : "") + "</div>" +
       '<div class="ts-mine"><div class="ts-mine-top"><i>Your traps · ' + tp.owned.length + '</i><span class="ts-purse"><i></i>' + plural(coins, "coin", "coins") + "</span></div>" +
       '<div class="ts-slots">' + slots + "</div>" +
       (hall.out ? "<p>You are out of the game, so you cannot buy traps.</p>" : tp.locked ? "<p>Traps are locked in for the maze.</p>" : "<p>Changed your mind? Return a trap for every coin back, until Stage 4 ends.</p>") + "</div>" +
@@ -4741,6 +4767,27 @@
       .then(function (r) { hall.traps = r.traps; if (r.coins != null) hall.coins = r.coins; syncWallet(); drawTraps(); if (body.kind) toast(window.DP_TRAPS.find(body.kind).name + " bought."); else toast("Returned. Your coins are back."); })
       .catch(function (err) { toast(err.message); })
       .then(function () { ui.busy = false; });
+  }
+
+  // ----- the maze workshop: Game 2, The Labyrinth -----
+  function mazeOn() { return !!(hall && hall.maze && hall.maze.on && !hall.out); }
+
+  function drawMaze(z) {
+    var box = $("maze");
+    if (!box) return;
+    if (ui.mazeUI) { ui.mazeUI.destroy(); ui.mazeUI = null; }
+    if (!z || !z.on || !window.DP_MAZEUI) {
+      box.innerHTML = '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Maze workshop</h2><p>' +
+        (z && z.out ? "You are out of the game, so you have no zone to build." : "The workshop is not open yet. The Game Master will say when.") + "</p></div>";
+      return;
+    }
+    ui.mazeUI = window.DP_MAZEUI.mount(box, {
+      zone: z,
+      hero: me && me.avatar ? AV.sprite(me.avatar, me.number) : "",
+      toast: toast,
+      save: function (g, t) { return api("POST", "/api/maze", { g: g, t: t }); },
+      goShop: function () { go("shop"); },
+    });
   }
 
   // ----- a deal between two players -----
@@ -5048,6 +5095,7 @@
     if (key === lastKey) return;
     lastKey = key;
     clearTimers();
+    if (ui.mazeUI && id !== "maze") { ui.mazeUI.destroy(); ui.mazeUI = null; }
     mount(id);
   }
 
@@ -5189,6 +5237,7 @@
     else if (name === "clockHand") { ui.ckHand = el.getAttribute("data-h"); var lb = $("ck-ledger"); if (lb) lb.querySelectorAll(".ck-handbtns .tool").forEach(function (b) { b.classList.toggle("on", b === el); }); drawLedgerDial(); }
     else if (name === "clockSet") clockSolve();
     else if (name === "trapBuy") trapsSend("/api/traps/buy", { kind: el.getAttribute("data-k") });
+    else if (name === "mazeGo") go("maze");
     else if (name === "trapBack") trapsSend("/api/traps/return", { i: Number(el.getAttribute("data-i")) });
     else if (name === "clueBuy") {
       if (ui.busy) return;

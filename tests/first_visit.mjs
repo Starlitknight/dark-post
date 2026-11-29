@@ -78,14 +78,14 @@ ok("the server has the bag sealed and a character saved", me.state === "hall" &&
 const bellCount = () => page.$eval("#bell-n", (el) => el.textContent);
 const popup = () => page.$eval("#note", (el) => (el.hidden ? "" : el.innerText.replace(/\s+/g, " ")));
 await sleep(5500); // the walking hint clears first: the pop-up waits for it
-ok("the bell starts with two things to do: today's puzzle and the trap shop", (await bellCount()) === "2" && (await popup()) === "");
+ok("the bell starts with three things to do: today's puzzle, the maze workshop and the trap shop", (await bellCount()) === "3" && (await popup()) === "");
 const answerNow = (await call("GET", "/api/host/activity", null, host)).puzzle.players[0].answer;
 const solver = await call("GET", "/api/me", null, seat(1));
 ok("another player solves today's puzzle", (await call("POST", "/api/puzzle", { answer: String(answerNow) }, seat(1))).right === true);
 for (let i = 0; i < 16 && !(await popup()); i++) await sleep(1000);
 const pop = await popup();
 ok("every other player sees a pop-up naming the solver, with a nudge to try it now", pop.includes("Player " + solver.number + " solved today’s puzzle.") && pop.includes("You haven’t yet. Walk to the puzzle room to try it."));
-ok("and the bell counts the news", (await bellCount()) === "3");
+ok("and the bell counts the news", (await bellCount()) === "4");
 await snap("bell-popup");
 await tryClick("#bell-btn"); await sleep(700);
 const sheet = await page.$eval(".bell-sheet", (el) => el.innerText.replace(/\s+/g, " "));
@@ -183,8 +183,13 @@ for (const [id, title] of [["arena", "The arena"], ["puzzle", "Puzzle room"], ["
   } else if (got && id === "shop") {
     await sleep(700); await snap("room-shop");
     const t = await talk();
-    ok("The shop: the shopkeeper offers traps for Game 2", t.includes("Traps for Game 2") && t.includes("as many as your coins allow") && t.includes("HOUSE STAFF"));
-    await tryClick('.npc-talk [data-scene="shop"]'); await sleep(1400);
+    ok("The shop: the shopkeeper sends players to the maze workshop", t.includes("workshop is open") && t.includes("HOUSE STAFF"));
+    await tryClick('.npc-talk [data-scene="maze"]'); await sleep(2200);
+    await snap("maze-workshop");
+    ok("the workshop shows this player a zone with a way through", !!(await page.$("#maze .mz-board svg")) && (await page.$eval("#mz-status", (el) => el.innerText)).toUpperCase().includes("THERE IS A WAY THROUGH"));
+    await tryClick('#maze [data-mz="trap"]'); await sleep(400);
+    ok("with no traps yet, the workshop points to the trap shop", (await page.$eval("#mz-tray", (el) => el.innerText)).includes("no traps yet"));
+    await tryClick('#maze [data-mz="shop"]'); await sleep(1400);
     await snap("trap-shop");
     const shopText = await page.evaluate(() => document.getElementById("shop").innerText.replace(/\s+/g, " "));
     ok("the trap shop shows all six traps and a place to add one", ["GLUE", "PITFALL", "FOG BOMB", "SPINNER", "DECOY EXIT", "TRAPDOOR"].every((w) => shopText.toUpperCase().includes(w)) && (await page.$$(".ts-slot:not(.full)")).length === 1);

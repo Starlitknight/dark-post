@@ -6,6 +6,7 @@ import { DurableObject } from "cloudflare:workers";
 
 import { makePuzzle, sameAnswer, seedOf } from "./puzzles.js";
 import "../public/ladder.js";
+import "../public/maze.js";
 import * as TREASURY from "./treasury.js";
 import { GOLD, RULES, clueText, dealClues, spareClue, shopClue, validThrows, settle } from "./vaults.js";
 
@@ -37,6 +38,7 @@ const WORLD_ROOMS = ["hall", "arena", "puzzle", "betting", "studio", "sky", "dun
 const CELLS = [[90, 162, 470, 462], [560, 162, 940, 462], [1030, 162, 1410, 462]];
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LADDER = globalThis.LADDER;
+const MAZE = globalThis.MAZE;
 // A bet on your own score in The Ladder: what one coin pays when placed in stage 1, 2, 3 and 4, and the most a player may stake.
 const BET_PAYS = [5, 4, 3, 2];
 const BET_MAX = 3;
@@ -390,6 +392,8 @@ export class Game extends DurableObject {
       if (path === "/api/treasury/buy" && method === "POST") return this.treasuryBuy(request);
       if (path === "/api/traps/buy" && method === "POST") return this.trapsBuy(request);
       if (path === "/api/traps/return" && method === "POST") return this.trapsReturn(request);
+      if (path === "/api/maze" && method === "GET") return this.mazeGet(request);
+      if (path === "/api/maze" && method === "POST") return this.mazeSave(request);
       if (path === "/api/treasury/saw" && method === "POST") return this.treasurySaw(request);
       if (path === "/api/treasury/open" && method === "POST") return this.treasuryOpen(request);
       if (path === "/api/night/stage-seen" && method === "POST") return this.ladderStageSeen(request);
@@ -425,6 +429,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/gm/say" && method === "POST") return this.hostGmSay(request);
         if (path === "/api/host/treasury" && method === "POST") return this.hostTreasury(request);
         if (path === "/api/host/traps" && method === "POST") return this.hostTraps(request);
+        if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
         if (path === "/api/host/night/reset" && method === "POST") return this.hostNightReset();
         if (path === "/api/host/out" && method === "POST") return this.hostOut(request);
       }
@@ -685,6 +690,8 @@ export class Game extends DurableObject {
       treasury: this.treasuryBrief(inv),
       // the trap shop for Game 2: only this player's own traps, never anyone else's
       traps: this.trapsBrief(inv),
+      // the maze workshop for Game 2: only whether it is open. A player's zone is fetched by that player alone.
+      maze: this.mazeBrief(inv),
       // behind the bell: news about the other players, newest first, and how far this player has read
       // what the GM has announced: the latest three and how many in all. They stay here after they are read.
       gm: {
@@ -2639,6 +2646,7 @@ export class Game extends DurableObject {
       active: this.hostActive(players),
       treasury: this.hostTreasuryView(),
       traps: this.hostTrapsView(),
+      maze: this.hostMazeView(),
       clock: this.hostClockView(),
     });
   }
@@ -2715,6 +2723,97 @@ export class Game extends DurableObject {
     if (body.locked !== undefined) this.set("traps_locked", body.locked ? "1" : "0");
     this.broadcast({ t: "news" });
     return json(this.hostTrapsView());
+  }
+
+  // ---------- the maze workshop (Game 2: The Labyrinth) ----------
+  // Every player builds one zone of the maze: a six by six square of hedge and path that every other player will
+  // have to run through. Each is handed a layout of their own to start from, different from everyone else's, and
+  // may change the hedges and set the traps they bought. The rules of a zone live in public/maze.js.
+  // A player's zone is theirs alone: no other player is ever sent it. Only the GM sees them all.
+
+  mazeOpen() { return this.get("maze_on", "1") === "1"; }
+  mazeLocked() { return this.get("maze_locked", "0") === "1"; }
+  mazeRaw(n) {
+    try { const z = JSON.parse(this.get("maze:" + n, "null")); return z && MAZE.parse(z.g) ? z : null; } catch (e) { return null; }
+  }
+
+  // This player's zone. The first time it is asked for, one is made that nobody else has.
+  mazeOf(n) {
+    let z = this.mazeRaw(n);
+    if (!z) {
+      const taken = new Set();
+      for (const p of this.sql.exec(`SELECT number FROM invites WHERE number IS NOT NULL`).toArray()) {
+        const other = p.number === n ? null : this.mazeRaw(p.number);
+        if (other) { taken.add(other.g); taken.add(other.first); }
+      }
+      let g = "";
+      for (let i = 0; i < 30 && (!g || taken.has(g)); i++) { const G = MAZE.generate(Math.random); g = G ? MAZE.str(G) : ""; }
+      if (!g) return null;
+      z = { g, first: g, t: [], made: Date.now(), at: 0 };
+      this.set("maze:" + n, JSON.stringify(z));
+    }
+    // a trap that went back to the shop comes out of the zone
+    const left = this.trapsOf(n);
+    const kept = (z.t || []).filter((x) => { const i = left.indexOf(x.k); if (i < 0) return false; left.splice(i, 1); return true; });
+    if (kept.length !== (z.t || []).length) { z.t = kept; this.set("maze:" + n, JSON.stringify(z)); }
+    return z;
+  }
+
+  // for the hall: whether the workshop is open, and whether this player has changed their zone yet. Never the zone.
+  mazeBrief(inv) {
+    const z = this.mazeRaw(inv.number);
+    return { on: this.mazeOpen(), locked: this.mazeLocked(), touched: !!(z && z.at) };
+  }
+
+  mazeView(inv) {
+    const on = this.mazeOpen(), z = on ? this.mazeOf(inv.number) : null;
+    if (!z) return { on: false, locked: this.mazeLocked() };
+    return { on: true, locked: this.mazeLocked(), g: z.g, t: z.t, owned: this.trapsOf(inv.number), shop: this.trapsOpen() && !this.trapsLocked() };
+  }
+
+  mazeGet(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.out) return json({ on: false, out: true, locked: this.mazeLocked() });
+    return json(this.mazeView(inv));
+  }
+
+  async mazeSave(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.out) return json({ error: "You are out of the game." }, 403);
+    if (!this.mazeOpen()) return json({ error: "The maze workshop is closed." }, 409);
+    if (this.mazeLocked()) return json({ error: "The mazes are locked. Yours is kept as it was." }, 409);
+    const body = await readJson(request);
+    const z = this.mazeOf(inv.number);
+    if (!z) return json({ error: "Your zone could not be made. Try again." }, 500);
+    const traps = (Array.isArray(body.t) ? body.t : []).slice(0, 40).map((x) => ({ r: Number(x && x.r), c: Number(x && x.c), k: String((x && x.k) || "") }));
+    const wrong = MAZE.check(body.g, traps, this.trapsOf(inv.number));
+    if (wrong) return json({ error: wrong }, 400);
+    z.g = body.g; z.t = traps; z.at = Date.now();
+    this.set("maze:" + inv.number, JSON.stringify(z));
+    return json(this.mazeView(inv));
+  }
+
+  hostMazeView() {
+    const on = this.mazeOpen();
+    const players = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    return {
+      on,
+      locked: this.mazeLocked(),
+      // every player still in the game has a zone waiting from the moment the workshop is open
+      zones: on ? players.filter((p) => !p.out).map((p) => { const z = this.mazeOf(p.number); return z ? { n: p.number, g: z.g, t: z.t, changed: z.g !== z.first, at: z.at || 0 } : null; }).filter(Boolean) : [],
+    };
+  }
+
+  // The GM opens or closes the workshop, locks every zone as it stands, or hands one player a fresh layout.
+  async hostMaze(request) {
+    const body = await readJson(request);
+    if (body.on !== undefined) this.set("maze_on", body.on ? "1" : "0");
+    if (body.locked !== undefined) this.set("maze_locked", body.locked ? "1" : "0");
+    if (Number.isInteger(body.remake)) this.set("maze:" + body.remake, "null");
+    this.broadcast({ t: "news" });
+    return json(this.hostMazeView());
   }
 
   // The GM gives or takes coins by hand: a prize, a penalty, or the result of a night played off the site.

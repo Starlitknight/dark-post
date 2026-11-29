@@ -228,3 +228,10 @@ details.archive[open] > summary { border-bottom: 1px solid #333; margin-bottom: 
 .act-row.none .act-did, .act-row.none b { color: #e58a7a; }
 
 .ends-row { margin-top: 14px; align-items: flex-end; }
+
+/* the maze workshop: every player's zone, small */
+.mz-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 6px; }
+.mz-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; padding: 12px; border: 1px solid #3a3a3a; background: #111214; }
+.mz-card b { font-size: 15px; }
+.mz-card small { font-size: 12.5px; line-height: 1.4; color: #b9b3a0; }
+.mz-card .link { font-size: 12.5px; }
