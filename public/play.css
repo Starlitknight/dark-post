@@ -979,10 +979,28 @@ body, body.desk { transition:none; }
 @keyframes ck-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 /* the ledger and its question */
 .ck-ledger { margin-top: 10px; }
-.ck-page { padding: 18px 18px 16px; border-radius: 6px; background: linear-gradient(180deg, #efe4c8, #e2d3ad); color: #3a2a18; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); }
-.ck-page i { display: block; font-style: normal; font-family: var(--label); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: #8a6a3a; margin-bottom: 8px; }
-.ck-page p { margin: 0 0 10px; font-family: var(--display); font-size: 17px; line-height: 1.5; }
-.ck-page p.q { font-style: italic; font-size: 19px; padding: 6px 0 6px 12px; border-left: 3px solid #b08a4a; }
+.ck-page { padding: 18px 18px 18px; border-radius: 6px; background: radial-gradient(130% 80% at 50% 46%, #f8e0a2 0%, #e6bb6c 32%, #b47c38 70%, #7c4e22 100%); color: #2a1a0c; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), 0 0 70px rgba(255, 190, 90, 0.14); }
+.ck-page i { display: block; font-style: normal; font-family: var(--label); font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: #6a4416; margin-bottom: 8px; }
+.ck-page p { margin: 0; font-family: var(--display); font-size: 17px; line-height: 1.5; }
+.ck-page p.ask { margin-top: 16px; }
+.ck-row { margin-top: 16px; }
+.ck-row .cap { margin-top: 6px; font-style: italic; font-size: 16px; color: #3a230c; }
+.ck-row.last { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(60, 32, 8, 0.45); }
+.ck-row.last .cap { font-size: 18px; color: #2a1a0c; }
+/* pin-pricks, with the candle behind the page: big for a deep stroke, a pair for a twin stroke, small for a bright one */
+.ck-holes { display: flex; flex-wrap: wrap; align-items: center; gap: 9px 15px; }
+.ck-holes span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ck-holes span:empty { display: none; }
+.ck-holes b { display: block; flex: none; border-radius: 50%; background: radial-gradient(circle, #fffef6 0 52%, #fff0bb 100%); box-shadow: 0 0 7px 2px rgba(255, 248, 214, 0.95), inset 0 0 0 1px rgba(110, 62, 16, 0.4); }
+.ck-holes .h1 { width: 17px; height: 17px; }
+.ck-holes .h2 { display: inline-flex; gap: 2px; border-radius: 0; background: none; box-shadow: none; }
+.ck-holes .h2 b { width: 10px; height: 10px; }
+.ck-holes .h3 { width: 7px; height: 7px; box-shadow: 0 0 5px 1.5px rgba(255, 248, 214, 0.95), inset 0 0 0 1px rgba(110, 62, 16, 0.4); }
+/* the same marks, struck one by one at the top of the screen when the clock speaks */
+.ck-voice { position: fixed; left: 50%; top: 104px; z-index: 80; transform: translateX(-50%); justify-content: center; box-sizing: border-box; width: max-content; max-width: min(92vw, 430px); min-width: 130px; min-height: 48px; padding: 15px 18px; border-radius: 14px; background: rgba(8, 9, 12, 0.88); border: 1px solid #c9a14a66; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6); pointer-events: none; transition: opacity 0.8s; }
+.ck-voice.out { opacity: 0; }
+.ck-voice b.pop { animation: ck-pop 0.4s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+@keyframes ck-pop { from { transform: scale(2.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .ck-set { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 10px; padding: 16px; background: rgba(12, 13, 15, 0.92); border: 1px solid #ffffff1a; border-radius: 14px; }
 .ck-dial { width: 264px; height: 264px; cursor: pointer; filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.6)); }
 .ck-handbtns { display: flex; gap: 8px; }

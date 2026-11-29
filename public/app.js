@@ -1778,7 +1778,8 @@
       var CK = [
         "This clock was built for a girl who could not see. Sit down, and I will tell you about Lily.",
         "She wound it every morning for sixty years. I only dust it.",
-        "From in here, everything reads backwards. She never minded. She could not see it either way.",
+        "She never once saw the hands. She kept her time by ear, and wrote it down with a pin.",
+        "Pull the cord and listen, the way she did. The clock still has all three of its voices.",
         "Her ledger is still on the bench. Its last page asks something nobody has answered.",
         "You found the stair. Most never do. Let the others find it for themselves.",
       ];
@@ -4492,7 +4493,7 @@
     { pic: "dark", line: "In the dark she could not tell night from morning. She was afraid she would sleep through the sunrise and never know." },
     { pic: "tower", line: "So her father built her a clock she could hear. A great clock, in a tower, with a bell that told her the hour, every hour." },
     { pic: "figures", line: "Lily shaped six figures in clay with her hands, and Papa carved them in wood: Papa, her mother, her brother at sea, the stable boy who made her laugh, and Pip, her raven. And Death, who must always walk last, “so he is always behind us.”" },
-    { pic: "backwards", line: "Every night Papa stood inside the tower and read her the time through the glass. From in there, everything is backwards. She never minded." },
+    { pic: "cord", line: "But a bell only counts the hours, and Lily wanted the minutes too. So Papa gave the clock three voices, and ran a cord down to her bed. One pull, and it told her the time in the dark. She kept the moments she loved with a pin, stroke for stroke." },
     { pic: "seventh", line: "She asked him to carve a seventh figure: her. “When you can see it,” he said. She never could. So he never finished it. It still has no face." },
     { pic: "wind", line: "Lily wound the clock every morning for sixty years, by touch. The last line in her ledger reads: “Papa, it still keeps time.”" },
   ];
@@ -4524,12 +4525,20 @@
     if (ui.cell === "ledger") { ui.cell = null; var el = $("ck-ledger"); if (el) setTimeout(function () { el.scrollIntoView({ block: "start", behavior: "smooth" }); }, 250); }
   }
 
-  // The ledger's last page: Papa's words about the moment the clock first struck for her. Set the hands to it.
+  // The ledger's last page. Lily could not write, so she kept her days with a pin: one hole for every stroke the
+  // clock sang (a deep stroke for each hour, a twin stroke for each quarter, a bright one for each minute after).
+  // Three rows say what moment they are; the last does not. Set the hands to it.
+  function holes(big, twin, small) {
+    function rep(k, html) { var o = ""; for (var i = 0; i < k; i++) o += html; return o; }
+    return '<div class="ck-holes" aria-hidden="true"><span>' + rep(big, '<b class="h1"></b>') + "</span><span>" + rep(twin, '<b class="h2"><b></b><b></b></b>') + "</span><span>" + rep(small, '<b class="h3"></b>') + "</span></div>";
+  }
   function ledgerHTML(ck) {
+    function row(b, t, s, cap, last) { return '<div class="ck-row' + (last ? " last" : "") + '">' + holes(b, t, s) + '<p class="cap">' + cap + "</p></div>"; }
     var page = '<div class="ck-page"><i>Lily’s ledger · the last page</i>' +
-      "<p>The night it was finished, Papa stood inside the tower and told me where the hands were when it first struck for me.</p>" +
-      '<p class="q">“The little hand rests between the V and the VI. The big hand points straight at the XI.”</p>' +
-      "<p>I have never forgotten it. If you have found your way up here, set the clock to that moment, so it strikes for me once more.</p></div>";
+      "<p>I cannot write, so I keep my days with a pin: one hole for every stroke the clock sings. Papa writes under them what I tell him.</p>" +
+      row(12, 0, 0, "Noon. The sun on my face.") + row(6, 2, 0, "Half past six. Supper.") + row(7, 3, 5, "Ten to eight. Pip at the window.") +
+      row(9, 1, 10, "The night it first struck for me.", true) +
+      '<p class="ask">If you have found your way up here, set the clock to that moment, so it strikes for me once more.</p></div>';
     if (ck.solved) return page + '<div class="ck-solved"><b>The clock struck for her.</b><p>You set the hands right. Twenty coins were waiting in the drawer of the bench, with a note: “Thank you for listening. — L.”</p></div>';
     return page + '<div class="ck-set"><div class="ck-dialbox" id="ck-dialbox"></div>' +
       '<div class="ck-handbtns"><button type="button" class="tool' + (ui.ckHand !== "h" ? " on" : "") + '" data-act="clockHand" data-h="m">Big hand</button><button type="button" class="tool' + (ui.ckHand === "h" ? " on" : "") + '" data-act="clockHand" data-h="h">Little hand</button></div>' +
@@ -4565,10 +4574,10 @@
           hall.clock = hall.clock || {};
           hall.clock.solved = true;
           if (r.coins != null) { hall.coins = r.coins; syncWallet(); }
-          chime();
+          clockRing(Math.floor((ui.ckH || 0) / 30) || 12, ui.ckM || 0);
           toast("The great clock strikes. Somewhere in the bench, a drawer clicks open: 20 coins.");
           drawClockPage();
-        } else if (msg) msg.textContent = r.left > 0 ? "The clock does not move. Something is the wrong way round. (" + r.left + (r.left === 1 ? " try" : " tries") + " left this hour)" : "The clock will not move again this hour.";
+        } else if (msg) msg.textContent = r.left > 0 ? "The clock does not move. Count her strokes again. (" + r.left + (r.left === 1 ? " try" : " tries") + " left this hour)" : "The clock will not move again this hour.";
       })
       .catch(function (err) { toast(err.message); })
       .then(function () { ui.busy = false; });
@@ -4602,6 +4611,53 @@
       }
     } catch (e) {}
   }
+  // The clock's three voices, for the eye and the ear: a deep stroke for each hour, a twin stroke for each quarter
+  // past it, a bright stroke for each minute after that. The strokes also appear on screen, in the ledger's own marks,
+  // because many phones are on silent.
+  function clockRing(h12, min) {
+    var strokes = [], i, t = 0.2;
+    for (i = 0; i < h12; i++) { strokes.push({ k: 1, t: t }); t += 0.7; }
+    t += 0.3;
+    for (i = 0; i < Math.floor(min / 15); i++) { strokes.push({ k: 2, t: t }); t += 0.85; }
+    t += 0.25;
+    for (i = 0; i < min % 15; i++) { strokes.push({ k: 3, t: t }); t += 0.3; }
+    var old = document.querySelector(".ck-voice");
+    if (old) old.remove();
+    (ui.ringTimers || []).forEach(clearTimeout);
+    ui.ringTimers = [];
+    var box = document.createElement("div");
+    box.className = "ck-voice ck-holes";
+    box.setAttribute("aria-hidden", "true");
+    box.innerHTML = "<span></span><span></span><span></span>";
+    document.body.appendChild(box);
+    strokes.forEach(function (s) {
+      ui.ringTimers.push(setTimeout(function () {
+        var el = document.createElement("b");
+        el.className = "h" + s.k + " pop";
+        if (s.k === 2) el.innerHTML = "<b></b><b></b>";
+        box.children[s.k - 1].appendChild(el);
+      }, s.t * 1000));
+    });
+    ui.ringTimers.push(setTimeout(function () { box.classList.add("out"); }, (t + 3) * 1000), setTimeout(function () { box.remove(); }, (t + 3.9) * 1000));
+    try {
+      var A = window.AudioContext || window.webkitAudioContext;
+      if (!A) return t;
+      var ctx = ui.audio || (ui.audio = new A());
+      if (ctx.state === "suspended" && ctx.resume) ctx.resume();
+      var note = function (f, at, vol, len) {
+        var o = ctx.createOscillator(), gn = ctx.createGain(), t0 = ctx.currentTime + at;
+        o.frequency.value = f; o.type = "sine";
+        gn.gain.setValueAtTime(0.0001, t0); gn.gain.exponentialRampToValueAtTime(vol, t0 + 0.02); gn.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+        o.connect(gn); gn.connect(ctx.destination); o.start(t0); o.stop(t0 + len + 0.1);
+      };
+      strokes.forEach(function (s) {
+        if (s.k === 1) { note(174.6, s.t, 0.26, 2.2); note(349.2, s.t, 0.09, 1.6); note(523.9, s.t, 0.04, 1.1); }
+        else if (s.k === 2) { note(659.3, s.t, 0.14, 0.9); note(523.3, s.t + 0.24, 0.14, 1); }
+        else note(1568, s.t, 0.07, 0.4);
+      });
+    } catch (e) {}
+    return t;
+  }
   // a pebble down the well: count, and listen
   function clockPebble() {
     var p = document.querySelector("#world .ck-pebble");
@@ -4615,7 +4671,12 @@
     }, fall * 1000 + 200);
   }
   function clockAct(act) {
-    if (act === "bell") { clockParade(true); toast("The bell rings. The figures come out to walk."); }
+    if (act === "bell") {
+      var t = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
+      clockRing(t.getHours() % 12 || 12, t.getMinutes());
+      clockParade(false);
+      toast("The clock tells you the time, the way it told Lily.");
+    }
     else if (act === "pebble") clockPebble();
   }
   // on the hour, whoever is standing in the tower sees the procession

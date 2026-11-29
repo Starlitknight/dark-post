@@ -111,7 +111,7 @@ window.DP_WORLD = (function () {
       doors: [{ to: "hall", zone: [550, 964, 750, 994], center: [650, 980], arrive: [650, 880] }],
       spots: [
         { at: [400, 640], mark: [352, 590], label: "Hear Lily’s story", scene: "clock", cell: "story" },
-        { at: [180, 470], mark: [214, 440], label: "Ring the bell", act: "bell" },
+        { at: [180, 470], mark: [214, 440], label: "Pull the bell cord", act: "bell" },
         { at: [360, 820], mark: [300, 808], label: "Drop a pebble", act: "pebble" },
         { at: [900, 920], mark: [1000, 880], label: "Read Lily’s ledger", scene: "clock", cell: "ledger" },
       ],

@@ -52,19 +52,19 @@ solve = lambda n, m, h: call("POST", "/api/clock/solve", {"m": m, "h": h}, seat(
 h = hall(1)
 check("the hall says only whether the ledger is solved", h["clock"] == {"solved": False})
 c0 = h["coins"]
-s, b, _ = solve(1, 55, 170)          # the naive reading, 5:55, is wrong
-check("5:55 (read the wrong way round) is wrong", s == 200 and b["right"] is False and b["left"] == 4)
-s, b, _ = solve(1, 45, 200)
-check("the right minute with the wrong hour hand is wrong", b["right"] is False and b["left"] == 3)
-s, b, _ = solve(1, 45, 142.5)
-check("a quarter to five is right, and pays 20 coins", b["right"] is True and b["coins"] == c0 + 20)
+s, b, _ = solve(1, 10, 277.5)        # counting only the big and the small holes, 9:10, is wrong
+check("9:10 (the pair of holes left out) is wrong", s == 200 and b["right"] is False and b["left"] == 4)
+s, b, _ = solve(1, 25, 300)
+check("the right minute with the little hand on the X is wrong", b["right"] is False and b["left"] == 3)
+s, b, _ = solve(1, 25, 282.5)
+check("twenty-five past nine is right, and pays 20 coins", b["right"] is True and b["coins"] == c0 + 20)
 check("the hall now says solved", hall(1)["clock"]["solved"] is True and hall(1)["coins"] == c0 + 20)
-s, b, _ = solve(1, 45, 142.5)
+s, b, _ = solve(1, 25, 282.5)
 check("solving again pays nothing more", b["right"] is True and hall(1)["coins"] == c0 + 20)
 for k in range(5): solve(2, 0, 0)
-s, b, _ = solve(2, 45, 142.5)
+s, b, _ = solve(2, 25, 282.5)
 check("five wrong tries in an hour lock the clock until the next hour", b["right"] is False and b["left"] == 0 and hall(2)["clock"]["solved"] is False)
-check("the answer never reaches a player", "4:45" not in json.dumps(hall(3)) and "clock_solved" not in json.dumps(hall(3)))
+check("the answer never reaches a player", "9:25" not in json.dumps(hall(3)) and "clock_solved" not in json.dumps(hall(3)))
 g = call("GET", "/api/host/activity", cookies=host)[1]["clock"]
 check("the GM sees who solved it", g["solved"] == [1])
 

@@ -280,32 +280,95 @@
     return o;
   }
 
-  // ---------- 6. Papa reads the time, from inside ----------
-  function edStanding(armUp) {
-    return '<path d="M-12 0L-10 -82H-1L-3 0Z"/><path d="M2 0L1 -82H12L13 0Z"/><path d="M-15 0h13v-5h-11z"/><path d="M1 0h17v-4l-6 -2h-11z"/><path d="M-17 -74Q-22 -118 -14 -144Q0 -152 14 -144Q21 -118 18 -72Q0 -66 -17 -74Z"/>' +
-      at(1, -146, 1, false, -22, ED_HEAD) + (armUp ? '<path d="M8 -134Q28 -150 38 -176" fill="none" stroke-width="9"/>' : "") + '<path d="M-8 -132Q-17 -110 -12 -88" fill="none" stroke-width="9"/>';
+  // ---------- 6. the cord, and the clock's three voices ----------
+  // This picture plays a small scene on a loop: Lily pulls the cord, the tower answers (a deep bell, twin bells,
+  // a small bright bell), and each stroke lands on her page as a pin-prick. Every mark has its own moment, so the
+  // timing is written into the picture itself (SMIL) rather than into play.css.
+  function n4(v) { return Math.round(v * 10000) / 10000; }
+  function timed(T, pts) {
+    return ' dur="' + T + 's" repeatCount="indefinite" keyTimes="' + pts.map(function (p) { return n4(Math.min(1, Math.max(0, p[0] / T))); }).join(";") + '" values="' + pts.map(function (p) { return p[1]; }).join(";") + '"';
   }
-  function sceneBackwards() {
-    var i, a, o = '<defs><radialGradient id="ls-glass6" cx="300" cy="178" r="150" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#fffbe6"/><stop offset=".55" stop-color="#f6d58c"/><stop offset="1" stop-color="#c88a36"/></radialGradient></defs>';
-    o += '<rect width="600" height="440" fill="#0b0806"/>';
-    // the stones round the dial
-    for (i = 0; i < 28; i++) {
-      a = i * (360 / 28) * Math.PI / 180; var a2 = (i + 0.92) * (360 / 28) * Math.PI / 180;
-      o += '<path d="M' + n(300 + 168 * Math.sin(a)) + " " + n(178 - 168 * Math.cos(a)) + "L" + n(300 + 200 * Math.sin(a)) + " " + n(178 - 200 * Math.cos(a)) + "L" + n(300 + 200 * Math.sin(a2)) + " " + n(178 - 200 * Math.cos(a2)) + "L" + n(300 + 168 * Math.sin(a2)) + " " + n(178 - 168 * Math.cos(a2)) + 'Z" fill="' + (i % 2 ? "#1a130d" : "#221910") + '"/>';
+  function bellD(w, h) {
+    return "M" + n(-w * 0.09) + " 0V" + n(h * 0.1) + "Q" + n(-w * 0.36) + " " + n(h * 0.2) + " " + n(-w * 0.4) + " " + n(h * 0.74) + "Q" + n(-w * 0.42) + " " + n(h * 0.9) + " " + n(-w * 0.5) + " " + h +
+      "H" + n(w * 0.5) + "Q" + n(w * 0.42) + " " + n(h * 0.9) + " " + n(w * 0.4) + " " + n(h * 0.74) + "Q" + n(w * 0.36) + " " + n(h * 0.2) + " " + n(w * 0.09) + " " + n(h * 0.1) + "V0Z";
+  }
+  function sceneCord() {
+    var T = 10, R = rnd(33), i, o = "", stone = "#070c1a";
+    var BIG = [1.0, 2.0, 3.0], TWIN = [4.2, 5.0], SMALL = [6.0, 6.4, 6.8, 7.2];
+    o += '<defs><linearGradient id="ls-sky6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040817"/><stop offset=".6" stop-color="#15264d"/><stop offset="1" stop-color="#3a5386"/></linearGradient>' +
+      '<linearGradient id="ls-moon6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b4ccff" stop-opacity=".26"/><stop offset="1" stop-color="#b4ccff" stop-opacity="0"/></linearGradient>' +
+      '<radialGradient id="ls-hole6"><stop offset="0" stop-color="#fffdf0"/><stop offset=".55" stop-color="#ffe7a6"/><stop offset="1" stop-color="#ffc56a" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="ls-pane6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16284f"/><stop offset="1" stop-color="#5a76ab"/></linearGradient><clipPath id="ls-win6"><path d="M58 292V150Q58 90 119 90Q180 90 180 150V292Z"/></clipPath></defs>';
+    o += '<rect width="600" height="440" fill="url(#ls-sky6)"/>';
+    for (i = 0; i < 60; i++) o += '<circle cx="' + n(270 + R() * 330) + '" cy="' + n(R() * 320) + '" r="' + n(0.5 + R() * 1.2) + '" fill="#fff" class="ls-twinkle" style="animation-duration:' + n(2 + R() * 3) + "s;animation-delay:" + n(-R() * 5) + 's"/>';
+    // the moon, behind the belfry
+    o += glow(482, 150, 170, "ls-gc") + '<circle cx="482" cy="150" r="66" fill="#f4f7ff"/><circle cx="458" cy="128" r="12" fill="#dde5f6"/><circle cx="506" cy="172" r="8" fill="#dde5f6"/><circle cx="498" cy="118" r="5" fill="#dde5f6"/><circle cx="464" cy="180" r="6" fill="#dde5f6"/>';
+    o += '<g class="ls-drift" fill="#9fb2d8" fill-opacity=".13"><ellipse cx="330" cy="210" rx="80" ry="7"/><ellipse cx="560" cy="60" rx="90" ry="7"/></g>';
+    o += '<path d="M268 372Q330 350 400 366Q500 344 600 362V440H268Z" fill="#33496f"/><path d="M268 396Q360 376 450 392Q530 380 600 390V440H268Z" fill="#1c2c50"/>';
+    o += '<g stroke="#060a16" stroke-linecap="round" fill="none">' + tree(330, 384, 48, 0.06, 6.5, rnd(3), 4) + "</g>";
+    // the tower, and its open belfry
+    o += '<g fill="' + stone + '"><path d="M392 440L398 262H566L572 440Z"/><rect x="390" y="250" width="184" height="13"/>' +
+      '<path fill-rule="evenodd" d="M398 250V58H566V250ZM414 250V120Q414 72 482 72Q550 72 550 120V250Z"/><rect x="390" y="48" width="184" height="12"/><path d="M392 49L482 2L572 49Z"/></g>' +
+      '<g stroke="#1c2a4c" stroke-width="1" fill="none"><path d="M397 300H567M396 340H568M395 380H569M440 262V300M520 262V300M470 300V340M540 300V340M430 340V380M500 340V380"/></g>' +
+      '<path d="M414 250V120Q414 72 482 72Q550 72 550 120V250" fill="none" stroke="#8fa6d6" stroke-opacity=".35" stroke-width="1.4"/>' +
+      glow(482, 322, 64, "ls-gw", "ls-glowp", 0.8) + '<circle cx="482" cy="322" r="33" fill="#050914" stroke="#24365e" stroke-width="2"/><circle cx="482" cy="322" r="28" fill="#ffeab4"/>';
+    for (i = 0; i < 12; i++) o += '<path d="M482 297v6" stroke="' + stone + '" stroke-width="1.8" transform="rotate(' + i * 30 + ' 482 322)"/>';
+    o += '<path d="M482 322L471 310M482 322L498 331" stroke="' + stone + '" stroke-width="2.6" stroke-linecap="round"/><circle cx="482" cy="322" r="2.4" fill="' + stone + '"/>';
+    // the three voices, hung from one beam
+    o += '<rect x="414" y="92" width="136" height="7" fill="' + stone + '"/>';
+    function swing(times, amp, len) {
+      var pts = [[0, 0]];
+      times.forEach(function (t) { pts.push([t, 0], [t + len * 0.2, amp], [t + len * 0.55, -amp * 0.6], [t + len * 0.8, amp * 0.25], [t + len, 0]); });
+      pts.push([T, 0]);
+      return '<animateTransform attributeName="transform" type="rotate"' + timed(T, pts) + "/>";
     }
-    for (i = 0; i < 9; i++) o += '<path d="M0 ' + (20 + i * 48) + 'H600" stroke="#17110b" stroke-width="2"/>';
-    o += glow(300, 178, 250, "ls-gw", "ls-rays", 0.5);
-    o += dialInside(300, 178, 150, "url(#ls-glass6)", 142.5, 270, "", "ls-dc6");
-    // the light that falls through the glass
-    o += '<g class="ls-rays"><path d="M210 300L120 440H250L270 316Z" fill="url(#ls-ray)"/><path d="M290 328L270 440H340L318 328Z" fill="url(#ls-ray)"/><path d="M344 318L372 440H500L398 300Z" fill="url(#ls-ray)"/></g>' + motes(170, 200, 260, 200, 22, 12);
-    // the gallery he stands on
-    o += '<rect x="96" y="344" width="408" height="10" fill="' + INK + '"/><path d="M96 344.600H504" stroke="#ffd07a" stroke-opacity=".6" stroke-width="1.2"/><path d="M120 354L96 400M480 354L504 400M200 354V440M400 354V440" stroke="' + INK + '" stroke-width="7"/>' +
-      '<path d="M104 344V300M496 344V300M104 302H150M450 302H496" stroke="' + INK + '" stroke-width="5" stroke-linecap="round" fill="none"/>';
-    // Papa, lantern up, reading the hands
-    o += glow(326, 209, 34, "ls-gw", "ls-glowp") + '<g transform="translate(354 344) scale(-.72 .72)">' + sil(edStanding(true), 2, -1.5, "#ffd98a") + at(1, -146, 1, false, -22, ED_GLINT) + '<rect x="33" y="-196" width="12" height="17" rx="3" fill="#fff3c8" stroke="' + INK + '" stroke-width="2.5"/><path d="M33 -196l6 -7 6 7z" fill="' + INK + '"/></g>';
-    // the works, close to us
-    o += gear(34, 404, 100, 22, { dur: 64, stroke: "#6a441c" }) + gear(572, 372, 78, 18, { cls: "ls-ccw", dur: 50, stroke: "#6a441c" }) + gear(486, 424, 34, 10, { dur: 22, stroke: "#6a441c" }) + gear(40, 42, 52, 14, { cls: "ls-ccw", dur: 42, stroke: "#6a441c" }) +
-      '<rect x="560" y="0" width="12" height="300" fill="' + INK + '"/><rect x="552" y="120" width="28" height="10" fill="' + INK + '"/>';
+    function bell(x, rod, w, h, times, amp, len) {
+      return '<g transform="translate(' + x + ' 99)"><g>' + swing(times, amp, len) + '<path d="M0 0V' + rod + '" stroke="' + stone + '" stroke-width="2.4"/><g transform="translate(0 ' + rod + ')"><path d="' + bellD(w, h) + '" fill="' + stone + '"/><circle cy="' + n(h + w * 0.07) + '" r="' + n(w * 0.1) + '" fill="' + stone + '"/>' +
+        '<path d="M' + n(-w * 0.3) + " " + n(h * 0.3) + "Q" + n(-w * 0.36) + " " + n(h * 0.6) + " " + n(-w * 0.4) + " " + n(h * 0.86) + '" stroke="#b9cdf5" stroke-opacity=".5" stroke-width="1.2" fill="none"/></g></g></g>';
+    }
+    var late = function (ts, d) { return ts.map(function (t) { return t + d; }); };
+    o += bell(446, 4, 48, 52, BIG, 9, 0.9) + bell(489, 12, 22, 26, TWIN, 13, 0.6) + bell(513, 12, 22, 26, late(TWIN, 0.22), -13, 0.6) + bell(538, 26, 13, 16, SMALL, 16, 0.34);
+    // Lily's room, cut open like a doll's house
+    o += '<rect x="0" y="0" width="262" height="440" fill="#0b0f18"/>';
+    for (i = 14; i < 250; i += 34) o += '<path d="M' + i + ' 42V376" stroke="#161d2c" stroke-width="10" stroke-opacity=".45"/>';
+    o += '<g clip-path="url(#ls-win6)"><rect x="58" y="90" width="122" height="202" fill="url(#ls-pane6)"/>';
+    for (i = 0; i < 16; i++) o += '<circle cx="' + n(62 + R() * 114) + '" cy="' + n(98 + R() * 110) + '" r="' + n(0.6 + R()) + '" fill="#fff" class="ls-twinkle" style="animation-delay:' + n(-R() * 4) + 's"/>';
+    o += '<path d="M58 292V262Q90 246 120 256Q150 266 180 250V292Z" fill="#0d1730"/></g><path d="M58 292V150Q58 90 119 90Q180 90 180 150V292Z" fill="none" stroke="#04060a" stroke-width="8"/><path d="M119 92V292M61 160H177M61 228H177" stroke="#04060a" stroke-width="4.5"/><rect x="46" y="291" width="146" height="10" rx="2" fill="#04060a"/>' +
+      '<path d="M62 302H176L236 440H20Z" fill="url(#ls-moon6)"/>';
+    o += '<rect x="0" y="376" width="262" height="64" fill="#06080d"/><path d="M0 376H262" stroke="#1d273a" stroke-width="2"/>';
+    // the bed
+    o += '<g fill="#04060a"><rect x="22" y="236" width="14" height="142" rx="4"/><circle cx="29" cy="232" r="9"/><rect x="232" y="290" width="12" height="88" rx="4"/><circle cx="238" cy="286" r="7.5"/><rect x="30" y="344" width="208" height="14"/></g>' +
+      '<rect x="34" y="322" width="200" height="24" fill="#0e1420"/><path d="M36 326Q32 296 60 296Q92 294 100 312Q102 326 92 326Z" fill="#c2d0ec" fill-opacity=".32"/>';
+    // Lily, sitting up, one hand on the cord
+    var body = '<path d="M100 328Q98 288 112 268H142Q152 286 150 328Z"/>' + at(127, 268, 1.25, false, -9, LILY_HEAD + LILY_BRAID) + '<path d="M118 292Q122 314 148 320" fill="none" stroke-width="6.5"/>';
+    var arm = '<path d="M139 281Q160 272 177 247" fill="none" stroke-width="7"/><circle cx="178" cy="244" r="5"/>';
+    var pull = [[0, "0 139 281"], [0.3, "0 139 281"], [0.52, "9 139 281"], [0.95, "0 139 281"], [T, "0 139 281"]];
+    o += sil(body, 1.8, -1.2, "#b9cdf5") + at(127, 268, 1.25, false, -9, bow(-14, 17, 0.8));
+    o += '<path d="M70 330Q110 306 160 316Q204 308 238 324V348H70Z" fill="#172033"/><path d="M70 334Q150 346 238 332V352H70Z" fill="#111a2a"/><path d="M118 314Q122 332 116 348M176 314Q180 332 176 348" stroke="#24324e" stroke-width="2" fill="none"/>';
+    o += raven(238, 280, 0.62, false, "#04060a");
+    // the cord: up from her hand, along the ceiling, out through the wall, and across to the tower
+    var rope = "#d9c59a";
+    o += '<path d="M178 46L262 54Q336 104 414 96" stroke="' + rope + '" stroke-width="1.7" fill="none" stroke-opacity=".9"/>' +
+      '<g><animateTransform attributeName="transform" type="translate"' + timed(T, [[0, "0 0"], [0.3, "0 0"], [0.52, "0 8"], [0.95, "0 0"], [T, "0 0"]]) + '/><path d="M178 24V238" stroke="' + rope + '" stroke-width="1.7"/><rect x="170" y="237" width="16" height="5.5" rx="2.7" fill="' + rope + '"/></g>' +
+      '<g><animateTransform attributeName="transform" type="rotate"' + timed(T, pull) + "/>" + sil(arm, 1.6, -1.2, "#b9cdf5") + "</g>" +
+      '<rect x="0" y="28" width="262" height="14" fill="#04060a"/><circle cx="178" cy="46" r="5" fill="#04060a" stroke="' + rope + '" stroke-width="1.2"/>' +
+      '<rect x="256" y="0" width="12" height="440" fill="#04060a"/><path d="M268.6 0V440" stroke="#8fa6d6" stroke-opacity=".35" stroke-width="1.2"/>';
+    // each stroke carries
+    function ring(cx, cy, t, r0, r1, len, col, w) {
+      return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r0 + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" opacity="0"><animate attributeName="r"' + timed(T, [[0, r0], [t, r0], [t + len, r1], [T, r1]]) + '/><animate attributeName="opacity"' + timed(T, [[0, 0], [t, 0], [t + 0.06, 0.95], [t + len, 0], [T, 0]]) + "/></circle>";
+    }
+    BIG.forEach(function (t) { o += ring(446, 150, t, 26, 150, 1.5, "#ffd98a", 2.6) + ring(446, 150, t + 0.16, 26, 104, 1.3, "#ffd98a", 1.4); });
+    TWIN.forEach(function (t) { o += ring(489, 134, t, 12, 70, 1, "#ffe9c0", 1.9) + ring(513, 134, t + 0.22, 12, 70, 1, "#ffe9c0", 1.9); });
+    SMALL.forEach(function (t) { o += ring(538, 140, t, 7, 36, 0.6, "#ffffff", 1.4); });
+    // ...and lands on her page as a pin-prick
+    o += '<g transform="rotate(-2 300 400)"><rect x="150" y="378" width="300" height="46" rx="3" fill="#2b3552"/><rect x="150" y="378" width="300" height="46" rx="3" fill="none" stroke="#8fa6d6" stroke-opacity=".5" stroke-width="1.2"/><path d="M158 386H442" stroke="#8fa6d6" stroke-opacity=".12" stroke-width="1"/>';
+    function mark(x, r, t) {
+      return '<g opacity="0"><animate attributeName="opacity"' + timed(T, [[0, 0], [t, 0], [t + 0.1, 1], [T - 0.8, 1], [T - 0.3, 0], [T, 0]]) + '/><circle cx="' + x + '" cy="401" r="' + n(r * 1.75) + '" fill="url(#ls-hole6)" fill-opacity=".5"/><circle cx="' + x + '" cy="401" r="' + r + '" fill="#fff8dc"/></g>';
+    }
+    BIG.forEach(function (t, j) { o += mark(184 + j * 26, 8, t); });
+    TWIN.forEach(function (t, j) { o += mark(274 + j * 40, 5.2, t) + mark(287 + j * 40, 5.2, t + 0.22); });
+    SMALL.forEach(function (t, j) { o += mark(364 + j * 15, 2.9, t); });
+    o += '<path d="M426 414L446 392" stroke="#cfd8ea" stroke-width="1.6" stroke-linecap="round"/><circle cx="447" cy="391" r="2.6" fill="#cf3a2e"/></g>';
     return o;
   }
 
@@ -364,7 +427,7 @@
 
   function scene(kind, figure, kinds) {
     var body = kind === "bench" ? sceneBench() : kind === "fever" ? sceneFever() : kind === "dark" ? sceneDark() : kind === "tower" ? sceneTower() : kind === "figures" ? sceneFigures(figure, kinds) :
-      kind === "backwards" ? sceneBackwards() : kind === "seventh" ? sceneSeventh(figure, kinds) : kind === "wind" ? sceneWind() : "";
+      kind === "cord" ? sceneCord() : kind === "seventh" ? sceneSeventh(figure, kinds) : kind === "wind" ? sceneWind() : "";
     return '<svg class="ck-pic ls" viewBox="0 0 600 440" aria-hidden="true">' + DEFS + body + VIG + "</svg>";
   }
 

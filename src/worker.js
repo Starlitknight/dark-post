@@ -1033,8 +1033,9 @@ export class Game extends DurableObject {
   }
 
   // The clock tower's secret. A player who finds the hidden stair and reads Lily's ledger can set the great clock to
-  // the moment it first struck for her. Papa read the numerals from inside the tower, through the glass, so he saw them
-  // backwards: IV looks like VI and IX looks like XI. "Between the V and the VI" and "at the XI" mean a quarter to five.
+  // the moment it first struck for her. Lily was blind and kept her ledger with a pin, one hole for every stroke the
+  // clock sang: a deep stroke (a big hole) for each hour, a twin stroke (a pair) for each quarter past it, a bright stroke
+  // (a small hole) for each minute after that. The last row has nine, one pair and ten: twenty-five past nine.
   // Twenty coins, once per player.
   // A few tries an hour, so the answer cannot simply be guessed by trying every time.
   async clockSolve(request) {
@@ -1048,7 +1049,7 @@ export class Game extends DurableObject {
     try { t = JSON.parse(this.get("clock_tries:" + inv.number, "{}")); } catch (e) {}
     if (t.hour !== hour) t = { hour, used: 0 };
     if (t.used >= TRIES) return json({ right: false, left: 0 });
-    const right = m === 45 && h >= 125 && h <= 150;
+    const right = m === 25 && h >= 270 && h <= 297.5; // the little hand anywhere from the IX to just short of the X
     if (!right) {
       t.used += 1;
       this.set("clock_tries:" + inv.number, JSON.stringify(t));
