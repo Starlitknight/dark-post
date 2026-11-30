@@ -59,7 +59,9 @@ window.DP_WORLD = (function () {
       doors: [{ to: "hall", zone: [1266, 680, 1294, 880], center: [1282, 780], arrive: [1160, 780] }],
       // the leaderboard hangs on the back wall, right of the odds; it can be read whether or not the room takes bets
       spots: [{ at: [620, 620], mark: [620, 396], label: "Make a deal", scene: "deal" },
-        { at: [1095, 280], zone: [940, 162, 1242, 340], wall: [950, 16, 290, 118], label: "See the leaderboard", scene: "betrank", rank: "bets", always: true }],
+        { at: [1095, 280], zone: [940, 162, 1242, 340], wall: [950, 16, 290, 118], label: "See the leaderboard", scene: "betrank", rank: "bets", always: true },
+        // the ledger lies open on the counter in the corner: every bet and deal that is settled
+        { at: [195, 345], zone: [60, 290, 350, 430], tap: [118, 178, 156, 100], label: "Read the ledger", scene: "betledger", ledger: true, always: true }],
     },
     studio: {
       id: "studio", w: 1300, h: 1000, name: "Broadcast room", color: RED,
@@ -372,6 +374,28 @@ window.DP_WORLD = (function () {
     });
     return out;
   }
+  // The ledger: a big book lying open on the counter, a ribbon across it and a lamp's light on its pages.
+  function ledgerBook(b) {
+    var x = b[0] + 12, y = b[1] + 16, w = b[2] - 24, h = b[3] - 30, mx = x + w / 2;
+    var out = '<ellipse cx="' + mx + '" cy="' + (y + h / 2 + 2) + '" rx="' + (w * .72) + '" ry="' + (h * .9) + '" fill="#ffd98a" opacity=".12"/>' +
+      '<ellipse cx="' + mx + '" cy="' + (y + h + 6) + '" rx="' + (w / 2 + 6) + '" ry="7" fill="#000" opacity=".5"/>' +
+      panel(x - 5, y - 4, w + 10, h + 9, 5, '#4a2c18', ' stroke="#2a180c" stroke-width="1.5"') +
+      '<path d="M' + x + ' ' + (y + 3) + 'q' + (w / 4) + ' -7 ' + (w / 2) + ' 0v' + (h - 3) + 'q' + (-w / 4) + ' -7 ' + (-w / 2) + ' 0z" fill="#efe6cd"/>' +
+      '<path d="M' + mx + ' ' + (y + 3) + 'q' + (w / 4) + ' -7 ' + (w / 2) + ' 0v' + (h - 3) + 'q' + (-w / 4) + ' -7 ' + (-w / 2) + ' 0z" fill="#e6dcc0"/>' +
+      line('M' + mx + ' ' + (y + 2) + 'v' + (h - 2), '#9a8a66', 1.6, .9);
+    for (var i = 0; i < 4; i++) {
+      var ly = y + 13 + i * ((h - 20) / 3.4);
+      out += line('M' + (x + 8) + ' ' + ly + 'h' + (w / 2 - 18), '#6b5c40', 1.4, .55) + line('M' + (mx + 10) + ' ' + ly + 'h' + (w / 2 - 18), '#6b5c40', 1.4, .55) +
+        '<circle cx="' + (mx - 8) + '" cy="' + ly + '" r="1.6" fill="' + (i % 2 ? '#b8493c' : '#3f8a58') + '"/><circle cx="' + (x + w - 8) + '" cy="' + ly + '" r="1.6" fill="' + (i % 2 ? '#3f8a58' : '#b8493c') + '"/>';
+    }
+    out += '<path d="M' + (mx + w * .2) + ' ' + (y - 2) + 'v' + (h + 12) + 'l5 -5 5 5v' + (-h - 12) + 'z" fill="#a8323a"/>' +
+      lettering(mx, y + h + 22, 'LEDGER', 11, '#e4e7dc', 'middle', '3');
+    return out;
+  }
+  function roomLedger(id) {
+    var spot = ROOMS[id].spots.filter(function (sp) { return sp.ledger; })[0];
+    return spot ? ledgerBook(spot.tap) : '';
+  }
   function rankWall(id) {
     var spot = ROOMS[id].spots.filter(function (sp) { return sp.rank; })[0];
     return spot ? rankBoard(spot.wall) : '';
@@ -619,7 +643,7 @@ window.DP_WORLD = (function () {
     if (id === 'hall') return positions() + (clockFound ? hallClockDoor() : hallCrack()); // six doors in the picture; the seventh is a secret
     if (id === 'clock') return clockFixtures();
     if (id === 'arena') return ''; // Night 1's vaults are painted into their own picture of the arena
-    if (id === 'betting') return (betStage ? oddsBoard() : payoffBoard()) + rankWall(id);
+    if (id === 'betting') return (betStage ? oddsBoard() : payoffBoard()) + rankWall(id) + roomLedger(id);
     if (id === 'puzzle') return rankWall(id);
     if (id === 'studio') return '<circle cx="581" cy="82" r="6" fill="#e0a099"/>' + lettering(663, 93, 'ON AIR', 30, '#f0d3c6', 'middle', '3');
     if (id === 'gallery') return portraits();
@@ -643,6 +667,7 @@ window.DP_WORLD = (function () {
   function plateOf(id) {
     if (id === 'arena' && arenaSet === 'vaults') return 'arena-vaults';
     if (id === 'arena' && arenaSet === 'ladder') return 'arena-ladder';
+    if (id === 'arena' && arenaSet === 'maze') return 'arena-maze';
     if (id === 'shop' && shopOpen) return 'shop-open';
     if (id === 'betting' && betStage) return 'betting-open';
     return id;
@@ -699,7 +724,7 @@ window.DP_WORLD = (function () {
       if (scene === 'hall') lastSet = null;
       return;
     }
-    var scenes = { standings: 'hall', arena: 'arena', puzzle: 'puzzle', pzrank: 'puzzle', deal: 'betting', betrank: 'betting', onair: 'studio', sky: 'sky', cell: 'dungeon', doorlog: 'dungeon', shop: 'shop' };
+    var scenes = { standings: 'hall', arena: 'arena', puzzle: 'puzzle', pzrank: 'puzzle', deal: 'betting', betrank: 'betting', betledger: 'betting', onair: 'studio', sky: 'sky', cell: 'dungeon', doorlog: 'dungeon', shop: 'shop' };
     var roomId = ROOMS[occupiedRoom] ? occupiedRoom : (lastSet ? lastSet.id : scenes[scene] || 'hall');
     var set = ROOMS[roomId];
     var side = document.createElement('aside');

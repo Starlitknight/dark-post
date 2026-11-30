@@ -267,3 +267,17 @@ details.archive[open] > summary { border-bottom: 1px solid #333; margin-bottom: 
 #g1-archive > .panel:first-of-type { margin-top: 8px; }
 #g1-archive > .panel { margin-bottom: 18px; }
 #ghosts-box td small { display: block; margin-top: 2px; }
+
+/* The GM's own zone and the test run open over the console, as one narrow column like a phone. */
+.mz-over { position: fixed; inset: 0; z-index: 40; overflow-y: auto; -webkit-overflow-scrolling: touch; background: #0b0c0e; padding: 14px 14px 48px; }
+.mz-over[hidden] { display: none; }
+.mz-sheet { max-width: 520px; margin: 0 auto; }
+.mz-sheet > .link { display: inline-block; margin: 4px 0 12px; font-size: 15px; }
+#mz-mount > *, #mz-mount #rn-play > *, #mz-mount #rn-done > * { margin-top: 12px; }
+#mz-mount .btn { width: auto; flex: 1; min-width: 0; }
+#mz-mount .mz-row .btn { min-height: 50px; }
+body.mz-open { overflow: hidden; }
+.g2-test .row { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 14px; }
+.g2-test .row .btn { width: auto; min-width: 0; flex: 1 1 220px; }
+.mz-card.gm { border-color: #ff8a7a; box-shadow: 0 0 0 1px #ff8a7a55; }
+.mz-card .link + .link { margin-left: 0; }

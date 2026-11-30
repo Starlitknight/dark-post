@@ -113,7 +113,7 @@ ok("a player with no traps shows the coins they hold, and whether they can affor
 ok("who is in the estate right now is marked", row(1).on && row(7).on && row(10).on && !row(3).on && /Online now/.test(row(7).text) && /Last online /.test(row(3).text));
 const ctl = await hp.$eval("#g2-box .g2-ctl", (e) => e.innerText.replace(/\s+/g, " "));
 ok("the shop, the workshop, the locks and the link are in the same panel", /The shop is open/.test(ctl) && /The workshop is open/.test(ctl) && /Lock the traps in/.test(ctl) && /Lock the mazes/.test(ctl) && ctl.includes("/?go=maze") && /Copy who is still missing/.test(ctl));
-ok("every zone is one tap away: fifteen in the maze, and the one left by the player who is out", (await hp.$eval("#g2-box details[data-k=zones] summary", (e) => e.innerText)) === "See every zone (15 in the maze)" && (await hp.$$("#g2-box .mz-card")).length === 16 && (await hp.$$("#g2-box .mz-card.out")).length === 1);
+ok("every zone is one tap away: fifteen in the maze, the GM's own, and the one left by the player who is out", (await hp.$eval("#g2-box details[data-k=zones] summary", (e) => e.innerText)) === "See every zone (15 in the maze, and yours)" && (await hp.$$("#g2-box .mz-card")).length === 17 && (await hp.$$("#g2-box .mz-card.out")).length === 1 && (await hp.$$("#g2-box .mz-card.gm")).length === 1);
 ok("the old trap and workshop panels are gone", !(await hp.$("#traps-panel")) && !(await hp.$("#maze-panel")));
 await hp.screenshot({ path: SH + "/1-top.png" });
 await hp.screenshot({ path: SH + "/full.png", fullPage: true });
@@ -133,6 +133,85 @@ await hp.evaluate(() => document.querySelector('#g2-box [data-traps="lock"]').cl
 // the zones, opened; and they stay open when the page refreshes itself
 await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]").open = true; }); await sleep(300);
 await (await hp.$("#g2-box details[data-k=zones]")).screenshot({ path: SH + "/3-zones.png" });
+// ---- the GM's own zone: the last of the maze ----
+const act0 = await call("GET", "/api/host/activity", null, host);
+ok("the GM has a zone of their own, with two of every trap to set", !!act0.maze.gm && act0.maze.gm.g.length === 36 && act0.maze.gm.t.length === 0 && act0.maze.gm.supply.length === 12 && act0.maze.zones.every((z) => z.g !== act0.maze.gm.g));
+ok("no player is sent it", !JSON.stringify(await call("GET", "/api/hall", null, seat(at(1)))).includes(act0.maze.gm.g) && (await call("GET", "/api/maze", null, seat(at(1)))).g !== act0.maze.gm.g);
+const sq = (r, c) => hp.evaluate((r, c) => { const b = document.querySelector("#mz-mount #mz-svg").getBoundingClientRect(); const VB = { x: -24, y: -38, w: 408, h: 422 }; return { x: b.left + (c * 60 + 30 - VB.x) / VB.w * b.width, y: b.top + (r * 60 + 30 - 7 - VB.y) / VB.h * b.height }; }, r, c);
+const tapSq = async (r, c) => { const pt = await sq(r, c); await hp.touchscreen.tap(pt.x, pt.y); await sleep(300); };
+const over = () => hp.evaluate(() => { const o = document.getElementById("mz-over"); return !!o && !o.hidden; });
+await hp.evaluate(() => document.querySelector('#g2-box [data-gm="edit"]').click()); await sleep(900);
+ok("Build your zone opens the builder over the console, in words for the GM", (await over()) && (await hp.$eval("#mz-mount .ts-head h2", (e) => e.textContent)) === "Build the last zone" && /sixteenth zone/.test(await hp.$eval("#mz-mount .ts-head p", (e) => e.textContent)));
+await hp.evaluate(() => document.querySelector('#mz-mount [data-mz="trap"]').click()); await sleep(300);
+ok("all six traps are there, two of each, with nothing to buy", (await hp.$$eval("#mz-mount .mz-item", (els) => els.map((e) => e.querySelector("span").textContent).join("|"))) === Array(6).fill("2 to set").join("|") && !(await hp.$("#mz-mount .mz-shop")));
+const way = await hp.evaluate((g) => window.MAZE.route(window.MAZE.parse(g)), act0.maze.gm.g);
+await hp.evaluate(() => document.querySelector('#mz-mount .mz-item[data-k="pit"]').click()); await sleep(200);
+await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
+await tapSq(way[2][0], way[2][1]); await sleep(1300);
+let gmNow = (await call("GET", "/api/host/activity", null, host)).maze.gm;
+ok("a trap the GM sets is saved on the server", gmNow.t.length === 1 && gmNow.t[0].k === "pit" && gmNow.t[0].r === way[2][0] && gmNow.t[0].c === way[2][1]);
+ok("and the GM cannot set more than two of a kind", (await call("POST", "/api/host/maze/zone", { g: gmNow.g, t: [0, 1, 2].map((i) => ({ r: way[i + 1][0], c: way[i + 1][1], k: "door" })) }, host)).http === 400);
+await hp.evaluate(() => window.scrollTo(0, 0)); await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(300);
+await hp.screenshot({ path: SH + "/6-gm-zone.png" });
+await hp.evaluate(() => document.getElementById("mz-close").click()); await sleep(1500);
+ok("Back returns to the console, which now counts the trap", !(await over()) && /It has 1 trap set/.test(await hp.$eval("#g2-box .g2-test", (e) => e.innerText)));
+
+// ---- walking the maze as a test ----
+const act1 = await call("GET", "/api/host/activity", null, host);
+await hp.evaluate(() => document.querySelector('#g2-box [data-test="all"]').click()); await sleep(900);
+ok("Walk the whole maze opens at zone 1 of 16: Player 1's zone", (await over()) && (await hp.$eval("#rn-title", (e) => e.textContent)) === "Zone 1 of 16" && /^Player 1 /.test(await hp.$eval("#rn-who", (e) => e.textContent)));
+const run = () => hp.evaluate(() => window.DP_MZVIEW.state());
+const shown = () => hp.$$eval('#mz-mount #mz-svg svg[viewBox="0 0 44 44"]', (els) => els.length);
+const z1 = act1.maze.zones.find((z) => z.n === 1);
+ok("the runner starts at the way in, in the dark, with every trap hidden", JSON.stringify((await run()).me) === '{"r":2,"c":0}' && (await shown()) === 0 && (await hp.$$("#mz-mount #mz-svg #mz-lm")).length === 1);
+await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
+await hp.screenshot({ path: SH + "/7-test-run.png" });
+await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="reveal"]').click()); await sleep(300);
+ok("the GM alone can ask to see the traps", (await shown()) === z1.t.length && z1.t.length === 3);
+await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="reveal"]').click()); await sleep(300);
+// one square at a time towards a target, the way a finger would: only ever to the next open square
+const stepTo = async (tr, tc, stopAtTrap) => {
+  for (let i = 0; i < 300; i++) {
+    const st = await run();
+    if (st.done || st.zone !== 0) return st;
+    if (st.stuck > 0) { if (stopAtTrap) return st; await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="unstick"]').click()); await sleep(200); continue; }
+    if (st.me.r === tr && st.me.c === tc) return st;
+    const next = await hp.evaluate((g, me, tr, tc) => {
+      const G = window.MAZE.parse(g), key = (r, c) => r + "," + c, prev = {}, q = [[me.r, me.c]], seen = new Set([key(me.r, me.c)]);
+      while (q.length) { const [r, c] = q.shift(); if (r === tr && c === tc) { let k = key(r, c), last = k; while (prev[k] && prev[k] !== key(me.r, me.c)) { k = prev[k]; } return (prev[k] ? k : last).split(",").map(Number); }
+        for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const R = r + dr, C = c + dc; if (R >= 0 && C >= 0 && R < 6 && C < 6 && !G[R][C] && !seen.has(key(R, C))) { seen.add(key(R, C)); prev[key(R, C)] = key(r, c); q.push([R, C]); } } }
+      return null;
+    }, st.g, st.me, tr, tc);
+    if (!next) return st;
+    await hp.evaluate((r, c) => window.DP_MZVIEW.walkTo(r, c), next[0], next[1]); await sleep(st.glue ? 330 : 190);
+  }
+  return run();
+};
+const pit = z1.t.find((t) => t.k === "pit");
+let st = await stepTo(pit.r, pit.c, true);
+ok("stepping on a hidden pitfall holds the runner for 20 seconds and shows the trap", st.stuck > 15000 && st.hits >= 1 && /In a pitfall/.test(await hp.$eval("#rn-fx", (e) => e.innerText)) && (await shown()) >= 1);
+await hp.screenshot({ path: SH + "/8-test-pit.png" });
+await hp.evaluate((r, c) => window.DP_MZVIEW.walkTo(r, c), 3, 5); await sleep(300);
+ok("stuck means stuck", JSON.stringify((await run()).me) === JSON.stringify(st.me));
+await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="unstick"]').click()); await sleep(300);
+st = await run();
+ok("the GM can skip the wait, and the seconds go on the clock", st.stuck === 0 && st.penalty > 15000 && st.ms > 15000);
+st = await stepTo(3, 5, false);
+ok("reaching the way out moves on to zone 2 of 16, with the clock still running", st.zone === 1 && st.log.length === 1 && st.log[0].steps > 0 && st.log[0].hits.includes("pit") && (await hp.$eval("#rn-title", (e) => e.textContent)) === "Zone 2 of 16");
+for (let i = 0; i < 15; i++) { await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="skip"]').click()); await sleep(120); }
+st = await run();
+ok("zones can be skipped; after the last one the times are shown, zone by zone, the GM's own last", st.done && st.log.length === 16 && (await hp.$$("#rn-done .rn-table tbody tr")).length === 16 && /^Through in /.test(await hp.$eval("#rn-done h2", (e) => e.textContent)) && /Pitfall/.test(await hp.$eval("#rn-done .rn-table tbody tr", (e) => e.innerText)) && /Your zone, the last/.test(await hp.$eval("#rn-done .rn-table tbody tr:last-child", (e) => e.innerText)));
+await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(200);
+await hp.screenshot({ path: SH + "/9-test-times.png" });
+await hp.evaluate(() => document.querySelector('#rn-done [data-rn="close"]').click()); await sleep(1500);
+ok("nothing about the test is saved: the zones are as they were", !(await over()) && JSON.stringify((await call("GET", "/api/host/activity", null, host)).maze.zones) === JSON.stringify(act1.maze.zones));
+await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]").open = true; }); await sleep(200);
+await hp.evaluate(() => document.querySelector('#g2-box .mz-card [data-test="7"]').click()); await sleep(900);
+ok("one zone can be walked on its own", (await over()) && (await hp.$eval("#rn-title", (e) => e.textContent)) === "One zone" && /^Player 7 /.test(await hp.$eval("#rn-who", (e) => e.textContent)) && (await hp.$eval("#rn-skip", (e) => e.hidden)));
+await hp.evaluate(() => document.getElementById("mz-close").click()); await sleep(1200);
+// the arena, for a player: dressed for The Labyrinth now that The Ladder is over
+ok("for players, the arena is dressed for The Labyrinth", await players[0].evaluate(() => window.DP_WORLD.svg("arena").includes("arena-maze.webp")));
+
 // the archive opens to the ladder as it was
 await hp.evaluate(() => { const a = document.getElementById("g1-archive"); a.open = true; a.scrollIntoView({ block: "start" }); }); await sleep(600);
 const arch = await hp.$eval("#g1-archive", (e) => e.innerText.replace(/\s+/g, " "));

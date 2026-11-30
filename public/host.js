@@ -801,6 +801,58 @@
     var d = window.MAZE && window.MAZE.difficulty(window.MAZE.parse(g));
     return d ? "About " + Math.round((d.greedy + d.wander) / 2) + " steps in the dark" : "";
   }
+  // ----- the GM's own zone, and the test run: both open over the console -----
+  var g2Last = null, mzView = null;
+  function mzOpen(build) {
+    var over = $("mz-over");
+    if (!over) {
+      over = document.createElement("div");
+      over.id = "mz-over"; over.className = "mz-over";
+      over.innerHTML = '<div class="mz-sheet"><button type="button" class="link" id="mz-close">\u2190 Back to the console</button><div id="mz-mount"></div></div>';
+      document.body.appendChild(over);
+      over.addEventListener("click", function (e) { if (e.target.closest("#mz-close")) mzClose(); });
+    }
+    if (mzView) mzView.destroy();
+    over.hidden = false; over.scrollTop = 0;
+    document.body.classList.add("mz-open");
+    mzView = build($("mz-mount"));
+    window.DP_MZVIEW = mzView; // so a test can ask the run where it stands
+  }
+  function mzClose() {
+    if (mzView) mzView.destroy();
+    mzView = null;
+    if ($("mz-over")) $("mz-over").hidden = true;
+    document.body.classList.remove("mz-open");
+    refresh().catch(function () {});
+  }
+  // which: "all" for the whole maze in order (every player still in the game by number, then the GM's zone),
+  // a player's number for their zone alone, or 0 for the GM's.
+  function testRun(which) {
+    if (!g2Last || !window.DP_MAZEUI) return;
+    var mine = g2Last.gm ? [{ who: "Your zone, the last", g: g2Last.gm.g, t: g2Last.gm.t }] : [];
+    var theirs = g2Last.zones.filter(function (z) { return !z.out; }).map(function (z) { return { n: z.n, who: hwho(z.n) + "\u2019s zone", g: z.g, t: z.t }; });
+    var zones = which === "all" ? theirs.concat(mine) : which === "0" ? mine : theirs.filter(function (z) { return z.n === Number(which); });
+    if (!zones.length) return toast("There is no zone to walk yet.");
+    mzOpen(function (box) { return window.DP_MAZEUI.run(box, { zones: zones, hero: AV.executor("sprite"), toast: toast, close: mzClose }); });
+  }
+  function gmBuild() {
+    if (!g2Last || !g2Last.gm || !window.DP_MAZEUI) return;
+    var gm = g2Last.gm;
+    mzOpen(function (box) {
+      return window.DP_MAZEUI.mount(box, {
+        zone: { g: gm.g, t: gm.t, owned: gm.supply, locked: false, shop: false },
+        hero: AV.executor("sprite"), toast: toast,
+        save: function (g, t) { return api("POST", "/api/host/maze/zone", { g: g, t: t }); },
+        fresh: function () { return api("POST", "/api/host/maze/zone/new", {}); },
+        words: {
+          title: "Build the last zone",
+          intro: "This is the sixteenth zone, the one every runner meets last. Make it the hardest. Change the hedges as you like, then set your traps: you have two of each, and they cost nothing. No player is shown this.",
+          saved: "Saved. This is the zone runners will meet last.",
+        },
+      });
+    });
+  }
+
   function trapNames(list) { return list.map(function (k) { return TRAP_NAMES[k] || k; }).join(", "); }
   function g2State(p) { return !p.bought.length ? "none" : p.set.length < p.bought.length ? "part" : "done"; }
   var G2_GROUPS = [["part", "Bought, not placed", "Not placed"], ["none", "No traps bought", "No traps"], ["done", "Traps set", "Traps set"]];
@@ -839,9 +891,15 @@
       var traps = z.t.map(function (x) { return esc(TRAP_NAMES[x.k] || x.k); });
       return '<div class="mz-card' + (z.out ? " out" : "") + '">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(z.g, z.t, 92) : "") + "<b>" + esc(hwho(z.n)) + "</b><small>" + (z.out ? "Out of the game: this zone is not in the maze<br>" : "") + (z.changed ? "Changed the hedges" : "Layout as dealt") + "<br>" + mazeSteps(z.g) + "<br>" +
         (traps.length ? traps.length + (traps.length === 1 ? " trap: " : " traps: ") + traps.join(", ") : "No traps set") + "</small>" +
+        (z.out ? "" : '<button type="button" class="link" data-test="' + z.n + '">Try it</button>') +
         (m.locked || z.out ? "" : '<button type="button" class="link quiet" data-maze="remake" data-n="' + z.n + '">New layout</button>') + "</div>";
     }).join("");
     var inMaze = m.zones.filter(function (z) { return !z.out; }).length;
+    // the last zone is the GM's own
+    var gm = m.gm, gmTraps = gm ? gm.t.map(function (x) { return esc(TRAP_NAMES[x.k] || x.k); }) : [];
+    if (gm) zones += '<div class="mz-card gm">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(gm.g, gm.t, 92) : "") + "<b>The last zone \u00b7 yours</b><small>" + (gm.changed ? "You changed the hedges" : "Layout as dealt") + "<br>" + mazeSteps(gm.g) + "<br>" +
+      (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap: " : " traps: ") + gmTraps.join(", ") : "No traps set") + '</small><button type="button" class="link" data-gm="edit">Build it</button><button type="button" class="link" data-test="0">Try it</button></div>';
+    g2Last = { zones: m.zones, gm: gm };
 
     var missing = by.part.concat(by.none);
     var out = (ready.length ? '<div class="g2-list">' + groups + "</div>" : '<p class="table-empty">No players yet.</p>') +
@@ -853,11 +911,18 @@
       ' · <button type="button" class="link quiet" data-maze="on">' + (m.on ? "Close the workshop" : "Open the workshop") + "</button></p>" +
       (m.on ? '<p>The link for every player: <b>' + esc(link) + '</b><br><button type="button" class="link" data-maze="copy">Copy the link</button> · <button type="button" class="link" data-maze="msg">Copy a message to send</button>' +
         (missing.length ? ' · <button type="button" class="link" data-maze="who">Copy who is still missing</button>' : "") + "</p>" : "") + "</div>" +
-      (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze)</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "");
+      // the GM's own tools: build the last zone, and walk the maze before any player does
+      (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Test the maze before the players run it.</b> Walk it in the dark as a runner will: traps hidden until you step on them, and the clock running. Nothing is saved, and no player is told.</p>' +
+        '<div class="row"><button type="button" class="btn" data-test="all">Walk the whole maze (' + (inMaze + 1) + ' zones)</button><button type="button" class="btn ghost" data-gm="edit">Build your zone</button></div>' +
+        "<p>Your zone is the last one every runner meets. It has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") + " set" : "no traps set yet") + ". To walk one zone on its own, open the list below and press Try it.</p></div>" : "") +
+      (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze" + (gm ? ", and yours" : "") + ")</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "");
     setKeepingOpen(box, out);
 
     box.onclick = function (e) {
       var b = e.target.closest("[data-traps]"), body;
+      var tb = e.target.closest("[data-test]");
+      if (tb) return testRun(tb.getAttribute("data-test"));
+      if (e.target.closest("[data-gm]")) return gmBuild();
       if (b) {
         body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
         if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;

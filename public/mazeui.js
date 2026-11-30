@@ -83,9 +83,44 @@
     return s + "</svg>";
   }
 
+  // The board as a picture. o.traps: the traps to show (faint: one already sprung). o.fakes: decoys, which look like the
+  // way out. o.bad: a square to flash. o.walk: the runner, their trail and their lantern; everything past it is dark.
+  function boardSVG(g, o) {
+    let s = defs() + `<defs><g id="mz-hedge">${hedgeShape(g)}</g></defs>`;
+    s += `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-gravel)"/>`;
+    let grid = ""; for (let i = 1; i < N; i++) grid += `M${i * CELL} 0V${W}M0 ${i * CELL}H${W}`;
+    s += `<path d="${grid}" stroke="#ffffff" stroke-opacity=".06" stroke-width="1" stroke-dasharray="2 6"/>`;
+    const iy = ENTRY * CELL + CELL / 2, oy = EXIT * CELL + CELL / 2, font = 'style="font-family:var(--label)" font-weight="700" font-size="17" letter-spacing="3"';
+    s += `<ellipse cx="14" cy="${iy}" rx="62" ry="40" fill="url(#mz-glowT)"/><ellipse cx="${W - 14}" cy="${oy}" rx="62" ry="40" fill="url(#mz-glowG)"/>`;
+    s += `<path d="M${-B + 4} ${iy - 9} l12 9 -12 9" fill="none" stroke="#7ff0de" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="30" y="${iy + 6}" text-anchor="middle" ${font} fill="#bff8ef">IN</text>`;
+    s += `<path d="M${W + 8} ${oy - 9} l12 9 -12 9" fill="none" stroke="#ffe3a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="${W - 30}" y="${oy + 6}" text-anchor="middle" ${font} fill="#ffe9b0">OUT</text>`;
+    for (const t of o.fakes || []) s += `<ellipse cx="${t.c * CELL + 30}" cy="${t.r * CELL + 30}" rx="46" ry="34" fill="url(#mz-glowG)"/><text x="${t.c * CELL + 30}" y="${t.r * CELL + 36}" text-anchor="middle" ${font} fill="#ffe9b0">OUT</text>`;
+    for (const t of o.traps || []) s += `<g${t.faint ? ' opacity=".45"' : ""}><ellipse cx="${t.c * CELL + 30}" cy="${t.r * CELL + 46}" rx="20" ry="6" fill="#000" opacity=".45"/><g transform="translate(${t.c * CELL + 9} ${t.r * CELL + 7})">${icon(t.k, 42)}</g></g>`;
+    if (o.bad) s += `<rect x="${o.bad.c * CELL + 4}" y="${o.bad.r * CELL + 4}" width="${CELL - 8}" height="${CELL - 8}" rx="10" fill="#FF5A4D2e" stroke="#FF5A4D" stroke-width="3"/>`;
+    // hedges: a soft shadow, the dark side you see, then the moonlit top
+    s += `<use href="#mz-hedge" fill="#000" opacity=".6" filter="url(#mz-soft)" transform="translate(6 8)"/>`;
+    s += `<use href="#mz-hedge" fill="url(#mz-leafD)"/><use href="#mz-hedge" fill="url(#mz-face)"/>`;
+    s += `<use href="#mz-hedge" fill="#7dbb78" opacity=".55" transform="translate(-1.5 ${-H - 2.5})"/>`;
+    s += `<use href="#mz-hedge" fill="url(#mz-leaf)" transform="translate(0 ${-H})"/><mask id="mz-topm" maskUnits="userSpaceOnUse" x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}"><use href="#mz-hedge" fill="#fff" transform="translate(0 ${-H})"/></mask><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-moon)" mask="url(#mz-topm)"/>`;
+    s += lantern(-B / 2, ENTRY * CELL - H - 4) + lantern(-B / 2, (ENTRY + 1) * CELL - H + 10) + lantern(W + B / 2, EXIT * CELL - H - 4) + lantern(W + B / 2, (EXIT + 1) * CELL - H + 10);
+    // walking: the runner, their trail, and the dark beyond the lantern
+    if (o.walk) {
+      const w = o.walk, me = w.me, cx = me.c * CELL + 30, cy = me.r * CELL + 30, reach = w.lit / LIT;
+      s += w.trail.map((p) => `<circle cx="${p[1] * CELL + 30}" cy="${p[0] * CELL + 30}" r="4" fill="#f3d98f" opacity=".4"/>`).join("");
+      s += `<circle cx="${cx}" cy="${cy}" r="${CELL * 1.6 * reach}" fill="url(#mz-lamp)"/>`;
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r !== me.r || c !== me.c) && Math.hypot(r - me.r, c - me.c) <= w.lit && w.can(r, c)) s += `<circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="9" fill="none" stroke="#ffe3a0" stroke-opacity=".55" stroke-width="2"/><circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="3" fill="#ffe3a0" opacity=".6"/>`;
+      const sw = 42, sh = sw * 124 / 72;
+      if (w.hero) s += `<g transform="translate(${cx} ${cy + 26}) scale(${w.facing} 1)"><g transform="translate(${-sw / 2} ${-sh})">${w.hero.replace("<svg ", `<svg width="${sw}" height="${sh}" `)}</g></g>`;
+      else s += `<circle cx="${cx}" cy="${cy}" r="13" fill="#f3d98f"/>`;
+      s += `<mask id="mz-lm" maskUnits="userSpaceOnUse" x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}"><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${CELL * 1.9 * reach}" fill="url(#mz-hole)"/></mask><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="#030304" mask="url(#mz-lm)"/>`;
+    }
+    return s + `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-vig)" pointer-events="none"/>`;
+  }
+
   function mount(box, opts) {
     const TR = root.DP_TRAPS, toast = opts.toast || function () {};
     const HERO = opts.hero || "";
+    const WORDS = opts.words || {};
     let g = M.parse(opts.zone.g) || M.blank();
     let traps = (opts.zone.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k }));
     let owned = (opts.zone.owned || []).slice();
@@ -96,8 +131,8 @@
     const $ = (id) => box.querySelector("#" + id);
 
     box.innerHTML =
-      '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Build your zone</h2>' +
-      "<p>Every other player has to run through your zone, from IN to OUT, in the dark. This layout was made for you alone, and it is a hard one. Change the hedges as you like, then set your traps. Your own traps never catch you, and each one catches an opponent only once.</p></div>" +
+      '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>' + (WORDS.title || "Build your zone") + "</h2>" +
+      "<p>" + (WORDS.intro || "Every other player has to run through your zone, from IN to OUT, in the dark. This layout was made for you alone, and it is a hard one. Change the hedges as you like, then set your traps. Your own traps never catch you, and each one catches an opponent only once.") + "</p></div>" +
       '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="Your zone: a 6 by 6 hedge maze"></svg></div>' +
       '<div id="mz-design"><div class="mz-tools"><button type="button" class="mz-tool on" data-mz="wall">Hedges</button><button type="button" class="mz-tool" data-mz="trap">Traps</button></div>' +
       '<p class="mz-hint" id="mz-hint"></p><div class="mz-tray" id="mz-tray" hidden></div></div>' +
@@ -120,37 +155,8 @@
     }
 
     function draw() {
-      const P = M.route(g);
-      let s = defs() + `<defs><g id="mz-hedge">${hedgeShape(g)}</g></defs>`;
-      s += `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-gravel)"/>`;
-      let grid = ""; for (let i = 1; i < N; i++) grid += `M${i * CELL} 0V${W}M0 ${i * CELL}H${W}`;
-      s += `<path d="${grid}" stroke="#ffffff" stroke-opacity=".06" stroke-width="1" stroke-dasharray="2 6"/>`;
-      const iy = ENTRY * CELL + CELL / 2, oy = EXIT * CELL + CELL / 2, font = 'style="font-family:var(--label)" font-weight="700" font-size="17" letter-spacing="3"';
-      s += `<ellipse cx="14" cy="${iy}" rx="62" ry="40" fill="url(#mz-glowT)"/><ellipse cx="${W - 14}" cy="${oy}" rx="62" ry="40" fill="url(#mz-glowG)"/>`;
-      s += `<path d="M${-B + 4} ${iy - 9} l12 9 -12 9" fill="none" stroke="#7ff0de" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="30" y="${iy + 6}" text-anchor="middle" ${font} fill="#bff8ef">IN</text>`;
-      s += `<path d="M${W + 8} ${oy - 9} l12 9 -12 9" fill="none" stroke="#ffe3a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="${W - 30}" y="${oy + 6}" text-anchor="middle" ${font} fill="#ffe9b0">OUT</text>`;
-      for (const t of traps) s += `<ellipse cx="${t.c * CELL + 30}" cy="${t.r * CELL + 46}" rx="20" ry="6" fill="#000" opacity=".45"/><g transform="translate(${t.c * CELL + 9} ${t.r * CELL + 7})">${icon(t.k, 42)}</g>`;
-      if (bad) s += `<rect x="${bad.c * CELL + 4}" y="${bad.r * CELL + 4}" width="${CELL - 8}" height="${CELL - 8}" rx="10" fill="#FF5A4D2e" stroke="#FF5A4D" stroke-width="3"/>`;
-      // hedges: a soft shadow, the dark side you see, then the moonlit top
-      s += `<use href="#mz-hedge" fill="#000" opacity=".6" filter="url(#mz-soft)" transform="translate(6 8)"/>`;
-      s += `<use href="#mz-hedge" fill="url(#mz-leafD)"/><use href="#mz-hedge" fill="url(#mz-face)"/>`;
-      s += `<use href="#mz-hedge" fill="#7dbb78" opacity=".55" transform="translate(-1.5 ${-H - 2.5})"/>`;
-      s += `<use href="#mz-hedge" fill="url(#mz-leaf)" transform="translate(0 ${-H})"/><mask id="mz-topm" maskUnits="userSpaceOnUse" x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}"><use href="#mz-hedge" fill="#fff" transform="translate(0 ${-H})"/></mask><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-moon)" mask="url(#mz-topm)"/>`;
-      s += lantern(-B / 2, ENTRY * CELL - H - 4) + lantern(-B / 2, (ENTRY + 1) * CELL - H + 10) + lantern(W + B / 2, EXIT * CELL - H - 4) + lantern(W + B / 2, (EXIT + 1) * CELL - H + 10);
-      // walking: the runner, their trail, and the dark beyond the lantern
-      if (mode === "walk" && me) {
-        const cx = me.c * CELL + 30, cy = me.r * CELL + 30;
-        s += trail.map((p) => `<circle cx="${p[1] * CELL + 30}" cy="${p[0] * CELL + 30}" r="4" fill="#f3d98f" opacity=".4"/>`).join("");
-        s += `<circle cx="${cx}" cy="${cy}" r="${CELL * 1.6}" fill="url(#mz-lamp)"/>`;
-        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r !== me.r || c !== me.c) && Math.hypot(r - me.r, c - me.c) <= LIT && pathTo(r, c)) s += `<circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="9" fill="none" stroke="#ffe3a0" stroke-opacity=".55" stroke-width="2"/><circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="3" fill="#ffe3a0" opacity=".6"/>`;
-        const sw = 42, sh = sw * 124 / 72;
-        if (HERO) s += `<g transform="translate(${cx} ${cy + 26}) scale(${facing} 1)"><g transform="translate(${-sw / 2} ${-sh})">${HERO.replace("<svg ", `<svg width="${sw}" height="${sh}" `)}</g></g>`;
-        else s += `<circle cx="${cx}" cy="${cy}" r="13" fill="#f3d98f"/>`;
-        s += `<mask id="mz-lm" maskUnits="userSpaceOnUse" x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}"><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${CELL * 1.9}" fill="url(#mz-hole)"/></mask><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="#030304" mask="url(#mz-lm)"/>`;
-      }
-      s += `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-vig)" pointer-events="none"/>`;
-      svg.innerHTML = s;
-      status(P);
+      svg.innerHTML = boardSVG(g, { traps: traps, bad: bad, walk: mode === "walk" && me ? { me: me, trail: trail, lit: LIT, facing: facing, hero: HERO, can: (r, c) => !!pathTo(r, c) } : null });
+      status(M.route(g));
     }
 
     // about how many steps a runner needs who cannot see past their lantern (see MAZE.difficulty)
@@ -158,7 +164,7 @@
 
     function status(P) {
       const st = $("mz-status");
-      const keep = lockedAll ? "Locked. This is your zone as it will be run." : saved === "saving" ? "Saving…" : saved === "failed" ? "Not saved. Check your connection." : "Saved. You can change it until the mazes are locked.";
+      const keep = lockedAll ? "Locked. This is your zone as it will be run." : saved === "saving" ? "Saving…" : saved === "failed" ? "Not saved. Check your connection." : WORDS.saved || "Saved. You can change it until the mazes are locked.";
       if (P) {
         st.className = "mz-status ok" + (saved === "failed" ? " warn" : "");
         st.innerHTML = `<span class="mz-mark">✓</span><span><b>There is a way through</b><small>Shortest way: ${P.length} squares · ${steps(g)} steps for a runner in the dark · ${traps.length ? traps.length + (traps.length === 1 ? " trap" : " traps") + " set" : "no traps set"}</small><em>${keep}</em></span>`;
@@ -361,5 +367,166 @@
     };
   }
 
-  root.DP_MAZEUI = { mount: mount, thumb: thumb };
+  // ---- a test run, for the GM: one zone or the whole maze in order, walked in the dark as a runner will meet it ----
+  // Traps are hidden until they are stepped on, and each one bites once. A decoy looks like the way out.
+  // Nothing here is saved or sent anywhere: it is the GM's own look at what the players have built.
+  const STEP = 130, PIT = 20000, FOG = 40000, SPIN = 25000, DECOY = 30000, GLUE = 25;
+  function run(box, opts) {
+    const TR = root.DP_TRAPS, toast = opts.toast || function () {}, zones = opts.zones || [], HERO = opts.hero || "";
+    const name = (k) => (TR && TR.find(k) ? TR.find(k).name : k);
+    const fmt = (ms) => { const t = ms / 1000; return Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0"); };
+    let zi = 0, g = null, traps = [], me = null, trail = [], facing = 1, walking = null, ticking = null, dead = false, done = false, reveal = false;
+    let startAt = 0, penalty = 0, glue = 0, stuckUntil = 0, fogUntil = 0, spinUntil = 0, wasFog = false, wasSpin = false;
+    let zoneFrom = 0, zoneSteps = 0, zoneHits = [], log = [];
+    const $ = (id) => box.querySelector("#" + id);
+    const now = () => Date.now();
+    const elapsed = () => (startAt ? now() - startAt : 0) + penalty;
+    const lit = () => (now() < fogUntil ? 1 : LIT);
+    const spun = () => now() < spinUntil;
+
+    box.innerHTML =
+      '<div id="rn-play"><div class="ts-head"><i>Test run · only you see this</i><h2 id="rn-title"></h2><p id="rn-who"></p></div>' +
+      '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="The zone, in the dark"></svg></div>' +
+      '<div class="mz-clock"><span>Time</span><b id="mz-clock">0:00.0</b></div>' +
+      '<div class="rn-fx" id="rn-fx"></div>' +
+      '<p class="mz-hint">Tap a lit square to walk there. Find the way OUT. Traps are hidden, as they will be for a runner.</p>' +
+      '<div class="mz-row"><button type="button" class="btn ghost" data-rn="reveal" id="rn-reveal">Show the traps</button><button type="button" class="btn ghost" data-rn="skip" id="rn-skip">Skip this zone</button></div></div>' +
+      '<div id="rn-done" hidden></div>';
+    const svg = $("mz-svg");
+
+    const trapAt = (r, c) => traps.find((t) => t.r === r && t.c === c);
+    // the way from where you stand to a square, only through squares the lantern lights
+    function pathTo(r, c) {
+      const L = lit(), ok = (R, C) => M.open(g, R, C) && Math.hypot(R - me.r, C - me.c) <= L;
+      if (!ok(r, c)) return null;
+      const prev = {}, start = me.r + "," + me.c, seen = new Set([start]), q = [[me.r, me.c]];
+      while (q.length) {
+        const at = q.shift(), R = at[0], C = at[1];
+        if (R === r && C === c) { const p = []; let k = R + "," + C; while (k !== start) { p.unshift(k.split(",").map(Number)); k = prev[k]; } return p; }
+        for (const d of DIRS) { const k = (R + d[0]) + "," + (C + d[1]); if (!seen.has(k) && ok(R + d[0], C + d[1])) { seen.add(k); prev[k] = R + "," + C; q.push([R + d[0], C + d[1]]); } }
+      }
+      return null;
+    }
+    function draw() {
+      svg.innerHTML = boardSVG(g, {
+        traps: traps.filter((t) => t.hit || reveal).map((t) => ({ r: t.r, c: t.c, k: t.k, faint: t.hit })),
+        fakes: traps.filter((t) => t.k === "decoy" && !t.hit && !reveal),
+        walk: { me: me, trail: trail, lit: lit(), facing: facing, hero: HERO, can: (r, c) => !!pathTo(r, c) },
+      });
+      svg.style.transform = spun() ? "rotate(180deg)" : "";
+    }
+    // what is slowing the runner right now
+    function fx() {
+      const t = now(), chips = [];
+      if (t < stuckUntil) chips.push('<span class="rn-chip bad">In a pitfall: ' + Math.ceil((stuckUntil - t) / 1000) + ' s <button type="button" class="link" data-rn="unstick">Skip the wait</button></span>');
+      if (glue > 0) chips.push('<span class="rn-chip">Glue: half speed for ' + glue + (glue === 1 ? " step" : " steps") + "</span>");
+      if (t < fogUntil) chips.push('<span class="rn-chip">Fog: small lantern for ' + Math.ceil((fogUntil - t) / 1000) + " s</span>");
+      if (t < spinUntil) chips.push('<span class="rn-chip">Upside down for ' + Math.ceil((spinUntil - t) / 1000) + " s</span>");
+      const html = chips.join("");
+      if ($("rn-fx").rendered !== html) { $("rn-fx").innerHTML = html; $("rn-fx").rendered = html; }
+    }
+    function load(i) {
+      zi = i;
+      g = M.parse(zones[i].g) || M.blank();
+      traps = (zones[i].t || []).map((t) => ({ r: t.r, c: t.c, k: t.k, hit: false }));
+      me = { r: ENTRY, c: 0 }; trail = []; facing = 1; zoneFrom = elapsed(); zoneSteps = 0; zoneHits = [];
+      $("rn-title").textContent = zones.length > 1 ? "Zone " + (i + 1) + " of " + zones.length : "One zone";
+      $("rn-who").textContent = zones[i].who;
+      $("rn-skip").hidden = zones.length < 2;
+      draw(); fx();
+    }
+    // a trap goes off, once. True if it stops the runner where they stand.
+    function spring(t) {
+      t.hit = true; zoneHits.push(t.k);
+      if (t.k === "glue") { glue = GLUE; toast("Glue. Half speed for the next " + GLUE + " steps."); return false; }
+      if (t.k === "pit") { stuckUntil = now() + PIT; toast("A pitfall. Stuck for " + PIT / 1000 + " seconds."); return true; }
+      if (t.k === "fog") { fogUntil = now() + FOG; wasFog = true; toast("A fog bomb. The lantern shrinks for " + FOG / 1000 + " seconds."); return true; }
+      if (t.k === "spin") { spinUntil = now() + SPIN; wasSpin = true; toast("A spinner. Everything is upside down for " + SPIN / 1000 + " seconds."); return true; }
+      if (t.k === "decoy") { penalty += DECOY; toast("A decoy exit. " + DECOY / 1000 + " seconds lost."); return true; }
+      if (t.k === "door") { me = { r: ENTRY, c: 0 }; trail = []; toast("A trapdoor. Back to the start of this zone."); return true; }
+      return false;
+    }
+    function walkTo(r, c) {
+      if (done || !me || (r === me.r && c === me.c)) return;
+      if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
+      const p = pathTo(r, c);
+      if (!p) return toast(g[r][c] ? "That is a hedge." : "You can only walk where the lantern shines.");
+      if (!startAt) startAt = now();
+      clearTimeout(walking);
+      const step = () => {
+        if (dead || done || !p.length) return;
+        const at = p.shift(), R = at[0], C = at[1], slow = glue > 0;
+        if (C !== me.c) facing = C > me.c ? 1 : -1;
+        trail.push([me.r, me.c]); me = { r: R, c: C }; zoneSteps++;
+        if (slow) glue--;
+        const t = trapAt(R, C), stop = t && !t.hit ? spring(t) : false;
+        draw(); fx();
+        if (!stop && isOut(me.r, me.c)) return zoneDone(false);
+        if (!stop && p.length) walking = setTimeout(step, slow ? STEP * 2 : STEP);
+      };
+      step();
+    }
+    function zoneDone(skipped) {
+      clearTimeout(walking);
+      log.push({ who: zones[zi].who, ms: elapsed() - zoneFrom, steps: zoneSteps, hits: zoneHits.slice(), skipped: skipped });
+      if (zi + 1 < zones.length) { if (!skipped) toast("Through. Zone " + (zi + 2) + " of " + zones.length + "."); load(zi + 1); }
+      else finish();
+    }
+    function finish() {
+      done = true; clearInterval(ticking); clearTimeout(walking);
+      const total = elapsed(), sprung = log.reduce((n, z) => n + z.hits.length, 0), skipped = log.filter((z) => z.skipped).length;
+      $("rn-play").hidden = true;
+      $("rn-done").hidden = false;
+      $("rn-done").innerHTML = '<div class="ts-head"><i>Test run · only you see this</i><h2>' + (skipped === log.length ? "Nothing walked" : "Through in " + fmt(total)) + "</h2><p>" +
+        (log.length - skipped) + (log.length - skipped === 1 ? " zone walked" : " zones walked") + (skipped ? ", " + skipped + " skipped" : "") + " · " + sprung + (sprung === 1 ? " trap sprung" : " traps sprung") + (penalty ? " · " + Math.round(penalty / 1000) + " seconds of that are penalties" : "") + ". Nothing was saved.</p></div>" +
+        '<table class="rn-table"><thead><tr><th>Zone</th><th>Time</th><th>Steps</th><th>Traps sprung</th></tr></thead><tbody>' + log.map((z, i) =>
+          "<tr><td><b>" + (i + 1) + "</b> " + z.who + "</td><td>" + (z.skipped ? "Skipped" : fmt(z.ms)) + "</td><td>" + (z.skipped ? "" : z.steps) + "</td><td>" + (z.hits.length ? z.hits.map(name).join(", ") : z.skipped ? "" : "None") + "</td></tr>").join("") + "</tbody></table>" +
+        '<div class="mz-row"><button type="button" class="btn" data-rn="again">Run it again</button>' + (opts.close ? '<button type="button" class="btn ghost" data-rn="close">Back to the console</button>' : "") + "</div>";
+    }
+    function start() {
+      done = false; log = []; startAt = 0; penalty = 0; glue = 0; stuckUntil = 0; fogUntil = 0; spinUntil = 0; wasFog = false; wasSpin = false; reveal = false;
+      $("rn-reveal").textContent = "Show the traps";
+      $("rn-play").hidden = false; $("rn-done").hidden = true; $("mz-clock").textContent = "0:00.0";
+      clearInterval(ticking);
+      ticking = setInterval(() => {
+        if (dead || done) return;
+        const el = $("mz-clock"); if (el) el.textContent = fmt(elapsed());
+        // the fog lifts, the world turns back: the board is drawn again as it is now
+        const f = now() < fogUntil, sp = spun();
+        if (f !== wasFog || sp !== wasSpin) { wasFog = f; wasSpin = sp; draw(); }
+        fx();
+      }, 100);
+      load(0);
+    }
+
+    function cellAt(e) {
+      const b = svg.getBoundingClientRect();
+      let fx_ = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
+      if (spun()) { fx_ = 1 - fx_; fy = 1 - fy; } // the picture is upside down, and so is the finger
+      const vx = VB.x + fx_ * VB.w, vy = VB.y + fy * VB.h + H / 2;
+      const c = Math.floor(vx / CELL), r = Math.floor(vy / CELL);
+      return r >= 0 && c >= 0 && r < N && c < N ? [r, c] : null;
+    }
+    svg.addEventListener("pointerdown", (e) => { const w = cellAt(e); if (w) walkTo(w[0], w[1]); });
+    box.onclick = (e) => {
+      const b = e.target.closest("[data-rn]");
+      if (!b) return;
+      const what = b.getAttribute("data-rn");
+      if (what === "reveal") { reveal = !reveal; b.textContent = reveal ? "Hide the traps" : "Show the traps"; draw(); }
+      else if (what === "skip") { if (!done) zoneDone(true); }
+      else if (what === "unstick") { const left = Math.max(0, stuckUntil - now()); penalty += left; stuckUntil = 0; fx(); toast("Out of the pit. The " + Math.ceil(left / 1000) + " seconds are added to the clock."); }
+      else if (what === "again") start();
+      else if (what === "close") { if (opts.close) opts.close(); }
+    };
+    if (!zones.length) { box.innerHTML = '<p class="mz-wait">There is no zone to walk yet.</p>'; return { destroy: function () {} }; }
+    start();
+    return {
+      destroy: function () { dead = true; clearInterval(ticking); clearTimeout(walking); box.onclick = null; },
+      // for tests: where the runner is, what the clock says, and a way to send them to a square
+      state: function () { return { zone: zi, g: M.str(g), me: me, done: done, ms: elapsed(), penalty: penalty, glue: glue, stuck: Math.max(0, stuckUntil - now()), fog: Math.max(0, fogUntil - now()), spin: Math.max(0, spinUntil - now()), hits: traps.filter((t) => t.hit).length, log: log }; },
+      walkTo: walkTo,
+    };
+  }
+
+  root.DP_MAZEUI = { mount: mount, thumb: thumb, run: run };
 })(typeof self !== "undefined" ? self : globalThis);

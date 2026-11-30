@@ -32,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "pzrank", "deal", "betrank", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "pzrank", "deal", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -282,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/play.css", "/app.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/play.css", "/maze.css", "/app.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -1143,6 +1143,20 @@
       },
     },
 
+    // The ledger on the counter of the betting room: every bet and deal that is settled.
+    betledger: {
+      html: function () {
+        return '<section class="screen room page ranks-page" style="--place: ' + PLACES.betting.color + '">' + backdrop("betting") +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">\u2190 Back</button><h1>Betting ledger</h1></header>' +
+          '<div class="ranks" id="ledger" aria-live="polite"><p class="rk-by">Opening the ledger.</p></div></section>';
+      },
+      mount: function () {
+        function refresh() { return api("GET", "/api/bets/ledger").then(function (v) { ui.ledger = v; drawLedger(); }); }
+        refresh().catch(function (err) { toast(err.message); });
+        poller = setInterval(function () { if (!quiet()) refresh().catch(function () {}); }, 15000);
+      },
+    },
+
     // The leaderboards: one on the wall of the puzzle room, one on the wall of the betting room.
     pzrank: rankScene("puzzle"),
     betrank: rankScene("bets"),
@@ -1809,6 +1823,8 @@
     }
     if (id === "arena") {
       if (!n) return { text: "The GM is preparing the next game, so this area is closed right now, but feel free to explore." };
+      // The Ladder is over and the arena is dressed for what comes next
+      if (n.status !== "open" && isLadder() && hall.maze && hall.maze.on) return { text: "Game " + n.n + " is over. Next is The Labyrinth: a race through a hedge maze, in the dark. It begins when the Game Master says." + (hall.out ? "" : " Until then, build your zone of the maze in the shop."), go: ["arena", "See the Game " + n.n + " result"] };
       if (n.status !== "open") return { text: "Game " + n.n + " is over. The result is " + (isLadder() ? "on the table." : "at the vaults."), go: ["arena", "See the result"] };
       if (isLadder()) {
         if (!briefed()) return shortRules(n)
@@ -2531,11 +2547,13 @@
   // The arena's set and the shop's sign follow the night's match.
   function dressWorld() {
     var n = hall && hall.night;
-    WORLD.setArena(n ? n.game : "");
+    // once The Ladder is over, the arena is dressed for the next game: The Labyrinth
+    var set = n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
+    WORLD.setArena(set);
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
     WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
-    return (n ? n.game + ":" + n.status : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (set === "maze" ? "+maze" : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
@@ -2558,6 +2576,7 @@
     }
     R.spots.forEach(function (s, i) {
       if (s.rank) extras += '<button type="button" class="rank-wall" data-act="use" data-i="' + i + '" data-rank="' + s.rank + '" style="left: ' + s.wall[0] + "px; top: " + s.wall[1] + "px; width: " + s.wall[2] + "px; height: " + s.wall[3] + 'px" aria-label="' + s.label + '">' + rankWallHTML(s) + "</button>";
+      if (s.tap) extras += '<button type="button" class="spot-tap" data-act="use" data-i="' + i + '" style="left: ' + s.tap[0] + "px; top: " + s.tap[1] + "px; width: " + s.tap[2] + "px; height: " + s.tap[3] + 'px" aria-label="' + s.label + '"></button>';
       if (s.mark && (s.always || roomOpen(id))) extras += '<button type="button" class="mark" data-act="use" data-i="' + i + '" style="left: ' + s.mark[0] + "px; top: " + s.mark[1] + "px; --place: " + PLACES[id].color + '" aria-label="' + s.label + '"><span class="mark-gem"></span><span class="mark-n" id="mark-n"></span></button>';
     });
     // Things drawn in front of some players and behind others, like the bars of a cell.
@@ -2608,7 +2627,7 @@
     var btn = $("hud-action");
     btn.hidden = !spot;
     if (spot) {
-      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() ? "Buy traps" : spot.label;
+      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
       btn.style.setProperty("--place", PLACES[stage.room].color);
     }
     measureStage();
@@ -2631,7 +2650,7 @@
   function rankRows(kind) { return (hall && hall.boards && hall.boards[kind]) || []; }
   // those on the board, best first, each with their place. Players who are level share a place.
   function rankPlaced(kind) {
-    var on = rankRows(kind).filter(function (r) { return r.c > 0; }), place = 0;
+    var on = rankRows(kind).filter(function (r) { return r.c > 0 && !r.o; }), place = 0;
     return on.map(function (r, i) { if (!i || on[i - 1].v !== r.v) place = i + 1; return { n: r.n, v: r.v, place: place }; });
   }
   function rankValue(kind, v) { return kind === "puzzle" ? v + " solved" : (v > 0 ? "+" : v < 0 ? "\u2212" : "") + plural(Math.abs(v), "coin", "coins"); }
@@ -2671,13 +2690,15 @@
     var box = $("ranks");
     if (!box || !hall) return;
     var kind = box.getAttribute("data-kind"), R = RANKS[kind];
-    var placed = rankPlaced(kind), rest = rankRows(kind).filter(function (r) { return !(r.c > 0); });
+    var placed = rankPlaced(kind), rest = rankRows(kind).filter(function (r) { return !(r.c > 0) && !r.o; }), gone = rankRows(kind).filter(function (r) { return r.o; });
+    // in the betting room, a player's face opens the ledger at their own bets
+    var tap = function (n) { return kind === "bets" ? ' data-act="ledgerWho" data-n="' + n + '" role="button" tabindex="0"' : ""; };
     var name = function (n) { return n === hall.you ? "You" : "Player " + n; };
     var level = placed.some(function (r, i) { return i && placed[i - 1].place === r.place; });
     // the podium: second on the left, first in the middle, third on the right
     var out = '<div class="rk-pod' + (placed.length ? "" : " empty") + '">' + [1, 0, 2].map(function (i) {
       var r = placed[i];
-      return '<div class="rk-col rk-' + (i + 1) + (r && r.n === hall.you ? " me" : "") + '"><span class="rk-face">' + (r ? faceHTML(r.n) : "") + "</span><b>" + (r ? name(r.n) : "\u2014") + "</b><small>" + (r ? rankValue(kind, r.v) : "") + "</small><i>" + (r ? r.place : i + 1) + "</i></div>";
+      return '<div class="rk-col rk-' + (i + 1) + (r && r.n === hall.you ? " me" : "") + '"' + (r ? tap(r.n) : "") + '><span class="rk-face">' + (r ? faceHTML(r.n) : "") + "</span><b>" + (r ? name(r.n) : "\u2014") + "</b><small>" + (r ? rankValue(kind, r.v) : "") + "</small><i>" + (r ? r.place : i + 1) + "</i></div>";
     }).join("") + "</div>";
     var mine = placed.filter(function (r) { return r.n === hall.you; })[0];
     out += '<p class="rk-by">' + (placed.length ? R.by + (level ? " Players who are level share a place." : "") : R.empty) + "</p>";
@@ -2685,13 +2706,43 @@
     if (placed.length > 3) {
       out += '<ol class="standing-list rk-list">' + placed.slice(3).map(function (r) {
         var me = r.n === hall.you;
-        return "<li" + (me ? ' class="mine"' : "") + '><span class="place-number" aria-label="Place ' + r.place + '">' + r.place + '</span><span class="standing-face" aria-hidden="true">' + faceHTML(r.n) + "</span><span>Player " + r.n + (me ? " <small>you</small>" : "") + "</span><b>" + rankValue(kind, r.v) + "</b></li>";
+        return "<li" + (me ? ' class="mine"' : "") + tap(r.n) + '><span class="place-number" aria-label="Place ' + r.place + '">' + r.place + '</span><span class="standing-face" aria-hidden="true">' + faceHTML(r.n) + "</span><span>Player " + r.n + (me ? " <small>you</small>" : "") + "</span><b>" + rankValue(kind, r.v) + "</b></li>";
       }).join("") + "</ol>";
     }
     if (rest.length && placed.length) {
       out += '<h2 class="rk-h">' + R.none + '</h2><div class="rk-rest">' + rest.map(function (r) {
         return '<span' + (r.n === hall.you ? ' class="mine"' : "") + ">" + faceHTML(r.n) + (r.n === hall.you ? "You" : "P" + r.n) + "</span>";
       }).join("") + "</div>";
+    }
+    // out of the game: off the board, and shown as such with what they had
+    if (gone.length) {
+      out += '<h2 class="rk-h">Eliminated</h2><div class="rk-rest gone">' + gone.map(function (r) {
+        return "<span" + (r.c > 0 ? tap(r.n) : "") + ">" + faceHTML(r.n) + (r.n === hall.you ? "You" : "P" + r.n) + (r.c > 0 ? "<small>" + rankValue(kind, r.v) + "</small>" : "") + "</span>";
+      }).join("") + "</div>";
+    }
+    if (kind === "bets") out += '<button type="button" class="btn ghost rk-more" data-act="ledgerOpen">Read the ledger: every bet and deal</button>';
+    if (box.rendered !== out) { box.innerHTML = out; box.rendered = out; }
+  }
+
+  // ----- the ledger in the betting room: every bet and deal that is settled -----
+  var LEDGER_KIND = { score: "Bet on own score", duel: "Bet on a duel", deal: "Deal" };
+  function drawLedger() {
+    var box = $("ledger");
+    if (!box || !hall || !ui.ledger) return;
+    var who = ui.ledgerWho || 0, rows = ui.ledger.rows.filter(function (r) { return !who || r.n === who; });
+    var when = function (at) { return new Date(at).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " EST"; };
+    var total = rows.reduce(function (sum, r) { return sum + r.net; }, 0);
+    var out = who
+      ? '<div class="standing-balance"><span>' + (who === hall.you ? "Your bets and deals" : "Player " + who + "\u2019s bets and deals") + "</span><strong>" + (total > 0 ? "+" : total < 0 ? "\u2212" : "") + Math.abs(total) + '</strong></div><button type="button" class="link lg-all" data-act="ledgerWho" data-n="0">\u2190 Show everyone</button>'
+      : '<p class="rk-by">Every bet and deal that is settled, newest first. Tap a face to see only that player.</p>';
+    if (!rows.length) out += '<p class="rk-by">' + (who ? "Nothing of theirs is settled yet." : "Nothing is settled yet. A bet is written here once it is won or lost.") + "</p>";
+    else {
+      out += '<ol class="lg-list">' + rows.map(function (r) {
+        var stake = plural(r.stake, "coin", "coins");
+        var how = r.k === "score" ? "Staked " + stake + " in stage " + r.stage + ", paying \u00d7" + r.mult : r.k === "duel" ? "Staked " + stake + " in stage " + r.stage : stake + " at stake";
+        return '<li class="' + (r.net > 0 ? "won" : r.net < 0 ? "lost" : "even") + '"><button type="button" class="lg-face" data-act="ledgerWho" data-n="' + r.n + '" aria-label="Only Player ' + r.n + '">' + faceHTML(r.n) + "</button><div><b>" + (r.n === hall.you ? "You" : "Player " + r.n) + " <i>" + LEDGER_KIND[r.k] + "</i></b><small>" + how + "<br>" + when(r.at) + "</small></div><strong>" +
+          (r.net > 0 ? "Won " + r.net : r.net < 0 ? "Lost " + -r.net : "Even") + "</strong></li>";
+      }).join("") + "</ol>";
     }
     if (box.rendered !== out) { box.innerHTML = out; box.rendered = out; }
   }
@@ -2700,6 +2751,7 @@
     if (!spot) return;
     if (spot.act) return clockAct(spot.act);
     if (spot.cell) ui.cell = spot.cell;
+    if (spot.ledger) ui.ledgerWho = 0; // opened from the book, the ledger shows everyone
     go(spot.scene);
   }
 
@@ -3320,7 +3372,9 @@
           ? 'The GM is keeping coin totals private. You can see your own balance above.'
           : 'Your puzzle winnings count now. Bag payouts are added at opening. Rankings appear if the GM shares coin totals.') + '</p>';
     } else {
-      var seats = hall.seats.filter(function (s) { return s.avatar && Number.isFinite(s.coins); });
+      var known = hall.seats.filter(function (s) { return s.avatar && Number.isFinite(s.coins); });
+      // a player who is out holds no place: they are listed below, marked
+      var seats = known.filter(function (s) { return !s.out; }), gone = known.filter(function (s) { return s.out; });
       seats.sort(function (a, b) { return b.coins - a.coins || a.number - b.number; });
       var rank = 0;
       content += '<h2>Coin standings</h2><p>Ranked by coins. Players with the same balance share a place.</p><ol class="standing-list">';
@@ -3332,6 +3386,12 @@
           '</span><b>' + plural(s.coins, 'coin', 'coins') + '</b></li>';
       });
       content += '</ol>';
+      if (gone.length) {
+        content += '<h3 class="rk-h">Eliminated</h3><ol class="standing-list gone">' + gone.map(function (s) {
+          var mine = s.number === hall.you;
+          return "<li" + (mine ? ' class="mine"' : "") + '><span class="place-number">\u2014</span><span class="standing-face" aria-hidden="true">' + faceHTML(s.number) + "</span><span>Player " + s.number + " <small>" + (mine ? "you \u00b7 " : "") + (s.out < 0 ? "resigned" : "eliminated") + "</small></span><b>" + plural(s.coins, "coin", "coins") + "</b></li>";
+        }).join("") + "</ol>";
+      }
     }
     if (box.renderedStandings !== content) {
       box.innerHTML = content;
@@ -5464,6 +5524,8 @@
       var n = Number(el.getAttribute("data-n"));
       if (n !== me.number) approach(n);
       else setMenu(true);
+    } else if (name === "ledgerWho") { ui.ledgerWho = Number(el.getAttribute("data-n")) || 0; if (currentScene() === "betledger") { drawLedger(); window.scrollTo(0, 0); } else go("betledger");
+    } else if (name === "ledgerOpen") { ui.ledgerWho = 0; go("betledger");
     } else if (name === "use") { if (stage && stage.spot === DUELS_SPOT) ui.toDuels = true; if (stage) useSpot(el.hasAttribute("data-i") ? WORLD.ROOMS[stage.room].spots[Number(el.getAttribute("data-i"))] : stage.spot); }
     else if (name === "card") { var cn = Number(el.getAttribute("data-n")); if ($("card")) showCard(cn); else { ui.card = cn; go("players"); } }
     else if (name === "pzNext") { var dz = demoHallStore().pz; dz.kind = ((dz.kind || 0) + 1) % 4; dz.tries = 0; dz.solved = false; api("GET", "/api/puzzle").then(function (pz) { ui.pz = pz; drawPuzzle(); var pg = document.querySelector(".page"); if (pg) pg.scrollTop = 0; }); }

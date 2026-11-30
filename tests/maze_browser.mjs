@@ -143,9 +143,9 @@ await hostPage.goto(BASE + "/host", { waitUntil: "networkidle0" }); await sleep(
 await hostPage.evaluate(() => document.getElementById("g2-panel").scrollIntoView({ block: "start" })); await sleep(500);
 const panel = await hostPage.$eval("#g2-box", (e) => e.innerText.replace(/\s+/g, " "));
 const g2rows = await hostPage.$$eval("#g2-box .g2-row", (els) => els.map((e) => e.className.replace("g2-row ", "")));
-ok("the console shows the link, all sixteen zones, and who has set traps", panel.includes("/?go=maze") && (await hostPage.$$("#g2-box .mz-card")).length === 16 && g2rows.length === 16 &&
+ok("the console shows the link, all sixteen zones, and who has set traps", panel.includes("/?go=maze") && (await hostPage.$$("#g2-box .mz-card")).length === 17 && g2rows.length === 16 &&
   g2rows.filter((c) => c === "part").length === 1 && g2rows.filter((c) => c === "none").length === 15 && g2rows[0] === "part" && /3 of 4 placed\. Still in hand: /.test(panel));
-ok("and every zone is one tap away, folded until the GM wants it", (await hostPage.$eval("#g2-box details[data-k=zones]", (d) => !d.open && d.querySelector("summary").innerText)) === "See every zone (16 in the maze)");
+ok("and every zone is one tap away, folded until the GM wants it", (await hostPage.$eval("#g2-box details[data-k=zones]", (d) => !d.open && d.querySelector("summary").innerText)) === "See every zone (16 in the maze, and yours)");
 await hostPage.screenshot({ path: SH + "/8-console.png" });
 await hostPage.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]").open = true; }); await sleep(300);
 await (await hostPage.$("#g2-panel")).screenshot({ path: SH + "/8-console-panel.png" });

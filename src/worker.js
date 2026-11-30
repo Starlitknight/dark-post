@@ -58,6 +58,8 @@ const PUZZLE_REWARDS = { truth: 5 }; // AI among us pays more than a daily puzzl
 // The price list lives here so the shop cannot be talked into a cheaper trap.
 const TRAPS = { glue: 3, pit: 4, fog: 5, spin: 5, decoy: 6, door: 8 };
 const MAZE_DEALS = 12; // how many times a player may ask for a different layout for their zone
+// The GM builds the last zone of the maze and buys nothing: two of every trap are there to set.
+const GM_TRAPS = Object.keys(TRAPS).flatMap((k) => [k, k]);
 const TRAPS_MAX = 40; // no real limit: coins are the limit. This only stops a runaway list.
 const rewardOf = (p) => PUZZLE_REWARDS[p.type] || PUZZLE_REWARD;
 // A deal: each player stakes this many coins and seals Cooperate (c) or Betray (b).
@@ -387,6 +389,7 @@ export class Game extends DurableObject {
       if (path === "/api/bet" && method === "GET") return this.betGet(request);
       if (path === "/api/bet" && method === "POST") return this.betPlace(request);
       if (path === "/api/bet/duel" && method === "POST") return this.duelBetPlace(request);
+      if (path === "/api/bets/ledger" && method === "GET") return this.betLedger(request);
       if (path === "/api/treasury" && method === "GET") return this.treasuryGet(request);
       if (path === "/api/treasury/puzzle" && method === "GET") return this.treasuryPuzzle(request, url);
       if (path === "/api/treasury/work" && method === "POST") return this.treasuryWork(request);
@@ -435,6 +438,8 @@ export class Game extends DurableObject {
         if (path === "/api/host/treasury" && method === "POST") return this.hostTreasury(request);
         if (path === "/api/host/traps" && method === "POST") return this.hostTraps(request);
         if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
+        if (path === "/api/host/maze/zone" && method === "POST") return this.hostZoneSave(request);
+        if (path === "/api/host/maze/zone/new" && method === "POST") return this.hostZoneNew();
         if (path === "/api/host/night/reset" && method === "POST") return this.hostNightReset();
         if (path === "/api/host/out" && method === "POST") return this.hostOut(request);
         if (path === "/api/host/lastwords" && method === "POST") return this.hostLastWords(request);
@@ -2676,7 +2681,7 @@ export class Game extends DurableObject {
   // duels and their deals. Only what is settled counts, so nothing is given away about a bet that is still open.
   // Never a balance, a stake, a pick or who dealt with whom.
   boards() {
-    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
     const solved = new Map(this.sql.exec(`SELECT number AS n, COUNT(*) AS c FROM puzzle_tries WHERE solved = 1 GROUP BY number`).toArray().map((r) => [r.n, r.c]));
     const net = new Map(), plays = new Map();
     const add = (n, coins) => { net.set(n, (net.get(n) || 0) + coins); plays.set(n, (plays.get(n) || 0) + 1); };
@@ -2686,10 +2691,32 @@ export class Game extends DurableObject {
     for (const b of this.sql.exec(`SELECT number, stake, paid FROM duel_bets WHERE status != 'open'`).toArray()) add(b.number, b.paid - b.stake);
     for (const d of this.sql.exec(`SELECT a, b, a_net, b_net FROM deals WHERE status = 'done'`).toArray()) { add(d.a, d.a_net || 0); add(d.b, d.b_net || 0); }
     const ranked = (rows) => rows.sort((x, y) => y.v - x.v || x.n - y.n);
+    // o: this player is out of the game (eliminated or resigned). They keep their numbers but hold no place.
+    const row = (p, v, c) => (p.out ? { n: p.number, v, c, o: 1 } : { n: p.number, v, c });
     return {
-      puzzle: ranked(players.map((p) => ({ n: p.number, v: solved.get(p.number) || 0, c: solved.get(p.number) || 0 }))),
-      bets: ranked(players.map((p) => ({ n: p.number, v: net.get(p.number) || 0, c: plays.get(p.number) || 0 }))),
+      puzzle: ranked(players.map((p) => row(p, solved.get(p.number) || 0, solved.get(p.number) || 0))),
+      bets: ranked(players.map((p) => row(p, net.get(p.number) || 0, plays.get(p.number) || 0))),
     };
+  }
+
+  // The ledger in the betting room: every bet and deal that is settled, newest first. Who, what kind, what was at
+  // stake, what it came to, and when it was made. Never a guess, a pick, a choice, or who a deal was with, and
+  // nothing about a bet that is still open.
+  betLedger(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const rows = [];
+    const night = this.night();
+    if (!(night && night.game === "ladder" && night.status === "open")) {
+      for (const b of this.sql.exec(`SELECT number, stake, paid, stage, mult, at FROM ladder_bets`).toArray()) rows.push({ n: b.number, k: "score", stake: b.stake, net: b.paid - b.stake, at: b.at, stage: b.stage, mult: b.mult });
+    }
+    for (const b of this.sql.exec(`SELECT number, stake, paid, stage, status, at FROM duel_bets WHERE status != 'open'`).toArray()) rows.push({ n: b.number, k: "duel", stake: b.stake, net: b.paid - b.stake, at: b.at, stage: b.stage });
+    for (const d of this.sql.exec(`SELECT a, b, a_net, b_net, created_at, settled_at FROM deals WHERE status = 'done'`).toArray()) {
+      rows.push({ n: d.a, k: "deal", stake: DEAL_STAKE, net: d.a_net || 0, at: d.settled_at || d.created_at });
+      rows.push({ n: d.b, k: "deal", stake: DEAL_STAKE, net: d.b_net || 0, at: d.settled_at || d.created_at });
+    }
+    rows.sort((x, y) => y.at - x.at || x.n - y.n);
+    return json({ rows: rows.slice(0, 600), total: rows.length });
   }
 
   // ---------- the trap shop (Game 2: The Labyrinth) ----------
@@ -2926,7 +2953,46 @@ export class Game extends DurableObject {
       // through the zones of the players still in the game, then one last zone the GM builds. A player who has gone
       // out is still listed with the zone they left (marked out, and not part of the maze), and is never dealt one.
       zones: on ? players.map((p) => { const z = p.out ? this.mazeRaw(p.number) : this.mazeOf(p.number); return z ? { n: p.number, g: z.g, t: z.t, changed: z.g !== z.first, at: z.at || 0, out: !!p.out } : null; }).filter(Boolean) : [],
+      // the last zone of the maze is the GM's own, and the traps the GM may set in it
+      gm: (() => { const z = this.gmZone(); return z ? { g: z.g, t: z.t || [], changed: z.g !== z.first, at: z.at || 0, supply: GM_TRAPS } : null; })(),
     };
+  }
+
+  // The GM's zone: the sixteenth, which every runner meets last. It is kept under number 0, which no player has.
+  // The first time it is asked for, a hard layout is dealt, as for a player. The GM buys nothing: there are two of
+  // every trap to set. No player is ever sent it.
+  gmZone() {
+    let z = this.mazeRaw(0);
+    if (!z) {
+      const g = this.mazeDeal(0, []);
+      if (!g) return null;
+      z = { g, first: g, t: [], made: Date.now(), at: 0, deals: 0 };
+      this.set("maze:0", JSON.stringify(z));
+    }
+    return z;
+  }
+  async hostZoneSave(request) {
+    const body = await readJson(request);
+    const z = this.gmZone();
+    if (!z) return json({ error: "The zone could not be made. Try again." }, 500);
+    const traps = (Array.isArray(body.t) ? body.t : []).slice(0, 40).map((x) => ({ r: Number(x && x.r), c: Number(x && x.c), k: String((x && x.k) || "") }));
+    const wrong = MAZE.check(body.g, traps, GM_TRAPS);
+    if (wrong) return json({ error: wrong.replace("You do not have that trap.", "There are only two of each trap.") }, 400);
+    z.g = body.g; z.t = traps; z.at = Date.now();
+    this.set("maze:0", JSON.stringify(z));
+    return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });
+  }
+  // another hard layout from the stock; traps that still sit on open path stay set
+  hostZoneNew() {
+    const z = this.gmZone();
+    if (!z) return json({ error: "The zone could not be made. Try again." }, 500);
+    const g = this.mazeDeal(0, z.t || []);
+    const G = MAZE.parse(g);
+    if (!G) return json({ error: "No new layout could be made. Try again." }, 500);
+    z.t = (z.t || []).filter((t) => !G[t.r][t.c]);
+    z.g = g; z.first = g; z.at = Date.now(); z.deals = (z.deals || 0) + 1;
+    this.set("maze:0", JSON.stringify(z));
+    return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });
   }
 
   // Game 2, for the GM: for each player still in the game, the traps they bought, the ones that sit in their zone,
