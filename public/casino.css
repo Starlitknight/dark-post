@@ -1,0 +1,76 @@
+/* Dark Post: the casino in the betting room. Roulette, the slot machine and blackjack. */
+.cs-stage { border-radius: 18px; padding: 16px 14px; background: radial-gradient(ellipse at 50% 30%, #1f5a45 0%, #123a2d 60%, #0b241c 100%); box-shadow: inset 0 0 0 2px #c9a05255, inset 0 0 40px #0008, 0 12px 30px #000b; }
+.cs-odds { margin: 0; font-size: 13.5px; line-height: 1.45; color: #c9c3b2; text-align: center; }
+.cs-foot { margin: 0; font-size: 13.5px; color: #a4ad9f; text-align: center; }
+.cs-foot b { color: #f3d98f; }
+.cs-closed { padding: 16px; border-radius: 14px; background: #17191d; box-shadow: inset 0 0 0 1.5px #ffffff1a; color: #e9e4d6; font-size: 15px; line-height: 1.45; text-align: center; }
+#cs-ctl { display: flex; flex-direction: column; gap: 12px; }
+.cs-stake { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cs-stake > span { font-family: var(--label); font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: #c9a85a; }
+.cs-chips { display: flex; gap: 10px; }
+.cs-chip { width: 48px; height: 48px; border-radius: 50%; border: 0; cursor: pointer; font-family: var(--label); font-weight: 700; font-size: 22px; color: #f1ead6; background: radial-gradient(circle at 35% 30%, #3a3f47, #17191d); box-shadow: inset 0 0 0 3px #17191d, inset 0 0 0 5px #6a6f78, 0 3px 0 #000; }
+.cs-chip.on { color: #17140d; background: radial-gradient(circle at 35% 30%, #fff1b8, #c9a14a); box-shadow: inset 0 0 0 3px #c9a14a, inset 0 0 0 5px #8a6a1c, 0 3px 0 #5a4410; }
+.cs-chip:disabled { opacity: 0.35; cursor: default; }
+.cs-go { width: 100%; }
+.cs-result { display: flex; flex-direction: column; gap: 3px; padding: 13px 16px; border-radius: 14px; text-align: center; animation: cs-pop 0.35s ease-out both; }
+.cs-result b { font-family: var(--label); font-weight: 700; font-size: 24px; line-height: 1.1; letter-spacing: 0.06em; text-transform: uppercase; }
+.cs-result span { font-size: 15px; line-height: 1.4; }
+.cs-result.won { background: linear-gradient(180deg, #7fdca32e, #7fdca30f); box-shadow: inset 0 0 0 2px #7fdca3; color: #c9f5da; }
+.cs-result.won b { color: #7fdca3; }
+.cs-result.lost { background: linear-gradient(180deg, #ff8a7a26, #ff8a7a0c); box-shadow: inset 0 0 0 2px #ff8a7a99; color: #ffd5cd; }
+.cs-result.lost b { color: #ff9a8a; }
+.cs-result.even { background: #17191d; box-shadow: inset 0 0 0 2px #a4ad9f88; color: #e9e4d6; }
+@keyframes cs-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+
+/* roulette */
+.rl-stage { position: relative; display: grid; place-items: center; padding: 10px 14px; }
+#rl-out { position: absolute; left: 10px; right: 10px; bottom: 10px; }
+#rl-out .cs-result { padding: 9px 14px; backdrop-filter: blur(3px); }
+#rl-out .cs-result.won { background: #0f2c20f2; }
+#rl-out .cs-result.lost { background: #2c1512f2; }
+#rl-out .cs-result b { font-size: 21px; }
+.rl-wheel { display: block; width: min(100%, 236px); height: auto; filter: drop-shadow(0 10px 18px #0009); }
+.rl-bets { display: flex; flex-direction: column; gap: 6px; }
+.rl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.rl-row.three { grid-template-columns: 1fr 1fr 1fr; }
+.rl-bet { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 46px; padding: 5px 6px; border: 0; border-radius: 12px; cursor: pointer; background: #17191d; color: #f1ead6; box-shadow: inset 0 0 0 1.5px #ffffff1f; }
+.rl-bet b { font-family: var(--label); font-weight: 700; font-size: 16px; line-height: 1.1; letter-spacing: 0.08em; text-transform: uppercase; }
+.rl-bet small { font-size: 11.5px; color: #a4ad9f; }
+.rl-bet.red { background: #5a1512; }
+.rl-bet.black { background: #0c0d0f; }
+.rl-bet.on { box-shadow: inset 0 0 0 3px #f3d98f; }
+.rl-bet.on small { color: #f3d98f; }
+.rl-nums { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; margin-top: 2px; }
+.rl-num { height: 40px; border: 0; border-radius: 8px; cursor: pointer; font-family: var(--label); font-weight: 700; font-size: 17px; color: #fff; }
+.rl-num.red { background: #b3261e; } .rl-num.black { background: #16181b; box-shadow: inset 0 0 0 1px #ffffff26; } .rl-num.green { background: #1f8a4c; }
+.rl-num.on { box-shadow: inset 0 0 0 3px #f3d98f; }
+
+/* the slot machine */
+.sl-stage { display: grid; place-items: center; }
+.sl-machine { width: min(100%, 320px); padding: 12px 14px 16px; border-radius: 20px; background: linear-gradient(180deg, #7a2a22, #4a1612); box-shadow: inset 0 0 0 3px #c9a052, 0 10px 20px #0009; }
+.sl-top { margin-bottom: 10px; text-align: center; font-family: var(--label); font-weight: 700; font-size: 20px; letter-spacing: 0.3em; color: #f3d98f; text-shadow: 0 0 12px #f3d98f88; }
+.sl-window { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px; border-radius: 12px; background: #0b0c0e; box-shadow: inset 0 0 0 2px #c9a052; }
+.sl-reel { height: 84px; overflow: hidden; border-radius: 8px; background: linear-gradient(180deg, #d9d2bd, #f6f1e2 30%, #f6f1e2 70%, #d9d2bd); }
+.sl-strip { will-change: transform; }
+.sl-cell { height: 84px; display: grid; place-items: center; }
+.sl-line { position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; background: #d2262b; opacity: 0.55; pointer-events: none; }
+.sl-pays { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
+.sl-pay { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: #17191d; }
+.sl-pay span { display: inline-flex; align-items: center; gap: 2px; }
+.sl-pay b { font-family: var(--label); font-weight: 700; font-size: 18px; color: #f3d98f; }
+.sl-any { width: 22px; font-style: normal; font-size: 10px; color: #8f8a7c; text-align: center; }
+
+/* blackjack */
+.bj-table { display: flex; flex-direction: column; gap: 14px; }
+.bj-row > i { display: block; margin-bottom: 6px; font-style: normal; font-family: var(--label); font-weight: 700; font-size: 14px; letter-spacing: 0.16em; text-transform: uppercase; color: #cfe6da; }
+.bj-cards { display: flex; flex-wrap: wrap; gap: 8px; min-height: 92px; }
+.bj-card { position: relative; width: 64px; height: 92px; border-radius: 8px; background: #fbf8ee; box-shadow: 0 3px 8px #0008; animation: bj-in 0.28s ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+.bj-card b { position: absolute; left: 7px; top: 4px; font-family: var(--label); font-weight: 700; font-size: 24px; line-height: 1; }
+.bj-card span { position: absolute; left: 7px; top: 28px; font-size: 17px; line-height: 1; }
+.bj-card em { position: absolute; right: 7px; bottom: 5px; font-style: normal; font-size: 34px; line-height: 1; }
+.bj-card.back { background: #7a2a22; box-shadow: inset 0 0 0 4px #fbf8ee, 0 3px 8px #0008; }
+.bj-card.back i { position: absolute; inset: 8px; border-radius: 4px; background: repeating-linear-gradient(45deg, #9a3a30 0 6px, #7a2a22 6px 12px); }
+@keyframes bj-in { from { opacity: 0; transform: translateY(-14px) rotate(-4deg); } to { opacity: 1; transform: none; } }
+.bj-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
+.bj-acts .btn { width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px; }
+@media (prefers-reduced-motion: reduce) { .cs-result, .bj-card { animation: none; } }

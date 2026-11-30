@@ -55,10 +55,17 @@ window.DP_WORLD = (function () {
     betting: {
       id: "betting", w: 1300, h: 1000, name: "Betting room", color: GREEN,
       floor: [[58, 162, 1242, 940], [1230, 680, 1290, 880]],
-      blocks: [[150, 420, 390, 560], [500, 420, 740, 560], [850, 420, 1090, 560], [60, 162, 330, 290], [80, 780, 230, 930]],
+      // three tables (the slot machine stands tall on the right-hand one), the counter with the ledger, a crate
+      blocks: [[150, 420, 390, 560], [500, 420, 740, 560], [850, 310, 1090, 560], [60, 162, 330, 290], [80, 780, 230, 930]],
       doors: [{ to: "hall", zone: [1266, 680, 1294, 880], center: [1282, 780], arrive: [1160, 780] }],
       // the leaderboard hangs on the back wall, right of the odds; it can be read whether or not the room takes bets
-      spots: [{ at: [620, 620], mark: [620, 396], label: "Make a deal", scene: "deal" },
+      spots: [
+        // while The Ladder is played, the whole room is for the bet on it
+        { at: [620, 620], mark: [620, 396], label: "Place a bet", scene: "deal", when: "bets" },
+        // the rest of the time it is a casino, with one game at each table
+        { at: [270, 615], zone: [110, 380, 430, 670], mark: [270, 492], label: "Play roulette", scene: "roulette", when: "casino" },
+        { at: [620, 615], zone: [460, 380, 780, 670], mark: [620, 498], label: "Play blackjack", scene: "blackjack", when: "casino" },
+        { at: [970, 615], zone: [810, 380, 1130, 670], mark: [970, 470], label: "Play the slot machine", scene: "slots", when: "casino" },
         { at: [1095, 280], zone: [940, 162, 1242, 340], wall: [950, 16, 290, 118], label: "See the leaderboard", scene: "betrank", rank: "bets", always: true },
         // the ledger lies open on the counter in the corner: every bet and deal that is settled
         { at: [195, 345], zone: [60, 290, 350, 430], tap: [118, 178, 156, 100], label: "Read the ledger", scene: "betledger", ledger: true, always: true }],
@@ -344,16 +351,13 @@ window.DP_WORLD = (function () {
     return out;
   }
 
-  function payoffBoard() {
-    var ink = '#e4e7dc', green = '#b2d0af';
-    return lettering(663, 35, 'Your net change · 2 coins at stake', 17, ink) +
-      lettering(697, 60, 'They cooperate', 15, green) +
-      lettering(849, 60, 'They betray', 15, green) +
-      line('M419 68h485M622 68v60M776 68v60', '#677970', 1.4, .90) +
-      lettering(436, 91, 'You cooperate', 16, ink, 'start') +
-      lettering(436, 119, 'You betray', 16, ink, 'start') +
-      lettering(697, 93, '+1', 21, ink) + lettering(849, 93, '−2', 21, '#e1baa9') +
-      lettering(697, 120, '+2', 21, ink) + lettering(849, 120, '−1', 21, '#e1baa9');
+  // The wall board of the casino: its three games and the most each pays.
+  function casinoBoard() {
+    var ink = '#e4e7dc', gold = '#f3d98f';
+    return lettering(663, 47, 'THE CASINO', 25, gold, 'middle', '9') + line('M470 60h386', '#677970', 1.4, .9) +
+      lettering(520, 86, 'Roulette', 15, ink) + lettering(520, 115, '35 to 1', 20, gold) +
+      lettering(663, 86, 'Blackjack', 15, ink) + lettering(663, 115, '3 to 2', 20, gold) +
+      lettering(806, 86, 'Slots', 15, ink) + lettering(806, 115, 'up to \u00d750', 20, gold);
   }
 
   // A leaderboard: a dark slate in a brass frame, with three round sockets. The game sets the leaders' faces in
@@ -643,7 +647,7 @@ window.DP_WORLD = (function () {
     if (id === 'hall') return positions() + (clockFound ? hallClockDoor() : hallCrack()); // six doors in the picture; the seventh is a secret
     if (id === 'clock') return clockFixtures();
     if (id === 'arena') return ''; // Night 1's vaults are painted into their own picture of the arena
-    if (id === 'betting') return (betStage ? oddsBoard() : payoffBoard()) + rankWall(id) + roomLedger(id);
+    if (id === 'betting') return (betStage ? oddsBoard() : casinoBoard()) + rankWall(id) + roomLedger(id);
     if (id === 'puzzle') return rankWall(id);
     if (id === 'studio') return '<circle cx="581" cy="82" r="6" fill="#e0a099"/>' + lettering(663, 93, 'ON AIR', 30, '#f0d3c6', 'middle', '3');
     if (id === 'gallery') return portraits();
@@ -669,7 +673,7 @@ window.DP_WORLD = (function () {
     if (id === 'arena' && arenaSet === 'ladder') return 'arena-ladder';
     if (id === 'arena' && arenaSet === 'maze') return 'arena-maze';
     if (id === 'shop' && shopOpen) return 'shop-open';
-    if (id === 'betting' && betStage) return 'betting-open';
+    if (id === 'betting') return betStage ? 'betting-open' : 'betting-casino';
     return id;
   }
 
@@ -724,7 +728,7 @@ window.DP_WORLD = (function () {
       if (scene === 'hall') lastSet = null;
       return;
     }
-    var scenes = { standings: 'hall', arena: 'arena', puzzle: 'puzzle', pzrank: 'puzzle', deal: 'betting', betrank: 'betting', betledger: 'betting', onair: 'studio', sky: 'sky', cell: 'dungeon', doorlog: 'dungeon', shop: 'shop' };
+    var scenes = { standings: 'hall', arena: 'arena', puzzle: 'puzzle', pzrank: 'puzzle', deal: 'betting', roulette: 'betting', blackjack: 'betting', slots: 'betting', betrank: 'betting', betledger: 'betting', onair: 'studio', sky: 'sky', cell: 'dungeon', doorlog: 'dungeon', shop: 'shop' };
     var roomId = ROOMS[occupiedRoom] ? occupiedRoom : (lastSet ? lastSet.id : scenes[scene] || 'hall');
     var set = ROOMS[roomId];
     var side = document.createElement('aside');

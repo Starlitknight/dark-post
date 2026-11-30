@@ -7,6 +7,7 @@ import { DurableObject } from "cloudflare:workers";
 import { makePuzzle, sameAnswer, seedOf } from "./puzzles.js";
 import "../public/ladder.js";
 import "../public/maze.js";
+import "../public/casino.js";
 import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
 import { GOLD, RULES, clueText, dealClues, spareClue, shopClue, validThrows, settle } from "./vaults.js";
@@ -41,6 +42,7 @@ const CELLS = [[90, 162, 470, 462], [560, 162, 940, 462], [1030, 162, 1410, 462]
 const DAY_MS = 24 * 60 * 60 * 1000;
 const LADDER = globalThis.LADDER;
 const MAZE = globalThis.MAZE;
+const CASINO = globalThis.DP_CASINO;
 // A bet on your own score in The Ladder: what one coin pays when placed in stage 1, 2, 3 and 4, and the most a player may stake.
 const BET_PAYS = [5, 4, 3, 2];
 const BET_MAX = 3;
@@ -179,9 +181,20 @@ export class Game extends DurableObject {
       created_at INTEGER NOT NULL,
       settled_at INTEGER
     )`);
+    // The casino: every spin, pull and hand. A hand of blackjack is 'open' until it is played out.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS casino_plays (id INTEGER PRIMARY KEY AUTOINCREMENT, number INTEGER NOT NULL, day INTEGER NOT NULL, game TEXT NOT NULL, stake INTEGER NOT NULL, paid INTEGER NOT NULL DEFAULT 0, what TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'done', at INTEGER NOT NULL)`);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS doorlog (id INTEGER PRIMARY KEY AUTOINCREMENT, number INTEGER NOT NULL, cell INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // Night 1 and after: who is out, and what each player holds and did on the night being played.
     if (!columns.includes("out")) this.sql.exec(`ALTER TABLE invites ADD COLUMN out INTEGER NOT NULL DEFAULT 0`);
+    // Decided once, 30 Nov 2026: the betting room became a casino. Its tables no longer take deals between two
+    // players. An offer that was still waiting for an answer goes back to the player who made it.
+    if (this.get("deals_closed", "") === "") {
+      for (const d of this.sql.exec(`SELECT id, a FROM deals WHERE status = 'open'`).toArray()) {
+        this.sql.exec(`UPDATE invites SET extra = extra + ? WHERE number = ? AND status = 'accepted'`, DEAL_STAKE, d.a);
+        this.sql.exec(`UPDATE deals SET status = 'expired', settled_at = ? WHERE id = ?`, Date.now(), d.id);
+      }
+      this.set("deals_closed", "1");
+    }
     // One address for everyone: each player signs in with a word of five letters instead of a personal link.
     if (!columns.includes("code")) this.sql.exec(`ALTER TABLE invites ADD COLUMN code TEXT`);
     // After the tour each player is asked once: play for the whole week, or give up the place and watch.
@@ -390,6 +403,10 @@ export class Game extends DurableObject {
       if (path === "/api/bet" && method === "POST") return this.betPlace(request);
       if (path === "/api/bet/duel" && method === "POST") return this.duelBetPlace(request);
       if (path === "/api/bets/ledger" && method === "GET") return this.betLedger(request);
+      if (path === "/api/casino" && method === "GET") return this.casinoGet(request);
+      if (path === "/api/casino/roulette" && method === "POST") return this.casinoRoulette(request);
+      if (path === "/api/casino/slots" && method === "POST") return this.casinoSlots(request);
+      if (path === "/api/casino/blackjack" && method === "POST") return this.casinoBlackjack(request);
       if (path === "/api/treasury" && method === "GET") return this.treasuryGet(request);
       if (path === "/api/treasury/puzzle" && method === "GET") return this.treasuryPuzzle(request, url);
       if (path === "/api/treasury/work" && method === "POST") return this.treasuryWork(request);
@@ -438,6 +455,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/treasury" && method === "POST") return this.hostTreasury(request);
         if (path === "/api/host/traps" && method === "POST") return this.hostTraps(request);
         if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
+        if (path === "/api/host/casino/rig" && method === "POST") return this.hostCasinoRig(request);
         if (path === "/api/host/maze/zone" && method === "POST") return this.hostZoneSave(request);
         if (path === "/api/host/maze/zone/new" && method === "POST") return this.hostZoneNew();
         if (path === "/api/host/night/reset" && method === "POST") return this.hostNightReset();
@@ -707,6 +725,8 @@ export class Game extends DurableObject {
       maze: this.mazeBrief(inv),
       // the two leaderboards, on the wall of the puzzle room and of the betting room
       boards: this.boards(),
+      // the casino in the betting room: whether it is open, and how many plays this player has left today
+      casino: { on: this.casinoOpen(), left: this.casinoLeft(inv.number), perDay: CASINO.PER_DAY },
       // behind the bell: news about the other players, newest first, and how far this player has read
       // what the GM has announced: the latest three and how many in all. They stay here after they are read.
       gm: {
@@ -1180,6 +1200,7 @@ export class Game extends DurableObject {
   async dealOffer(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (this.get("deals_closed", "") === "1") return json({ error: "The tables no longer take deals. The betting room is a casino now." }, 410);
     const body = await readJson(request);
     this.expireDeals();
     if (inv.out) return json({ error: "You are out of the game." }, 403);
@@ -1201,6 +1222,7 @@ export class Game extends DurableObject {
   async dealAnswer(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (this.get("deals_closed", "") === "1") return json({ error: "The tables no longer take deals. The betting room is a casino now." }, 410);
     const body = await readJson(request);
     this.expireDeals();
     if (!this.bettingOpen()) return json({ error: "The betting room is closed." }, 409);
@@ -1906,7 +1928,13 @@ export class Game extends DurableObject {
   }
 
   // Are bets being taken on this game at all (even if this stage is too late)?
+  // The betting room takes bets on The Ladder only while it is being played. Once it is over the room is the casino.
   betsOn() {
+    const night = this.night();
+    return !!night && night.game === "ladder" && night.status === "open" && this.bettingOpen();
+  }
+  // A player can still look up their own bet on a game of The Ladder that has ended.
+  betsKept() {
     const night = this.night();
     return !!night && night.game === "ladder" && this.bettingOpen();
   }
@@ -1920,7 +1948,7 @@ export class Game extends DurableObject {
 
   betView(inv) {
     const night = this.night();
-    if (!this.betsOn()) return { on: false, coins: this.balance(inv) };
+    if (!this.betsKept()) return { on: false, coins: this.balance(inv) };
     const players = night.players;
     const duels = this.ladderDuels();
     const row = LADDER.table(players, duels.concat(this.ladderLive(night))).find((r) => r.n === inv.number);
@@ -2669,9 +2697,175 @@ export class Game extends DurableObject {
       traps: this.hostTrapsView(),
       maze: this.hostMazeView(),
       ready: this.hostReadyView(),
+      casino: this.hostCasinoView(),
       ghosts: this.hostLastWordsView(),
       clock: this.hostClockView(),
     });
+  }
+
+  // ---------- the casino ----------
+  // Three games in the betting room: roulette, the slot machine and blackjack. Their rules and odds are in
+  // public/casino.js, shared with the game. Every spin, pull and card is decided here and nowhere else; the game is
+  // only shown what happened. A player may make CASINO.PER_DAY plays a day, of up to CASINO.MAX_STAKE coins.
+  // The casino is open when the GM has opened the betting room, the bags are open, and The Ladder is not taking bets.
+
+  casinoOpen() { return this.phase() === "revealed" && this.bettingOpen() && !this.betsOn(); }
+  casinoLeft(n) { return Math.max(0, CASINO.PER_DAY - this.sql.exec(`SELECT COUNT(*) AS c FROM casino_plays WHERE number = ? AND day = ?`, n, this.today()).one().c); }
+  coinsOf(n) { const p = this.playerByNumber(n); return p ? this.balance(p) || 0 : 0; }
+
+  // A whole number from 0 to n - 1, each as likely as the next.
+  roll(n) {
+    if (this.rig && this.rig.length) return this.rig.shift() % n; // only ever filled by a test, on a test server
+    const limit = Math.floor(0x100000000 / n) * n, buf = new Uint32Array(1);
+    do { crypto.getRandomValues(buf); } while (buf[0] >= limit);
+    return buf[0] % n;
+  }
+  // For tests alone: the next rolls, or the top of the next deck. Refused unless the server was started as a test server.
+  async hostCasinoRig(request) {
+    if (!this.env || this.env.DP_TEST !== "1") return json({ error: "Not here." }, 404);
+    const body = await readJson(request);
+    this.rig = Array.isArray(body.rolls) ? body.rolls.map(Number).filter(Number.isInteger) : [];
+    this.rigDeck = Array.isArray(body.deck) ? body.deck.map(String) : null;
+    // the old deals between two players, so the tests of that code (and of the records it left) still run
+    if (body.deals !== undefined) this.set("deals_closed", body.deals ? "0" : "1");
+    return json({ ok: true });
+  }
+
+  casinoView(inv) {
+    const hand = this.bjHand(inv.number);
+    return { on: this.casinoOpen(), coins: this.coinsOf(inv.number), left: this.casinoLeft(inv.number), perDay: CASINO.PER_DAY, max: CASINO.MAX_STAKE, resetAt: this.dayEnds(), hand: hand ? this.bjView(hand) : null };
+  }
+  casinoGet(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    return json(this.casinoView(inv));
+  }
+  // who may play, or why not
+  casinoActor(request) {
+    const inv = this.inHall(request);
+    if (!inv) return { error: json({ error: "You are not in the hall yet." }, 403) };
+    if (inv.out) return { error: json({ error: "You are out of the game. The casino is for players still in it." }, 403) };
+    if (!this.casinoOpen()) return { error: json({ error: "The casino is closed." }, 409) };
+    return { inv };
+  }
+  // is this stake allowed for this player right now? Null if it is, or the refusal.
+  casinoStake(inv, stake, max) {
+    if (!Number.isInteger(stake) || stake < 1 || stake > max) return json({ error: max === 1 ? "One coin only on a single number." : "Bet from 1 to " + max + " coins." }, 400);
+    if (!this.casinoLeft(inv.number)) return json({ error: "That was your last play for today. The casino deals you " + CASINO.PER_DAY + " a day." }, 409);
+    const coins = this.coinsOf(inv.number);
+    if (coins < stake) return json({ error: "You hold " + coins + (coins === 1 ? " coin." : " coins.") + " That bet needs " + stake + "." }, 409);
+    return null;
+  }
+  casinoRecord(n, game, stake, paid, what, status) {
+    return this.sql.exec(`INSERT INTO casino_plays (number, day, game, stake, paid, what, status, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`, n, this.today(), game, stake, paid, what, status || "done", Date.now()).one().id;
+  }
+
+  async casinoRoulette(request) {
+    const a = this.casinoActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request);
+    const b = CASINO.bet(body.bet);
+    if (!b) return json({ error: "Choose what to bet on first." }, 400);
+    const stake = Number(body.stake), me = a.inv.number;
+    const wrong = this.casinoStake(a.inv, stake, b.max);
+    if (wrong) return wrong;
+    const n = this.roll(37), colour = CASINO.colour(n), won = CASINO.wins(b, n), paid = won ? stake * (b.pays + 1) : 0;
+    this.addCoins(me, paid - stake);
+    this.casinoRecord(me, "roulette", stake, paid, b.name + ". The ball fell on " + n + (n ? " " + colour : "") + ".");
+    return json({ n, colour, won, paid, net: paid - stake, ...this.casinoView(a.inv) });
+  }
+
+  async casinoSlots(request) {
+    const a = this.casinoActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request);
+    const stake = Number(body.stake), me = a.inv.number;
+    const wrong = this.casinoStake(a.inv, stake, CASINO.MAX_STAKE);
+    if (wrong) return wrong;
+    const reels = [0, 1, 2].map(() => CASINO.symbolAt(this.roll(100)));
+    const line = CASINO.line(reels), paid = line ? stake * line.x : 0;
+    this.addCoins(me, paid - stake);
+    const names = reels.map((k) => CASINO.SYMBOLS.find((sym) => sym.k === k).name);
+    this.casinoRecord(me, "slots", stake, paid, names.join(", ") + ".");
+    return json({ reels, line: line ? { name: line.name, x: line.x } : null, paid, net: paid - stake, ...this.casinoView(a.inv) });
+  }
+
+  // Blackjack. One deck, shuffled for each hand. The hand is kept here from the deal until it is played out, and the
+  // player is never sent the dealer's second card, or the deck, before then.
+  bjHand(n) { try { const h = JSON.parse(this.get("bj:" + n, "null")); return h && Array.isArray(h.p) ? h : null; } catch (e) { return null; } }
+  bjView(h, result, paid) {
+    const over = !!result, P = CASINO.total(h.p);
+    return {
+      p: h.p, d: over ? h.d : [h.d[0]], total: P.total, soft: P.soft && P.total < 21, dealer: over ? CASINO.total(h.d).total : null, stake: h.stake, doubled: !!h.doubled,
+      can: over ? null : { hit: true, stand: true, double: h.p.length === 2 && !h.doubled },
+      over, result: result || null, paid: over ? paid : null, net: over ? paid - h.stake : null,
+    };
+  }
+  bjSettle(inv, h) {
+    const me = inv.number, result = CASINO.bjResult(h.p, h.d), paid = CASINO.bjPaid(result, h.stake);
+    if (paid) this.addCoins(me, paid);
+    const what = (result === "blackjack" ? "Blackjack" : CASINO.total(h.p).total + (result === "bust" ? ", bust" : "")) + " against the dealer\u2019s " + CASINO.total(h.d).total + (h.doubled ? ". Doubled." : ".");
+    this.sql.exec(`UPDATE casino_plays SET stake = ?, paid = ?, what = ?, status = 'done' WHERE id = ?`, h.stake, paid, what, h.id);
+    this.set("bj:" + me, "null");
+    return json({ ...this.casinoView(inv), hand: this.bjView(h, result, paid) });
+  }
+  bjStand(inv, h) {
+    while (CASINO.total(h.d).total < 17) h.d.push(h.deck.shift()); // the dealer draws to 17 and stands
+    return this.bjSettle(inv, h);
+  }
+  async casinoBlackjack(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = await readJson(request), act = String(body.act || ""), me = inv.number;
+    let h = this.bjHand(me);
+    if (act === "deal") {
+      const a = this.casinoActor(request);
+      if (a.error) return a.error;
+      if (h) return json({ error: "Finish the hand you are playing first.", ...this.casinoView(inv) }, 409);
+      const stake = Number(body.stake);
+      const wrong = this.casinoStake(inv, stake, CASINO.MAX_STAKE);
+      if (wrong) return wrong;
+      let deck = CASINO.deck();
+      for (let i = deck.length - 1; i > 0; i--) { const j = this.roll(i + 1); const t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+      if (this.rigDeck) { const top = this.rigDeck; this.rigDeck = null; deck = top.concat(deck.filter((c) => top.indexOf(c) < 0)); }
+      this.addCoins(me, -stake);
+      // one to the player, one to the dealer, and again
+      h = { id: this.casinoRecord(me, "blackjack", stake, 0, "", "open"), p: [deck[0], deck[2]], d: [deck[1], deck[3]], deck: deck.slice(4), stake, doubled: false };
+      if (CASINO.natural(h.p) || CASINO.natural(h.d)) return this.bjSettle(inv, h);
+      this.set("bj:" + me, JSON.stringify(h));
+      return json(this.casinoView(inv));
+    }
+    // a hand already dealt can always be played out, even if the casino has closed since
+    if (!h) return json({ error: "No hand is being played. Deal one first.", ...this.casinoView(inv) }, 409);
+    if (act === "stand") return this.bjStand(inv, h);
+    if (act === "hit" || act === "double") {
+      if (act === "double") {
+        if (h.p.length !== 2 || h.doubled) return json({ error: "You can only double on your first two cards." }, 409);
+        if (this.coinsOf(me) < h.stake) return json({ error: "Doubling needs " + h.stake + (h.stake === 1 ? " more coin." : " more coins.") }, 409);
+        this.addCoins(me, -h.stake);
+        h.stake *= 2; h.doubled = true;
+      }
+      h.p.push(h.deck.shift());
+      const t = CASINO.total(h.p).total;
+      if (t > 21) return this.bjSettle(inv, h);
+      if (t === 21 || h.doubled) return this.bjStand(inv, h); // 21 stands by itself; a double takes one card and stands
+      this.set("bj:" + me, JSON.stringify(h));
+      return json(this.casinoView(inv));
+    }
+    return json({ error: "Deal, hit, stand or double." }, 400);
+  }
+
+  // for the GM: what the casino has taken and paid, by player and in all, and the latest plays
+  hostCasinoView() {
+    const today = this.today();
+    const rows = this.sql.exec(`SELECT number AS n, COUNT(*) AS plays, SUM(stake) AS staked, SUM(paid) AS paid, SUM(CASE WHEN day = ? THEN 1 ELSE 0 END) AS today FROM casino_plays WHERE status = 'done' GROUP BY number ORDER BY number`, today).toArray();
+    return {
+      on: this.casinoOpen(), room: this.bettingOpen(), perDay: CASINO.PER_DAY, max: CASINO.MAX_STAKE,
+      players: rows.map((r) => ({ n: r.n, plays: r.plays, today: r.today, net: r.paid - r.staked })),
+      house: rows.reduce((sum, r) => sum + r.staked - r.paid, 0),
+      plays: rows.reduce((sum, r) => sum + r.plays, 0),
+      recent: this.sql.exec(`SELECT number, game, stake, paid, what, at FROM casino_plays WHERE status = 'done' ORDER BY id DESC LIMIT 20`).toArray().map((c) => ({ n: c.number, k: c.game, stake: c.stake, net: c.paid - c.stake, what: c.what, at: c.at })),
+    };
   }
 
   // ---------- leaderboards ----------
@@ -2690,6 +2884,7 @@ export class Game extends DurableObject {
     if (!(night && night.game === "ladder" && night.status === "open")) for (const b of this.sql.exec(`SELECT number, stake, paid FROM ladder_bets`).toArray()) add(b.number, b.paid - b.stake);
     for (const b of this.sql.exec(`SELECT number, stake, paid FROM duel_bets WHERE status != 'open'`).toArray()) add(b.number, b.paid - b.stake);
     for (const d of this.sql.exec(`SELECT a, b, a_net, b_net FROM deals WHERE status = 'done'`).toArray()) { add(d.a, d.a_net || 0); add(d.b, d.b_net || 0); }
+    for (const c of this.sql.exec(`SELECT number, stake, paid FROM casino_plays WHERE status = 'done'`).toArray()) add(c.number, c.paid - c.stake);
     const ranked = (rows) => rows.sort((x, y) => y.v - x.v || x.n - y.n);
     // o: this player is out of the game (eliminated or resigned). They keep their numbers but hold no place.
     const row = (p, v, c) => (p.out ? { n: p.number, v, c, o: 1 } : { n: p.number, v, c });
@@ -2715,6 +2910,8 @@ export class Game extends DurableObject {
       rows.push({ n: d.a, k: "deal", stake: DEAL_STAKE, net: d.a_net || 0, at: d.settled_at || d.created_at });
       rows.push({ n: d.b, k: "deal", stake: DEAL_STAKE, net: d.b_net || 0, at: d.settled_at || d.created_at });
     }
+    // the casino: what was played, what went on it, and how it fell
+    for (const c of this.sql.exec(`SELECT number, game, stake, paid, what, at FROM casino_plays WHERE status = 'done'`).toArray()) rows.push({ n: c.number, k: c.game, stake: c.stake, net: c.paid - c.stake, at: c.at, what: c.what });
     rows.sort((x, y) => y.at - x.at || x.n - y.n);
     return json({ rows: rows.slice(0, 600), total: rows.length });
   }

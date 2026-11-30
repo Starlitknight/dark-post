@@ -32,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "pzrank", "deal", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "pzrank", "deal", "roulette", "blackjack", "slots", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -282,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/play.css", "/maze.css", "/app.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -719,7 +719,7 @@
       tap: true,
       next: "bags",
       lines: function () {
-        return ["Coins are the house currency.", "Earn them from bags, puzzles and deals. Later you can spend them on advantages."];
+        return ["Coins are the house currency.", "Earn them from bags and puzzles, or try your luck in the casino. Later you can spend them on advantages."];
       },
       html: function () {
         return (
@@ -1161,34 +1161,31 @@
     pzrank: rankScene("puzzle"),
     betrank: rankScene("bets"),
 
-    // The betting room: two players, two sealed choices.
+    // The betting room while The Ladder is played: one bet on your own score, and a coin on other players' duels.
     deal: {
       html: function () {
         return (
           '<section class="screen room page" style="--place: ' + PLACES.betting.color + '">' + backdrop("betting") +
-          '<header class="room-head"><button type="button" class="link" data-act="hall">← Back</button><h1>Make a deal</h1></header>' +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">← Back</button><h1>Bet on your score</h1></header>' +
           '<div class="sched" id="deal"></div></section>'
         );
       },
       mount: function () {
-        ui.dealTo = 0;
         ui.bt = null;
-        ui.dealPick = null;
-        ui.dealResult = null;
-        function fetchDeals() {
-          return (hall ? Promise.resolve() : loadHall()).then(function () {
-            // while a game takes bets, the room is for the bet and nothing else
-            if (betsOn()) return api("GET", "/api/bet").then(function (v) { ui.bet = v; drawBet(); });
-            ui.bet = null;
-            return api("GET", "/api/deals").then(function (d) { ui.deals = d; drawDeal(); });
-          });
+        function fetchBet() {
+          return (hall ? Promise.resolve() : loadHall()).then(function () { return api("GET", "/api/bet").then(function (v) { ui.bet = v; drawBet(); }); });
         }
-        fetchDeals().catch(function (err) { toast(err.message); });
+        fetchBet().catch(function (err) { toast(err.message); });
         poller = setInterval(function () {
-          if (!quiet() && !ui.dealPick && !ui.dealTo && !(ui.bt && ui.bt.ask)) fetchDeals().catch(function () {});
+          if (!quiet() && !(ui.bt && ui.bt.ask)) fetchBet().catch(function () {});
         }, 8000);
       },
     },
+
+    // The casino in the betting room: three games, one at each table.
+    roulette: casinoScene("roulette", "Roulette"),
+    blackjack: casinoScene("blackjack", "Blackjack"),
+    slots: casinoScene("slots", "Slot machine"),
 
     // The observatory: sixteen stars, one for each player.
     sky: {
@@ -1554,7 +1551,7 @@
     { art: "hall", place: "hall", line: "The hall connects all six rooms. Tap the floor to walk, then cross a marked doorway." },
     { art: "arena", place: "arena", line: "Mr. Crane’s tests are held here. It is closed until the first one." },
     { art: "puzzle", place: "puzzle", line: "Try the daily puzzle at the terminal. You have three attempts to earn one coin." },
-    { art: "betting", place: "betting", line: "The betting room. The dealer will tell you when it opens for bets." },
+    { art: "betting", place: "betting", line: "The betting room is a casino: roulette, blackjack and a slot machine. The dealer will tell you when it is open." },
     { art: "studio", place: "studio", line: "Use the microphone to send a message everyone can read." },
     { art: "gallery", place: "gallery", line: "Tap a portrait to see that player’s card." },
     { art: "shop", place: "shop", line: "The shop is closed for now. It opens when the games start." },
@@ -1817,9 +1814,12 @@
           : hall.night && hall.night.status === "open" && !hall.out ? { text: "Bets on your own score are closed. You can still bet a coin on other players\u2019 duels.", go: ["deal", "Bet on a duel"] }
           : { text: "Bets on Game 1 are closed.", go: ["deal", "How the bets work"] };
       }
-      return roomOpen(id)
-        ? { text: "The tables are open. Make a deal when you are ready.", go: ["deal", "Make a deal"] }
-        : { text: "The betting room is closed for bets right now, but feel free to explore the space. To place bets, check again later, when the games start." };
+      if (casinoOn()) {
+        return hall.out ? { text: "The casino is open, but only for players still in the game. You can read the ledger and the leaderboard." }
+          : hall.casino.left ? { text: "Welcome to the casino. Roulette on the left, blackjack in the middle, the slot machine on the right. You have " + plural(hall.casino.left, "play", "plays") + " left today, up to " + window.DP_CASINO.MAX_STAKE + " coins each. The house always has the edge." }
+          : { text: "That was your last play for today. The casino deals each player " + hall.casino.perDay + " a day. Come back tomorrow." };
+      }
+      return { text: "The casino is closed right now, but feel free to look around. The Game Master opens it." };
     }
     if (id === "arena") {
       if (!n) return { text: "The GM is preparing the next game, so this area is closed right now, but feel free to explore." };
@@ -2052,7 +2052,7 @@
       next: name,
       at: at,
       count: count,
-      todo: hall.out ? outLine(hall.out) : revealed ? (hall.bettingOpen ? "Solve today’s puzzle or make a deal." : "Solve today’s puzzle. Talk to the other players.") : "You have taken your bag. Try the daily puzzle while you wait.",
+      todo: hall.out ? outLine(hall.out) : revealed ? (casinoOn() ? "Solve today’s puzzle, or try the casino." : "Solve today’s puzzle. Talk to the other players.") : "You have taken your bag. Try the daily puzzle while you wait.",
     };
   }
 
@@ -2266,7 +2266,8 @@
     if (u.board) out.push({ title: plural(u.board, "new notice", "new notices") + " from the GM", sub: "For every player.", scene: "board", go: "Read" });
     if (u.table) out.push({ title: plural(u.table, "new broadcast", "new broadcasts"), sub: "Said to every player.", scene: "table", go: "Read" });
     if (betsOn() && hall.bets.taking && !hall.bets.placed && !hall.out) out.push({ once: true, title: "Bets are open on your Game 1 score", sub: "Pays " + [5, 4, 3, 2][hall.bets.stage - 1] + " coins a coin in this stage. Less in the next.", walk: "If you want to bet, walk to the betting room." });
-    if (hall.bettingOpen && !betsOn() && u.deals && !hall.out) out.push({ title: plural(u.deals, "player offers", "players offer") + " you a deal", sub: "Answer in the betting room.", scene: "deal", go: "Answer" });
+    // the casino: said once, the first time it is found open
+    if (casinoOn() && !hall.out) out.push({ once: true, key: "casino", title: "The casino is open", sub: "Roulette, blackjack and a slot machine. " + hall.casino.perDay + " plays a day.", walk: "Walk to the betting room to play." });
     if (n && n.game === "ladder" && n.status === "open" && n.closed > 0) out.push({ title: "Stage " + n.closed + " results are in", sub: "Every duel turned over, the biggest upset and the ladder.", act: "megaNow", go: megaSeen(n.n) >= n.closed || n.revealSeen ? "Replay" : "Watch", quiet: true });
     return out;
   }
@@ -2577,7 +2578,7 @@
     R.spots.forEach(function (s, i) {
       if (s.rank) extras += '<button type="button" class="rank-wall" data-act="use" data-i="' + i + '" data-rank="' + s.rank + '" style="left: ' + s.wall[0] + "px; top: " + s.wall[1] + "px; width: " + s.wall[2] + "px; height: " + s.wall[3] + 'px" aria-label="' + s.label + '">' + rankWallHTML(s) + "</button>";
       if (s.tap) extras += '<button type="button" class="spot-tap" data-act="use" data-i="' + i + '" style="left: ' + s.tap[0] + "px; top: " + s.tap[1] + "px; width: " + s.tap[2] + "px; height: " + s.tap[3] + 'px" aria-label="' + s.label + '"></button>';
-      if (s.mark && (s.always || roomOpen(id))) extras += '<button type="button" class="mark" data-act="use" data-i="' + i + '" style="left: ' + s.mark[0] + "px; top: " + s.mark[1] + "px; --place: " + PLACES[id].color + '" aria-label="' + s.label + '"><span class="mark-gem"></span><span class="mark-n" id="mark-n"></span></button>';
+      if (s.mark && (s.always || roomOpen(id)) && spotLive(s)) extras += '<button type="button" class="mark" data-act="use" data-i="' + i + '" style="left: ' + s.mark[0] + "px; top: " + s.mark[1] + "px; --place: " + PLACES[id].color + '" aria-label="' + s.label + '"><span class="mark-gem"></span><span class="mark-n" id="mark-n"></span></button>';
     });
     // Things drawn in front of some players and behind others, like the bars of a cell.
     WORLD.overlays(id).forEach(function (o) { extras += '<div class="world-over" style="z-index: ' + o.z + '">' + o.svg + "</div>"; });
@@ -2616,6 +2617,8 @@
     var a = actors[me.number];
     var at = a ? [a.x, a.y] : spotOf(me.number).slice(1);
     var spot = WORLD.spotAt(stage.room, at[0], at[1]);
+    if (spot && !spotLive(spot)) spot = null;
+    if (!spot && stage.room === "betting" && betsOn()) spot = WORLD.ROOMS.betting.spots[0]; // while The Ladder takes bets, the whole room is for the bet
     if (spot && !spot.always && !roomOpen(stage.room)) spot = null; // a leaderboard can be read in a room that is closed
     // the vaults are not offered until the attendant has given the rules
     if (spot && stage.room === "arena" && hall.night && hall.night.status === "open" && !briefed()) spot = null;
@@ -2642,10 +2645,35 @@
   }
   window.addEventListener("resize", measureStage);
 
+  // ----- the casino: three games in the betting room. The games themselves are in casinoui.js -----
+  function casinoOn() { return !!(hall && hall.casino && hall.casino.on); }
+  function casinoScene(kind, title) {
+    return {
+      html: function () {
+        return '<section class="screen room page" style="--place: ' + PLACES.betting.color + '">' + backdrop("betting") +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">\u2190 Back</button><h1>' + title + "</h1></header>" +
+          '<div class="sched" id="cs" data-game="' + kind + '"><p class="mz-wait">Taking your seat.</p></div></section>';
+      },
+      mount: function () {
+        api("GET", "/api/casino").then(function (v) {
+          var box = $("cs");
+          if (!box || box.getAttribute("data-game") !== kind || !window.DP_CASINOUI) return;
+          if (ui.casinoUI) ui.casinoUI.destroy();
+          ui.casinoUI = window.DP_CASINOUI[kind](box, {
+            state: v, api: api, toast: toast, out: !!(hall && hall.out), still: reduced,
+            onState: function (nv) { syncWalletAfter(nv); if (hall && hall.casino) hall.casino.left = nv.left; },
+          });
+        }).catch(function (err) { toast(err.message); });
+      },
+    };
+  }
+  // a spot that belongs to one use of a room: the casino tables, or the bets while The Ladder is played
+  function spotLive(s) { return !s.when || (s.when === "bets" ? betsOn() : !betsOn()); }
+
   // ----- the leaderboards: one on the wall of the puzzle room, one on the wall of the betting room -----
   var RANKS = {
     puzzle: { room: "puzzle", title: "Puzzle leaderboard", by: "Ranked by daily puzzles solved.", none: "No puzzle solved yet", empty: "Nobody has solved a puzzle yet. Be the first." },
-    bets: { room: "betting", title: "Betting leaderboard", by: "Ranked by coins won in this room, from bets and deals that are settled.", none: "No bet or deal yet", empty: "Nobody has bet or made a deal yet. Be the first." },
+    bets: { room: "betting", title: "Betting leaderboard", by: "Ranked by coins won and lost in this room: the casino, and every earlier bet.", none: "No bet yet", empty: "Nobody has bet yet. Be the first." },
   };
   function rankRows(kind) { return (hall && hall.boards && hall.boards[kind]) || []; }
   // those on the board, best first, each with their place. Players who are level share a place.
@@ -2720,12 +2748,12 @@
         return "<span" + (r.c > 0 ? tap(r.n) : "") + ">" + faceHTML(r.n) + (r.n === hall.you ? "You" : "P" + r.n) + (r.c > 0 ? "<small>" + rankValue(kind, r.v) + "</small>" : "") + "</span>";
       }).join("") + "</div>";
     }
-    if (kind === "bets") out += '<button type="button" class="btn ghost rk-more" data-act="ledgerOpen">Read the ledger: every bet and deal</button>';
+    if (kind === "bets") out += '<button type="button" class="btn ghost rk-more" data-act="ledgerOpen">Read the ledger: every bet</button>';
     if (box.rendered !== out) { box.innerHTML = out; box.rendered = out; }
   }
 
   // ----- the ledger in the betting room: every bet and deal that is settled -----
-  var LEDGER_KIND = { score: "Bet on own score", duel: "Bet on a duel", deal: "Deal" };
+  var LEDGER_KIND = { score: "Bet on own score", duel: "Bet on a duel", deal: "Deal", roulette: "Roulette", slots: "Slot machine", blackjack: "Blackjack" };
   function drawLedger() {
     var box = $("ledger");
     if (!box || !hall || !ui.ledger) return;
@@ -2733,13 +2761,13 @@
     var when = function (at) { return new Date(at).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " EST"; };
     var total = rows.reduce(function (sum, r) { return sum + r.net; }, 0);
     var out = who
-      ? '<div class="standing-balance"><span>' + (who === hall.you ? "Your bets and deals" : "Player " + who + "\u2019s bets and deals") + "</span><strong>" + (total > 0 ? "+" : total < 0 ? "\u2212" : "") + Math.abs(total) + '</strong></div><button type="button" class="link lg-all" data-act="ledgerWho" data-n="0">\u2190 Show everyone</button>'
-      : '<p class="rk-by">Every bet and deal that is settled, newest first. Tap a face to see only that player.</p>';
+      ? '<div class="standing-balance"><span>' + (who === hall.you ? "Your bets" : "Player " + who + "\u2019s bets") + "</span><strong>" + (total > 0 ? "+" : total < 0 ? "\u2212" : "") + Math.abs(total) + '</strong></div><button type="button" class="link lg-all" data-act="ledgerWho" data-n="0">\u2190 Show everyone</button>'
+      : '<p class="rk-by">Every bet that is settled, newest first. Tap a face to see only that player.</p>';
     if (!rows.length) out += '<p class="rk-by">' + (who ? "Nothing of theirs is settled yet." : "Nothing is settled yet. A bet is written here once it is won or lost.") + "</p>";
     else {
       out += '<ol class="lg-list">' + rows.map(function (r) {
         var stake = plural(r.stake, "coin", "coins");
-        var how = r.k === "score" ? "Staked " + stake + " in stage " + r.stage + ", paying \u00d7" + r.mult : r.k === "duel" ? "Staked " + stake + " in stage " + r.stage : stake + " at stake";
+        var how = r.k === "score" ? "Staked " + stake + " in stage " + r.stage + ", paying \u00d7" + r.mult : r.k === "duel" ? "Staked " + stake + " in stage " + r.stage : r.k === "deal" ? stake + " at stake" : "Staked " + stake + (r.what ? " \u00b7 " + esc(r.what) : "");
         return '<li class="' + (r.net > 0 ? "won" : r.net < 0 ? "lost" : "even") + '"><button type="button" class="lg-face" data-act="ledgerWho" data-n="' + r.n + '" aria-label="Only Player ' + r.n + '">' + faceHTML(r.n) + "</button><div><b>" + (r.n === hall.you ? "You" : "Player " + r.n) + " <i>" + LEDGER_KIND[r.k] + "</i></b><small>" + how + "<br>" + when(r.at) + "</small></div><strong>" +
           (r.net > 0 ? "Won " + r.net : r.net < 0 ? "Lost " + -r.net : "Even") + "</strong></li>";
       }).join("") + "</ol>";
@@ -2781,7 +2809,7 @@
     var total = hall.unread.table + hall.unread.whispers + hall.unread.study + hall.unread.board;
     $("menu-n").innerHTML = badge(total);
     var mark = $("mark-n");
-    if (mark) mark.textContent = (stage.room === "betting" ? hall.unread.deals : 0) || "";
+    if (mark) mark.textContent = "";
     $("menu-btn").disabled = false;
     drawBell();
     drawOnline();
@@ -3432,8 +3460,7 @@
         row("Coins", mine ? balance() : s.coins != null ? s.coins : revealed ? "Private" : "Bags not open yet") +
         row("Joined", ago(s.since)) +
         row("Last seen", mine || online[n] ? "Here now" : ago(s.seen)) +
-        row("Puzzles solved", s.solved) +
-        row("Deals made", s.deals);
+        row("Puzzles solved", s.solved);
     el.innerHTML =
       '<div class="card" role="dialog" aria-label="Player ' + n + '"><span class="card-face">' + faceHTML(n) + "</span><h2>Player " + n + (mine ? " <small>You</small>" : "") + "</h2>" + rows +
       (mine && hall.canEditFace ? '<button type="button" class="btn" data-act="editFace">Change my disguise</button>' : "") +
@@ -4371,7 +4398,7 @@
     if (!box || !v) return;
     var head = document.querySelector("#app .room-head h1");
     if (head) head.textContent = "Bet on your score";
-    if (!v.on) { ui.bet = null; return api("GET", "/api/deals").then(function (d) { ui.deals = d; drawDeal(); }); }
+    if (!v.on) { ui.bet = null; box.innerHTML = '<div class="s-card next"><i>Closed</i><p>No game is taking bets right now.' + (casinoOn() ? " The casino tables in this room are open." : "") + "</p></div>"; return; }
     if (!ui.bt) ui.bt = { step: heard("bet" + v.n) ? -1 : 0, score: null, stake: 1, ask: false };
     var b = ui.bt, out = "";
     if (b.step >= 0) {
@@ -5102,82 +5129,6 @@
     });
   }
 
-  // ----- a deal between two players -----
-
-  var CHOICE = { c: "Cooperate", b: "Betray" };
-
-  function payTable(d) {
-    function cell(key) {
-      var v = d.pay[key][0];
-      return '<b class="' + (v > 0 ? "up" : "down") + '">' + (v > 0 ? "+" : "−") + Math.abs(v) + "</b>";
-    }
-    return (
-      '<div class="pay"><span></span><i>They cooperate</i><i>They betray</i>' +
-      "<i>You cooperate</i>" + cell("cc") + cell("cb") + "<i>You betray</i>" + cell("bc") + cell("bb") + "</div>"
-    );
-  }
-
-  function drawDeal() {
-    var box = $("deal");
-    var d = ui.deals;
-    if (!box || !d) return;
-    var out = "";
-    if (ui.dealResult) {
-      var r = ui.dealResult;
-      out += '<div class="s-card ' + (r.net > 0 ? "now" : "next") + '"><i>Result</i><h2>' + (r.net > 0 ? "+" : "−") + plural(Math.abs(r.net), "coin", "coins") + "</h2><p>You chose to " + CHOICE[r.mine].toLowerCase() + ". " + who(r.with) + " chose to " + CHOICE[r.theirs].toLowerCase() + ".</p></div>";
-    }
-    out += '<div class="s-card"><i>The deal</i><p>You and one other player each stake ' + plural(d.stake, "coin", "coins") + " and secretly seal a choice. Nobody else is told the result.</p>" + payTable(d) + "</div>";
-    if (!d.open) {
-      out += '<div class="s-card next"><i>Closed</i><h2>Opens when the bags open</h2><p>You can start making deals once the bag payouts are in.</p></div>';
-    } else {
-      var pick = ui.dealPick;
-      if (pick) {
-        out += '<div class="s-card now"><i>Seal it?</i><h2>' + (pick.choice === "c" ? "Cooperate with " : "Betray ") + who(pick.n) + "</h2><p>You stake " + plural(d.stake, "coin", "coins") + ". It cannot be changed once " + (pick.id ? "sealed." : who(pick.n) + " answers.") + '</p><div class="btn-row"><button type="button" class="btn" data-act="dealSeal">Seal</button><button type="button" class="btn ghost" data-act="dealBack">Back</button></div></div>';
-      } else {
-        d.incoming.forEach(function (o) {
-          out += '<div class="s-card now"><i>Waiting for you</i><div class="deal-who"><span class="thread-face">' + faceHTML(o.from) + "</span><h2>" + who(o.from) + ' has sealed a choice</h2></div><p>Seal yours to see the result.</p><div class="btn-row"><button type="button" class="btn go" data-act="dealPick" data-id="' + o.id + '" data-n="' + o.from + '" data-c="c">Cooperate</button><button type="button" class="btn stop" data-act="dealPick" data-id="' + o.id + '" data-n="' + o.from + '" data-c="b">Betray</button></div><button type="button" class="link" data-act="dealDecline" data-id="' + o.id + '">Decline</button></div>';
-        });
-        if (d.doneToday) {
-          out += '<div class="s-card todo"><i>Done for today</i><p>One deal a day. You can make another in ' + span(Math.max(0, d.resetAt - Date.now())) + ".</p></div>";
-        } else if (d.mine) {
-          out += '<div class="s-card todo"><i>Your offer</i><div class="deal-who"><span class="thread-face">' + faceHTML(d.mine.with) + "</span><h2>Waiting for " + who(d.mine.with) + '</h2></div><p>Your choice is sealed. They must come here to answer before the day ends, or your stake comes back.</p><button type="button" class="link" data-act="dealCancel" data-id="' + d.mine.id + '">Take it back</button></div>';
-        } else if (d.balance < d.stake) {
-          out += '<div class="s-card todo"><i>Not enough coins</i><p>You hold ' + plural(d.balance, "coin", "coins") + ". A deal needs " + d.stake + ".</p></div>";
-        } else if (ui.dealTo) {
-          out += '<div class="s-card now"><i>Your choice</i><div class="deal-who"><span class="thread-face">' + faceHTML(ui.dealTo) + "</span><h2>With " + who(ui.dealTo) + '</h2></div><div class="btn-row"><button type="button" class="btn go" data-act="dealPick" data-n="' + ui.dealTo + '" data-c="c">Cooperate</button><button type="button" class="btn stop" data-act="dealPick" data-n="' + ui.dealTo + '" data-c="b">Betray</button></div><button type="button" class="link" data-act="dealBack">Choose someone else</button></div>';
-        } else {
-          out += '<div class="s-card todo"><i>Start a deal</i><p>You hold ' + plural(d.balance, "coin", "coins") + '. Choose a player.</p><div class="deal-faces">' +
-            d.players.map(function (n) { return '<button type="button" class="deal-face" data-act="dealTo" data-n="' + n + '" aria-label="Player ' + n + '">' + faceHTML(n) + "<b>" + n + "</b></button>"; }).join("") + "</div></div>";
-        }
-      }
-      if (d.past.length) {
-        out += '<div class="s-card"><i>Your deals</i>' + d.past.map(function (p) {
-          var line = p.status === "done" ? "You: " + CHOICE[p.mine].toLowerCase() + ". They: " + CHOICE[p.theirs].toLowerCase() + "." : p.status === "declined" ? "Declined." : p.status === "expired" ? "Not answered in time." : "Taken back.";
-          return '<div class="card-row"><span>' + who(p.with) + " · " + line + "</span><b>" + (p.status === "done" ? (p.net > 0 ? "+" : "−") + Math.abs(p.net) : "0") + "</b></div>";
-        }).join("") + "</div>";
-      }
-    }
-    box.innerHTML = out;
-  }
-
-  function dealSend(path, body, after) {
-    if (ui.busy) return;
-    ui.busy = true;
-    api("POST", path, body)
-      .then(function (d) {
-        ui.deals = d;
-        ui.dealPick = null;
-        ui.dealTo = 0;
-        ui.dealResult = d.result || null;
-        hall = null;
-        if (after) after(d);
-        return loadHall();
-      })
-      .then(drawDeal)
-      .catch(function (err) { toast(err.message); ui.dealPick = null; drawDeal(); })
-      .then(function () { ui.busy = false; });
-  }
-
   // ----- the sky: sixteen stars -----
 
   var STARS = [[62, 190], [112, 140], [176, 168], [226, 118], [292, 150], [346, 112], [318, 222], [252, 262], [196, 320], [134, 288], [80, 352], [146, 414], [222, 440], [286, 394], [338, 458], [262, 520]];
@@ -5410,6 +5361,7 @@
     lastKey = key;
     clearTimers();
     if (ui.mazeUI && id !== "maze") { ui.mazeUI.destroy(); ui.mazeUI = null; }
+    if (ui.casinoUI) { ui.casinoUI.destroy(); ui.casinoUI = null; }
     mount(id);
   }
 
@@ -5587,12 +5539,6 @@
     else if (name === "cardClose") { ui.card = 0; $("card").hidden = true; }
     else if (name.indexOf("bt") === 0) betAct(name, el);
     else if (name.indexOf("tr") === 0 && name.length > 2 && name.charAt(2) === name.charAt(2).toUpperCase()) treasuryAct(name, el);
-    else if (name === "dealTo") { ui.dealTo = Number(el.getAttribute("data-n")); drawDeal(); }
-    else if (name === "dealPick") { ui.dealPick = { id: Number(el.getAttribute("data-id")) || 0, n: Number(el.getAttribute("data-n")), choice: el.getAttribute("data-c") }; drawDeal(); }
-    else if (name === "dealBack") { ui.dealPick = null; ui.dealTo = 0; drawDeal(); }
-    else if (name === "dealSeal") { var dp = ui.dealPick; if (dp) dealSend(dp.id ? "/api/deal/answer" : "/api/deal", dp.id ? { id: dp.id, choice: dp.choice } : { to: dp.n, choice: dp.choice }); }
-    else if (name === "dealDecline") dealSend("/api/deal/answer", { id: Number(el.getAttribute("data-id")), decline: true });
-    else if (name === "dealCancel") dealSend("/api/deal/answer", { id: Number(el.getAttribute("data-id")), cancel: true });
     else if (name === "menu") setMenu($("menu").hidden);
     else if (name === "bell") setMenu(true, "bell");
     else if (name === "online") setMenu(true, "online");
@@ -5868,32 +5814,6 @@
     };
   }
 
-  function demoDeals(path, body) {
-    var d = demoHallStore();
-    var deals = d.deals;
-    var pay = { cc: [1, 1], cb: [-2, 2], bc: [2, -2], bb: [-1, -1] };
-    var result = null;
-    if (path === "/api/deal") deals.mine = { id: 2, with: body.to };
-    else if (path === "/api/deal/answer") {
-      if (body.cancel) deals.mine = null;
-      else if (body.decline) deals.incoming = [];
-      else {
-        var theirs = "b"; // in the preview, Player 9 betrays
-        var net = pay[theirs + body.choice][1];
-        d.extra += net;
-        deals.past.unshift({ id: body.id, with: 9, status: "done", mine: body.choice, theirs: theirs, net: net, at: Date.now() });
-        deals.incoming = [];
-        deals.doneToday = true;
-        result = { with: 9, mine: body.choice, theirs: theirs, net: net };
-      }
-    }
-    var open = me.phase === "revealed";
-    return {
-      open: open, stake: 2, pay: pay, balance: open ? me.coins + d.extra : null, doneToday: deals.doneToday, resetAt: Date.now() + (5 * 60 + 12) * 60000,
-      mine: deals.mine, incoming: open ? deals.incoming : [], players: d.seats.filter(function (s) { return s.avatar && s.number !== me.number; }).map(function (s) { return s.number; }),
-      past: deals.past, result: result || undefined,
-    };
-  }
 
   // The preview's Night 1. The same vaults and the same rules as the real one, with made-up choices for the others.
   // Sample contents for the preview only. The real vaults are held by the server and are different.
@@ -6076,7 +5996,7 @@
     else if (path === "/api/seen") me.state = "hall";
     else if (path === "/api/hall") out = demoHall();
     else if (path === "/api/puzzle") out = demoPuzzle(method, body);
-    else if (path === "/api/deals" || path === "/api/deal" || path === "/api/deal/answer") out = demoDeals(path, body);
+    else if (path.indexOf("/api/casino") === 0) out = { on: false, coins: 0, left: 0, perDay: 10, max: 3, hand: null };
     else if (path === "/api/doorlog") out = demoDoors();
     else if (path.indexOf("/api/night") === 0) out = demoNight(method, path, body);
     else if (path === "/api/bet") out = demoBet(method, body);

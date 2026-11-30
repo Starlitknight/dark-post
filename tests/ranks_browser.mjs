@@ -6,6 +6,8 @@ let failed = 0; const ok = (label, cond) => { console.log((cond ? "PASS  " : "FA
 const call = async (method, path, body, headers = {}) => { const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }); return Object.assign(await r.json().catch(() => ({})), { http: r.status, cookie: r.headers.get("set-cookie") }); };
 const login = await call("POST", "/api/host/login", { passphrase: "lantern-walk-seven" });
 const host = { Cookie: login.cookie.split(";")[0] };
+// the betting room is a casino now; the deals it used to take are this test's history, and only a test server makes them
+await call("POST", "/api/host/casino/rig", { deals: true }, host);
 await call("POST", "/api/host/invites", { names: Array.from({ length: 16 }, (_, i) => "Guest " + (i + 1)) }, host);
 await call("POST", "/api/host/settings", { opensAt: new Date(Date.now() + 864e5).toISOString() }, host);
 const tokens = (await call("GET", "/api/host/state", null, host)).invites.map((i) => i.token);
@@ -98,7 +100,7 @@ pod = await page.$$eval("#ranks .rk-col", (els) => els.map((e) => e.querySelecto
 ok("the podium: Players 6 and 15 level in first on +2 coins, Player 1 third on +1 coin", pod.join(" ; ") === "Player 15|+2 coins|1 ; Player 6|+2 coins|1 ; Player 1|+1 coin|3");
 list = await page.$$eval("#ranks .rk-list li", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
 ok("losses are shown as losses, at the foot of the board", list.length === 7 && list[0] === "3 Player 3 +1 coin" && list[3] === "7 Player 4 −1 coin" && list[6] === "9 Player 13 −2 coins");
-ok("a player who has not bet has no place, and is listed apart", /Your place —/.test(await text("#ranks .rk-you")) && (await text("#ranks .rk-h")).toUpperCase() === "NO BET OR DEAL YET" && (await page.$$eval("#ranks .rk-rest span", (els) => els.map((e) => e.textContent).join(" "))) === "P2 You P7 P9 P12 P14");
+ok("a player who has not bet has no place, and is listed apart", /Your place —/.test(await text("#ranks .rk-you")) && (await text("#ranks .rk-h")).toUpperCase() === "NO BET YET" && (await page.$$eval("#ranks .rk-rest span", (els) => els.map((e) => e.textContent).join(" "))) === "P2 You P7 P9 P12 P14");
 await page.screenshot({ path: SH + "/4-betting-board.png" });
 await page.screenshot({ path: SH + "/4-betting-board-full.png", fullPage: true });
 await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
@@ -115,7 +117,7 @@ ok("a line reads: who, the kind of bet, the stake, the day and time, and the res
 if (!lines.some((l) => /^won\|Player 6 Deal/i.test(l))) console.log(lines.slice(0, 3));
 await page.screenshot({ path: SH + "/5-ledger.png" });
 await page.evaluate(() => document.querySelector('#ledger .lg-face[data-n="6"]').click()); await sleep(500);
-ok("tapping a face shows only that player, with what they are up or down in all", (await page.$$("#ledger .lg-list li")).length === 1 && /Player 6’s bets and deals \+2/.test(await text("#ledger .standing-balance")));
+ok("tapping a face shows only that player, with what they are up or down in all", (await page.$$("#ledger .lg-list li")).length === 1 && /Player 6’s bets \+2/.test(await text("#ledger .standing-balance")));
 await page.screenshot({ path: SH + "/6-ledger-one.png" });
 await page.evaluate(() => document.querySelector("#ledger .lg-all").click()); await sleep(500);
 ok("and back to everyone", (await page.$$("#ledger .lg-list li")).length === 10);
@@ -123,7 +125,7 @@ await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
 await page.evaluate(() => document.querySelector("#world .rank-wall").click()); await sleep(1200);
 ok("the leaderboard leads to the ledger", !!(await page.$('#ranks [data-act="ledgerOpen"]')));
 await page.evaluate(() => document.querySelector("#ranks .rk-col.rk-1").click()); await sleep(1200);
-ok("and a player on it opens the ledger at their own bets", (await scene()) === "betledger" && /Player 6’s bets and deals \+2/.test(await text("#ledger .standing-balance")));
+ok("and a player on it opens the ledger at their own bets", (await scene()) === "betledger" && /Player 6’s bets \+2/.test(await text("#ledger .standing-balance")));
 await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
 
 // ---- players who are out: off the boards, and marked ----
@@ -134,7 +136,7 @@ ok("the server marks who is out on both boards", b.puzzle.filter((r) => r.o).map
 await page.evaluate(() => document.querySelector("#world .rank-wall").click()); await sleep(1500);
 pod = await page.$$eval("#ranks .rk-col", (els) => els.map((e) => e.querySelector("b").textContent + "|" + e.querySelector("small").textContent + "|" + e.querySelector("i").textContent));
 ok("an eliminated player holds no place: Player 15 leaves the top of the betting board", pod.join(" ; ") === "Player 1|+1 coin|2 ; Player 6|+2 coins|1 ; Player 3|+1 coin|2");
-ok("they are listed below as eliminated, with what they had", (await page.$$eval("#ranks .rk-h", (els) => els.map((e) => e.textContent).join("|"))) === "No bet or deal yet|Eliminated" && (await page.$$eval("#ranks .rk-rest.gone span", (els) => els.map((e) => e.textContent).join(" "))) === "P15+2 coins P12" && (await page.$$eval("#ranks .rk-rest:not(.gone) span", (els) => els.map((e) => e.textContent).join(" "))) === "P2 You P7 P9 P14");
+ok("they are listed below as eliminated, with what they had", (await page.$$eval("#ranks .rk-h", (els) => els.map((e) => e.textContent).join("|"))) === "No bet yet|Eliminated" && (await page.$$eval("#ranks .rk-rest.gone span", (els) => els.map((e) => e.textContent).join(" "))) === "P15+2 coins P12" && (await page.$$eval("#ranks .rk-rest:not(.gone) span", (els) => els.map((e) => e.textContent).join(" "))) === "P2 You P7 P9 P14");
 await page.evaluate(() => document.querySelector("#ranks").scrollIntoView({ block: "end" })); await sleep(300);
 await page.screenshot({ path: SH + "/7-eliminated.png", fullPage: true });
 await tryClick('.room-head [data-act="hall"]'); await sleep(1500);

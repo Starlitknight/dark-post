@@ -354,7 +354,7 @@
     run(api("POST", "/api/host/puzzle", { next: true, kind: "truth" }), "AI among us has started.");
   });
   $("betting-open").addEventListener("change", function () {
-    run(api("POST", "/api/host/settings", { bettingOpen: this.checked }), this.checked ? "The betting room is open." : "The betting room is closed.");
+    run(api("POST", "/api/host/settings", { bettingOpen: this.checked }), this.checked ? "The casino is open." : "The casino is closed.");
   });
 
   $("night").addEventListener("click", function (e) {
@@ -553,15 +553,27 @@
           "Every player gets the same puzzle, so the answer is the same for all of them. Three tries each.</p>";
       }
       if (document.activeElement !== $("puzzle-hold")) $("puzzle-hold").checked = !!a.puzzle.held;
-      var waitingDeals = a.deals.filter(function (d) { return d.status === "open"; }).length;
-      out += "<h3>Deals</h3>";
-      if (!a.deals.length) out += '<p class="table-empty">No deals yet.</p>';
-      else {
-        out += '<p class="help">' + (waitingDeals ? waitingDeals + " waiting for an answer." : "None waiting.") + '</p><details class="archive" data-k="deals"><summary>Archive: all ' + a.deals.length + ' deals</summary><table class="table"><thead><tr><th>When</th><th>Offered by</th><th>To</th><th>Result</th></tr></thead><tbody>' +
+      // the casino in the betting room: what the house has taken, by player, and the latest plays
+      var cz = a.casino, GAME = { roulette: "Roulette", slots: "Slot machine", blackjack: "Blackjack" };
+      if (cz) {
+        out += "<h3>The casino</h3>" + '<div class="night-box"><p><b>' + (cz.on ? "The casino is open." : cz.room ? "The casino is shut while The Ladder takes bets." : "The casino is closed.") + "</b> Roulette, blackjack and a slot machine, at a casino\u2019s odds. Each player may make " + cz.perDay + " plays a day, of up to " + cz.max + " coins (1 coin on a single number at roulette). " +
+          (cz.plays ? cz.plays + (cz.plays === 1 ? " play" : " plays") + " so far. The house is " + (cz.house >= 0 ? "up " + cz.house : "down " + -cz.house) + (Math.abs(cz.house) === 1 ? " coin." : " coins.") : "Nobody has played yet.") + "</p>" +
+          '<button type="button" class="link" data-casino="' + (cz.room ? "close" : "open") + '">' + (cz.room ? "Close the casino" : "Open the casino") + "</button></div>";
+        if (cz.players.length) {
+          out += '<table class="table"><thead><tr><th>Player</th><th>Plays</th><th>Today</th><th>Won or lost</th></tr></thead><tbody>' + cz.players.map(function (p) {
+            return "<tr><td>" + esc(hwho(p.n)) + "</td><td>" + p.plays + "</td><td>" + p.today + " of " + cz.perDay + '</td><td class="num">' + signed(p.net) + "</td></tr>";
+          }).join("") + "</tbody></table>" +
+            '<details class="archive" data-k="casino"><summary>The latest ' + cz.recent.length + (cz.recent.length === 1 ? " play" : " plays") + "</summary>" + cz.recent.map(function (c) {
+              return "<div>" + esc(htime(c.at)) + " \u00b7 <b>" + esc(hwho(c.n)) + "</b> \u00b7 " + esc(GAME[c.k] || c.k) + ", " + c.stake + (c.stake === 1 ? " coin" : " coins") + ". " + esc(c.what) + " <b>" + signed(c.net) + "</b></div>";
+            }).join("") + "</details>";
+        }
+      }
+      // deals between two players were the room's game before it became a casino: kept as a record
+      if (a.deals.length) {
+        out += '<details class="archive" data-k="deals"><summary>Archive: the ' + a.deals.length + ' deals made before the casino</summary><table class="table"><thead><tr><th>When</th><th>Offered by</th><th>To</th><th>Result</th></tr></thead><tbody>' +
           a.deals.map(function (d) {
             var result = d.status === "done"
               ? "Player " + d.a + " " + WORD[d.aChoice] + " (" + signed(d.aNet) + "). Player " + d.b + " " + WORD[d.bChoice] + " (" + signed(d.bNet) + ")."
-              : d.status === "open" ? "Waiting. Player " + d.a + " sealed: " + (d.aChoice === "c" ? "cooperate" : "betray") + "."
               : d.status === "cancelled" ? "Taken back." : d.status === "declined" ? "Declined." : "Ran out of time.";
             return "<tr><td>" + esc(htime(d.at)) + "</td><td>" + esc(hwho(d.a)) + "</td><td>" + esc(hwho(d.b)) + "</td><td>" + esc(result) + "</td></tr>";
           }).join("") + "</tbody></table></details>";
@@ -598,7 +610,7 @@
     var out = '<p class="board-sum"><b>' + here + "</b> in the house · <b>" + live + "</b> connected now · <b>" + ghosts.length + '</b> not here yet</p><div class="board-grid">';
     BOARD_ROOMS.forEach(function (id) {
       var R = W.ROOMS[id], list = inRoom[id] || [];
-      out += '<div class="board-room' + (id === "hall" ? " wide" : "") + '"><div class="board-map" style="aspect-ratio: ' + R.w + " / " + R.h + "; background-image: url(/art/rooms/" + id + '.webp)">' +
+      out += '<div class="board-room' + (id === "hall" ? " wide" : "") + '"><div class="board-map" style="aspect-ratio: ' + R.w + " / " + R.h + "; background-image: url(/art/rooms/" + (id === "betting" ? "betting-casino" : id) + '.webp)">' +
         (id !== "hall" ? "" : ghosts.map(function (n) {
           var m = W.marker(n);
           return '<span class="board-pin ghost" style="left: ' + (m[0] / R.w * 100).toFixed(1) + "%; top: " + (m[1] / R.h * 100).toFixed(1) + '%" title="' + (arriving[n] ? esc(arriving[n]) + ", still in the opening" : "Nobody has this place yet") + '">' +
@@ -1056,6 +1068,14 @@
     api("POST", "/api/host/night/" + what, {})
       .then(function () { toast(what === "end" ? "The vaults are closed." : "The night was undone."); return refresh(); })
       .catch(function (err) { toast(err.message); });
+  });
+
+  $("activity").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-casino]");
+    if (!b) return;
+    var open = b.getAttribute("data-casino") === "open";
+    if (!window.confirm(open ? "Open the casino? Players can bet their coins at roulette, blackjack and the slot machine." : "Close the casino? A hand of blackjack already dealt can still be played out.")) return;
+    run(api("POST", "/api/host/settings", { bettingOpen: open }), open ? "The casino is open." : "The casino is closed.").then(function () { $("betting-open").checked = open; });
   });
 
   $("coins-form").addEventListener("submit", function (e) {

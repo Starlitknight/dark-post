@@ -172,7 +172,7 @@ const walk = async (to, title) => {
 // The arena, the betting room and the shop are closed: a member of staff says so, and there is nothing to press.
 // The puzzle room is open: its attendant offers today's puzzle, and solving it pays.
 const talk = () => page.evaluate(() => { const b = document.getElementById("npc-talk"); return b && !b.hidden ? b.innerText.replace(/\s+/g, " ") : ""; });
-const closed = { arena: "GM is preparing the next game", betting: "closed for bets right now" };
+const closed = { arena: "GM is preparing the next game", betting: "casino is closed right now" };
 for (const [id, title] of [["arena", "The arena"], ["puzzle", "Puzzle room"], ["betting", "Betting room"], ["studio", "Broadcast room"], ["gallery", "Gallery"], ["shop", "The shop"]]) {
   const got = await walk(id, title);
   if (got && closed[id]) {
