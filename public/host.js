@@ -568,7 +568,7 @@
       }
       setKeepingOpen($("activity"), out);
       drawBoard(a.board);
-      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps); drawMaze(a.maze); drawClockTower(a.clock);
+      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps); drawMaze(a.maze); drawGhosts(a.ghosts); drawClockTower(a.clock);
     }).catch(function () {});
   }
 
@@ -780,6 +780,23 @@
       var body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
       if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
       api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
+    };
+  }
+
+  // ----- ghosts: the last words of players who are out -----
+  function drawGhosts(list) {
+    var box = $("ghosts-box");
+    if (!box || !list) return;
+    box.innerHTML = !list.length ? '<p class="empty">Nobody is out yet.</p>' : '<table class="table"><tbody>' + list.map(function (g) {
+      return "<tr><td><b>" + esc(hwho(g.n)) + "</b><small>Out in Game " + g.game + "</small></td><td>" + (g.text ? "\u201C" + esc(g.text) + "\u201D<small>" + esc(new Date(g.at).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET") + "</small>" : "<small>No last words yet</small>") + "</td><td>" +
+        (g.text ? '<button type="button" class="link quiet" data-ghost="' + g.n + '">Erase</button>' : "") + "</td></tr>";
+    }).join("") + "</tbody></table>";
+    box.onclick = function (e) {
+      var b = e.target.closest("[data-ghost]");
+      if (!b) return;
+      var n = Number(b.getAttribute("data-ghost"));
+      if (!window.confirm("Erase " + hwho(n) + "\u2019s last words? They disappear for everyone, and that player can write them again.")) return;
+      api("POST", "/api/host/lastwords", { number: n }).then(function () { toast("Erased."); return refresh(); }).catch(function (err) { toast(err.message); });
     };
   }
 

@@ -556,7 +556,7 @@ check("the vaults are shut after the match", open_vaults(H, 1, 2)[0] == 409 and 
 check("the player who is out is marked out for everyone", me(G)["out"] == 1 and seat_of(A, nG).get("out") == 1 and hall_of(G)["out"] == 1 and seat_of(A, nA).get("out") is None)
 status, body, _ = say(G, "table", "I was robbed.")
 check("a player who is out cannot broadcast, message, deal or solve", status == 403 and say(G, "whisper", "psst", **{"with": nA})[0] == 403 and call("POST", "/api/deal", {"to": numbers[8], "choice": "c"}, seat(G))[0] == 403 and call("POST", "/api/puzzle", {"answer": "1"}, seat(G))[0] == 403)
-check("but can still ask the GM, and still look around", say(G, "study", "Can I watch?")[0] == 200 and call("GET", "/api/hall", cookies=seat(G))[0] == 200 and walk(G, "sky", 600, 600) == 200)
+check("a ghost speaks to nobody, the GM included, but can still look around and walk", say(G, "study", "Can I watch?")[0] == 403 and call("GET", "/api/hall", cookies=seat(G))[0] == 200 and walk(G, "sky", 600, 600) == 200)
 check("nobody can message or deal with a player who is out", say(H, "whisper", "sorry", **{"with": nG})[0] == 400 and nG not in call("GET", "/api/deals", cookies=seat(H))[1]["players"])
 
 status, body, _ = call("POST", "/api/host/night/reset", {}, host)

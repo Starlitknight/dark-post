@@ -32,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "maze", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -985,7 +985,7 @@
       html: function () {
         return roomHTML("table", PLACES.table.title, "", "hall")
           .replace('class="screen room"', 'class="screen room readonly"')
-          .replace("</section>", '<div class="page-foot broadcast-foot"><p>Walk to the broadcast room to speak to everyone.</p><button type="button" class="link" data-act="go" data-scene="board">GM notices</button></div></section>');
+          .replace("</section>", '<div class="page-foot broadcast-foot">' + (ghost() ? "" : "<p>Walk to the broadcast room to speak to everyone.</p>") + '<button type="button" class="link" data-act="go" data-scene="board">GM notices</button></div></section>');
       },
       mount: function () {
         openRoom({ room: "table", key: "table", empty: "Nobody has broadcast yet." }, ["Every player can read these broadcasts."]);
@@ -1230,6 +1230,21 @@
       },
       mount: function () {
         (hall ? Promise.resolve() : loadHall()).then(function () { return api("GET", "/api/maze"); }).then(drawMaze).catch(function (err) { toast(err.message); });
+      },
+    },
+
+    // Last words: a player who is out leaves one line, then is a ghost.
+    lastwords: {
+      html: function () {
+        return (
+          '<section class="screen room page" style="--place: #9fb7e8">' + backdrop("hall") +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">← Back</button><h1>Last words</h1></header>' +
+          '<div class="sched" id="lw"></div></section>'
+        );
+      },
+      mount: function () {
+        ui.lwAsk = false;
+        (hall ? Promise.resolve() : loadHall()).then(drawLastWords).catch(function (err) { toast(err.message); });
       },
     },
 
@@ -1933,7 +1948,7 @@
       if (!spriteMemo[key]) spriteMemo[key] = AV.sprite(s.avatar, n);
       out +=
         '<button type="button" class="actor' + (n === hall.you ? " me" : "") + '" data-act="actor" data-n="' + n + '" aria-label="' + (n === hall.you ? "You, Player " : "Player ") + n + '">' +
-        '<span class="actor-tag"></span><span class="actor-fig">' + spriteMemo[key] + "</span></button>";
+        '<span class="actor-tag"></span><span class="last-say" hidden></span><span class="actor-fig">' + spriteMemo[key] + "</span></button>";
     });
     // the Gamemaster, when the GM has walked into this room: a figure of their own, not a player and not staff
     if (spots[0] && spots[0][0] === stage.room) {
@@ -1969,6 +1984,14 @@
         (mine ? "You" : s.number) + (s.coins != null ? "<i>" + s.coins + "</i>" : "") + (unreadFrom[s.number] ? "<b>" + unreadFrom[s.number] + "</b>" : "");
       a.el.classList.toggle("away", !mine && !online[s.number]);
       a.el.classList.toggle("gone", !!s.out);
+      // eliminated: a ghost, with their last words over their head for the rest of the game
+      a.el.classList.toggle("ghost", s.out > 0);
+      var say = a.el.querySelector(".last-say");
+      if (say) {
+        var words = s.out > 0 && s.words ? "\u201C" + s.words + "\u201D" : "";
+        if (say.textContent !== words) say.textContent = words;
+        say.hidden = !words;
+      }
     });
   }
 
@@ -2210,6 +2233,7 @@
       if (tz.slot >= 0 && !tz.solved) out.push({ key: "trsolve", title: "Solve your puzzle for the treasury", sub: "It hides one letter of the passcode. " + tz.found + " of " + tz.of + " letters found so far.", walk: "Walk to the puzzle room." });
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
+    if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
     if (mazeOn() && !hall.maze.locked && !hall.maze.touched) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
     if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
@@ -2608,6 +2632,8 @@
     }
     // a night has ended and this player has not watched the result yet
     if (hall.night && hall.night.unseen && ui.scene !== "vreveal") return go("vreveal");
+    // out of the game, with last words still to leave: taken there once
+    if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega) { ui.lwShown = true; return go("lastwords"); }
     // a game has begun and this player has not been told yet
     if (nightCall()) return go("gamecall");
     // a night started or ended while this player stood in the arena or the shop: redraw the room
@@ -2822,9 +2848,14 @@
     tellMove(stage.room, a.path[a.path.length - 1], "m");
   }
 
+  function ghost() { return !!(hall && hall.out > 0); }
   function approach(n) {
     var other = actors[n], a = actors[hall.you];
     if (!other || !a) return;
+    // a ghost speaks to nobody, and nobody speaks to a ghost
+    if (ghost()) return toast("You are a ghost. You cannot speak to anyone.");
+    var seat = seatOf(n);
+    if (seat && seat.out > 0) return toast("Player " + n + " is out of the game." + (seat.words ? " Their last words: \u201C" + seat.words + "\u201D" : " A ghost cannot be spoken to."));
     var dx = a.x - other.x, dy = a.y - other.y;
     var d = Math.hypot(dx, dy) || 1;
     walkTo([other.x + (dx / d) * 50, other.y + (dy / d) * 34], function () {
@@ -3047,15 +3078,18 @@
     // 8. what comes next
     function next() {
       var left = m.table.length - (res.out != null ? 1 : 0), canBuild = mazeOn() && !hall.maze.locked && res.out !== you;
+      var lastDue = !!(hall && hall.lastWords && hall.lastWords.due);
       var hedge = "", cells = ["00", "40", "21", "41", "02", "12", "42", "03", "13", "04", "14", "24", "34"];
       cells.forEach(function (c, i) { hedge += '<rect x="' + (Number(c[0]) * 22 + 1) + '" y="' + (Number(c[1]) * 22 + 1) + '" width="20" height="20" rx="5" style="animation-delay:' + (0.5 + i * 0.07).toFixed(2) + 's"/>'; });
       body.innerHTML = '<div class="fn-next"><i>Next</i><h1>Game ' + (v.n + 1) + "</h1><h2>The Labyrinth</h2>" +
         '<svg class="fn-maze" viewBox="0 0 110 110" aria-hidden="true"><rect width="110" height="110" rx="10" fill="#15130f"/><g class="fn-hedges">' + hedge + '</g><path id="fn-way" d="M-6 33H33V11H77V55H55V77H99V99H116" fill="none" stroke="#f3d98f" stroke-opacity=".28" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"/>' +
         '<circle r="9" fill="#ffd36a" opacity=".3"><animateMotion dur="5s" repeatCount="indefinite" path="M-6 33H33V11H77V55H55V77H99V99H116"/></circle><circle r="3.6" fill="#ffe9a8"><animateMotion dur="5s" repeatCount="indefinite" path="M-6 33H33V11H77V55H55V77H99V99H116"/></circle></svg>' +
         '<p>will begin shortly<span class="fn-dots"><b>.</b><b>.</b><b>.</b></span></p><small>' + plural(left, "player remains", "players remain") + ". One giant hedge maze, built by all of you, run alone in the dark.</small>" +
-        '<div class="mg-foot" style="--d:1.6s">' + (canBuild ? '<button type="button" class="btn" id="fn-zone">Build your zone</button>' : "") + '<button type="button" class="btn' + (canBuild ? " ghost" : "") + '" id="mega-done">Close</button></div></div>';
+        '<div class="mg-foot" style="--d:1.6s">' + (canBuild ? '<button type="button" class="btn" id="fn-zone">Build your zone</button>' : lastDue ? '<button type="button" class="btn" id="fn-words">Leave your last words</button>' : "") + '<button type="button" class="btn' + (canBuild || lastDue ? " ghost" : "") + '" id="mega-done">Close</button></div></div>';
       var z = box.querySelector("#fn-zone");
       if (z) z.onclick = function () { close(); go("maze"); };
+      var lw = box.querySelector("#fn-words");
+      if (lw) lw.onclick = function () { close(); ui.lwShown = true; go("lastwords"); };
       box.querySelector("#mega-done").onclick = function () { close(); };
       box.querySelector("#mega-skip").style.display = "none";
     }
@@ -3253,7 +3287,8 @@
     function row(label, value) { return '<div class="card-row"><span>' + label + "</span><b>" + value + "</b></div>"; }
     var rows = !s.avatar
       ? row("Status", "Not here yet")
-      : row("Status", s.out < 0 ? "Resigned. Watching." : s.out ? "Out in Game " + s.out : "In the game") +
+      : row("Status", s.out < 0 ? "Resigned. Watching." : s.out ? "Out in Game " + s.out + ". A ghost." : "In the game") +
+        (s.out > 0 && s.words ? row("Last words", "\u201C" + esc(s.words) + "\u201D") : "") +
         row("Coins", mine ? balance() : s.coins != null ? s.coins : revealed ? "Private" : "Bags not open yet") +
         row("Joined", ago(s.since)) +
         row("Last seen", mine || online[n] ? "Here now" : ago(s.seen)) +
@@ -3262,7 +3297,7 @@
     el.innerHTML =
       '<div class="card" role="dialog" aria-label="Player ' + n + '"><span class="card-face">' + faceHTML(n) + "</span><h2>Player " + n + (mine ? " <small>You</small>" : "") + "</h2>" + rows +
       (mine && hall.canEditFace ? '<button type="button" class="btn" data-act="editFace">Change my disguise</button>' : "") +
-      (s.avatar && !mine ? '<button type="button" class="btn" data-act="seat" data-n="' + n + '">Message Player ' + n + "</button>" : "") +
+      (s.avatar && !mine && !s.out && !hall.out ? '<button type="button" class="btn" data-act="seat" data-n="' + n + '">Message Player ' + n + "</button>" : "") +
       '<button type="button" class="btn ghost" data-act="cardClose">Close</button></div>';
     el.hidden = false;
   }
@@ -4869,6 +4904,42 @@
       .then(function () { ui.busy = false; });
   }
 
+  // ----- last words: one line from a player who is out, then silence -----
+  function drawLastWords() {
+    var box = $("lw");
+    if (!box || !hall) return;
+    var lw = hall.lastWords;
+    var fig = function (text) {
+      return '<div class="lw-stage"><div class="lw-ghost"><span class="last-say"' + (text ? "" : " hidden") + ' id="lw-say">' + (text ? "\u201C" + esc(text) + "\u201D" : "") + '</span><span class="actor-fig">' + (me && me.avatar ? AV.sprite(me.avatar, me.number) : "") + "</span></div></div>";
+    };
+    if (!lw) {
+      box.innerHTML = '<div class="ts-head"><i>Last words</i><h2>Not for you</h2><p>Only a player who is out of the game leaves last words.</p></div>';
+      return;
+    }
+    if (!lw.due) {
+      box.innerHTML = '<div class="ts-head lw-head"><i>Out of the game</i><h2>Your last words are carved</h2><p>Everyone reads them over your head for the rest of the game. You are a ghost now: you can walk the estate and watch. You cannot speak to anyone.</p></div>' + fig(lw.text) +
+        '<button type="button" class="btn" data-act="hall">Walk the estate</button>';
+      return;
+    }
+    var text = ui.lwText || "";
+    if (ui.lwAsk) {
+      box.innerHTML = '<div class="ts-head lw-head"><i>Out of the game</i><h2>Carve these words?</h2><p>They cannot be changed. After this you cannot speak to anyone.</p></div>' + fig(text) +
+        '<div class="btn-row"><button type="button" class="btn" data-act="lwYes">Carve them</button><button type="button" class="btn ghost" data-act="lwBack">Go back</button></div>';
+      return;
+    }
+    box.innerHTML = '<div class="ts-head lw-head"><i>Out of the game</i><h2>Your last words</h2><p>One line. It stays over your head for the rest of the game, for everyone to read. After it you are a ghost: you can walk the estate and watch, but you cannot speak to anyone.</p></div>' + fig(text) +
+      '<div class="lw-write"><input type="text" id="lw-in" maxlength="' + lw.max + '" autocomplete="off" enterkeyhint="done" placeholder="Your last words" aria-label="Your last words" value="' + esc(text) + '"><span id="lw-count">' + text.length + " / " + lw.max + "</span></div>" +
+      '<button type="button" class="btn" data-act="lwAsk" id="lw-go"' + (text.trim() ? "" : " disabled") + ">Carve them</button>";
+    var input = $("lw-in");
+    input.oninput = function () {
+      ui.lwText = input.value.replace(/\s+/g, " ").slice(0, lw.max);
+      var say = $("lw-say"), t = ui.lwText.trim();
+      say.textContent = t ? "\u201C" + t + "\u201D" : ""; say.hidden = !t;
+      $("lw-count").textContent = ui.lwText.length + " / " + lw.max;
+      $("lw-go").disabled = !t;
+    };
+  }
+
   // ----- the maze workshop: Game 2, The Labyrinth -----
   function mazeOn() { return !!(hall && hall.maze && hall.maze.on && !hall.out); }
 
@@ -5065,8 +5136,9 @@
       "<h1>" + esc(title) + "</h1>" + (faceOf != null ? '<span class="head-face" id="head-face"></span>' : "") + "</header>" +
       sayHTML() +
       '<div class="msgs" id="msgs" aria-live="polite"></div>' +
+      (ghost() ? '<div class="composer mute" id="composer"><p>You are a ghost. You can read, but you cannot speak to anyone.</p></div></section>' :
       '<div class="composer" id="composer"><input type="text" id="msg" maxlength="600" autocomplete="off" enterkeyhint="send" placeholder="' + esc(placeholder) + '" aria-label="' + esc(placeholder) + '">' +
-      '<button type="button" class="btn send" id="msg-send">Send</button></div></section>'
+      '<button type="button" class="btn send" id="msg-send">Send</button></div></section>')
     );
   }
 
@@ -5142,6 +5214,7 @@
         .catch(function (err) { toast(err.message); })
         .then(function () { mine.sending = false; });
     }
+    if (!$("msg")) return; // a ghost has no box to write in
     $("msg-send").addEventListener("click", sendNow);
     $("msg").addEventListener("keydown", function (event) {
       if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); sendNow(); }
@@ -5339,6 +5412,10 @@
     else if (name === "clockSet") clockSolve();
     else if (name === "trapBuy") trapsSend("/api/traps/buy", { kind: el.getAttribute("data-k") });
     else if (name === "mazeGo") go("maze");
+    else if (name === "lwAsk" || name === "lwBack") { ui.lwAsk = name === "lwAsk"; drawLastWords(); }
+    else if (name === "lwYes") {
+      api("POST", "/api/lastwords", { text: ui.lwText || "" }).then(function () { ui.lwAsk = false; toast("Your last words are carved."); return loadHall(); }).then(drawLastWords).catch(function (err) { ui.lwAsk = false; toast(err.message); drawLastWords(); });
+    }
     else if (name === "trapBack") trapsSend("/api/traps/return", { i: Number(el.getAttribute("data-i")) });
     else if (name === "clueBuy") {
       if (ui.busy) return;

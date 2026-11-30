@@ -1165,3 +1165,27 @@ body, body.desk { transition:none; }
 @keyframes fn-dot { 0%, 100% { opacity:.2; } 40% { opacity:1; } }
 #mega .fn-next small { display:block; max-width:300px; margin:10px auto 0; font:500 13.5px/1.45 var(--body, sans-serif); color:#c9cdc4; animation:mg-rise .5s ease-out 1.3s both; }
 #mega .fn-next .mg-foot { margin-top:22px; }
+
+/* ----- ghosts and their last words: a player who is out walks the estate, pale, and speaks to nobody ----- */
+.actor.ghost .sprite { filter:grayscale(.7) brightness(1.45) sepia(.25) hue-rotate(175deg) saturate(1.3); opacity:.5; }
+.actor.ghost .actor-fig { animation:ghost-float 3.4s ease-in-out infinite; }
+.actor.ghost.flip .actor-fig { animation-name:ghost-float-flip; }
+.actor.ghost .actor-tag { background:rgba(159,183,232,.9); border-color:#cfe0ff; color:#0c1220; }
+.actor.ghost.me .actor-tag { background:#cfe0ff; border-color:#fff; color:#0c1220; }
+@keyframes ghost-float { 0%, 100% { transform:translateY(0); } 50% { transform:translateY(-5px); } }
+@keyframes ghost-float-flip { 0%, 100% { transform:scaleX(-1) translateY(0); } 50% { transform:scaleX(-1) translateY(-5px); } }
+#app .last-say { position:absolute; left:50%; bottom:calc(100% + 30px * var(--unzoom, 1)); transform:translateX(-50%) scale(var(--unzoom, 1)); transform-origin:50% 100%; width:max-content; max-width:190px; padding:8px 11px 9px; border-radius:12px; background:rgba(222,233,255,.94); color:#10162a; font:italic 600 13px/1.3 var(--sans); letter-spacing:0; text-transform:none; text-align:center; white-space:normal; overflow-wrap:anywhere; box-shadow:0 4px 14px #000a, 0 0 18px #9fb7e855; pointer-events:none; z-index:5; }
+#app .last-say::after { content:""; position:absolute; left:50%; top:100%; margin-left:-7px; border:7px solid transparent; border-top-color:rgba(222,233,255,.94); border-bottom:0; }
+#app .last-say[hidden] { display:none; }
+@media (prefers-reduced-motion: reduce) { .actor.ghost .actor-fig { animation:none; } }
+/* the page where they are written */
+#app .lw-head { border-left-color:#9fb7e8; }
+#app .lw-stage { display:flex; justify-content:center; align-items:flex-end; height:250px; border-radius:16px; background:radial-gradient(ellipse at 50% 78%, #24304d 0%, #0d0f16 68%); box-shadow:inset 0 0 0 1px #ffffff1a; }
+#app .lw-ghost { position:relative; width:64px; margin-bottom:26px; }
+#app .lw-ghost .actor-fig { display:block; animation:ghost-float 3.4s ease-in-out infinite; }
+#app .lw-ghost .sprite { filter:grayscale(.7) brightness(1.45) sepia(.25) hue-rotate(175deg) saturate(1.3); opacity:.6; }
+#app .lw-ghost .last-say { bottom:calc(100% + 14px); transform:translateX(-50%); max-width:250px; font-size:15px; }
+#app .lw-write { position:relative; }
+#app .lw-write input { width:100%; box-sizing:border-box; padding:15px 74px 15px 14px; border-radius:12px; border:1.5px solid #9fb7e8; background:#0c0d0f; color:#f1ead6; font:600 17px/1.2 var(--sans); }
+#app .lw-write span { position:absolute; right:12px; top:50%; transform:translateY(-50%); font:700 13px/1 var(--label); letter-spacing:.06em; color:#9aa39f; }
+#app .composer.mute { display:block; } #app .composer.mute p { margin:0; padding:14px 12px; text-align:center; font:600 14px/1.35 var(--sans); color:#cfe0ff; }

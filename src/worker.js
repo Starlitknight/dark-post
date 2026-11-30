@@ -32,6 +32,7 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
 };
 const MESSAGE_MAX = 600;
+const LAST_WORDS_MAX = 80; // a player who is out leaves one line, shown over their head for the rest of the game
 const MESSAGE_GAP_MS = 700;
 const AVATAR_LIMITS = { s: 6, h: 24, c: 9, g: 4, b: 5, m: 4, o: 9, t: 4, x: 9, e: 2, f: 2 };
 const WORLD_ROOMS = ["hall", "arena", "puzzle", "betting", "studio", "sky", "dungeon", "gallery", "shop", "clock"];
@@ -394,6 +395,7 @@ export class Game extends DurableObject {
       if (path === "/api/treasury/buy" && method === "POST") return this.treasuryBuy(request);
       if (path === "/api/traps/buy" && method === "POST") return this.trapsBuy(request);
       if (path === "/api/traps/return" && method === "POST") return this.trapsReturn(request);
+      if (path === "/api/lastwords" && method === "POST") return this.lastWordsSave(request);
       if (path === "/api/maze" && method === "GET") return this.mazeGet(request);
       if (path === "/api/maze" && method === "POST") return this.mazeSave(request);
       if (path === "/api/maze/new" && method === "POST") return this.mazeNew(request);
@@ -435,6 +437,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
         if (path === "/api/host/night/reset" && method === "POST") return this.hostNightReset();
         if (path === "/api/host/out" && method === "POST") return this.hostOut(request);
+        if (path === "/api/host/lastwords" && method === "POST") return this.hostLastWords(request);
       }
       return json({ error: "Not found." }, 404);
     } catch (err) {
@@ -640,6 +643,8 @@ export class Game extends DurableObject {
         seat.solved = solved.get(n) || 0;
         seat.deals = (dealsA.get(n) || 0) + (dealsB.get(n) || 0);
         if (p.out) seat.out = p.out;
+        // a player who is out and has left their last words: every player reads them over that player's head
+        if (p.out > 0) { const w = this.lastWordsOf(n); if (w) seat.words = w.text; }
         if ((showCoins || n === inv.number) && phase === "revealed") seat.coins = (p.coins || 0) + (p.extra || 0);
       }
       seats.push(seat);
@@ -726,6 +731,8 @@ export class Game extends DurableObject {
       // a player may change their character until the bags open
       canEditFace: this.phase() !== "revealed",
       out: inv.out || 0,
+      // out of the game: one line of last words to leave (once), then silence
+      lastWords: inv.out > 0 ? (() => { const w = this.lastWordsOf(inv.number); return { due: !w, text: w ? w.text : "", max: LAST_WORDS_MAX }; })() : null,
       night: this.nightBrief(inv),
     });
   }
@@ -775,6 +782,9 @@ export class Game extends DurableObject {
   async postMessage(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    // A player who has been eliminated is a ghost: they walk and watch, and speak to nobody, the GM included.
+    // (A player who resigned their spot to watch may still ask the GM.)
+    if (inv.out > 0) return json({ error: "You are out of the game. A ghost cannot speak." }, 403);
     const body = await readJson(request);
     const text = String(body.body || "").replace(/\s+$/g, "").replace(/^\s+/g, "");
     if (!text) return json({ error: "Write something first." }, 400);
@@ -1448,6 +1458,7 @@ export class Game extends DurableObject {
     const night = this.night();
     const mark = body.out === false ? 0 : Math.max(1, night ? night.n : 1);
     this.sql.exec(`UPDATE invites SET out = ? WHERE number = ?`, mark, n);
+    if (!mark) this.set("last_words:" + n, "null"); // back in the game: no last words
     const result = this.nightResult();
     if (result && mark && result.out == null && (result.undecided || []).includes(n)) {
       result.out = n;
@@ -2650,6 +2661,7 @@ export class Game extends DurableObject {
       treasury: this.hostTreasuryView(),
       traps: this.hostTrapsView(),
       maze: this.hostMazeView(),
+      ghosts: this.hostLastWordsView(),
       clock: this.hostClockView(),
     });
   }
@@ -2726,6 +2738,44 @@ export class Game extends DurableObject {
     if (body.locked !== undefined) this.set("traps_locked", body.locked ? "1" : "0");
     this.broadcast({ t: "news" });
     return json(this.hostTrapsView());
+  }
+
+  // ---------- last words ----------
+  // A player who is eliminated leaves one line. It is theirs to write once and cannot be changed; every player
+  // reads it over their head for the rest of the game. After it they are a ghost: they may walk the estate and
+  // watch, and they speak to nobody. The GM can erase a line, which lets its player write another.
+
+  lastWordsOf(n) {
+    try { const w = JSON.parse(this.get("last_words:" + n, "null")); return w && typeof w.text === "string" && w.text ? w : null; } catch (e) { return null; }
+  }
+
+  async lastWordsSave(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (!(inv.out > 0)) return json({ error: "Only a player who is out of the game leaves last words." }, 403);
+    if (this.lastWordsOf(inv.number)) return json({ error: "Your last words are already carved. They cannot be changed." }, 409);
+    const body = await readJson(request);
+    const text = String(body.text || "").replace(/\s+/g, " ").trim();
+    if (!text) return json({ error: "Write your last words first." }, 400);
+    if (text.length > LAST_WORDS_MAX) return json({ error: `Keep it under ${LAST_WORDS_MAX} characters.` }, 400);
+    this.set("last_words:" + inv.number, JSON.stringify({ text, at: Date.now() }));
+    this.broadcast({ t: "news" });
+    return json({ ok: true, text });
+  }
+
+  hostLastWordsView() {
+    return this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND out > 0 ORDER BY number`).toArray()
+      .map((p) => { const w = this.lastWordsOf(p.number); return { n: p.number, game: p.out, text: w ? w.text : "", at: w ? w.at : 0 }; });
+  }
+
+  // The GM erases a player's last words. That player may then write them again.
+  async hostLastWords(request) {
+    const body = await readJson(request);
+    const n = Number(body.number);
+    if (!Number.isInteger(n)) return json({ error: "Which player?" }, 400);
+    this.set("last_words:" + n, "null");
+    this.broadcast({ t: "news" });
+    return json({ ok: true });
   }
 
   // ---------- the maze workshop (Game 2: The Labyrinth) ----------
