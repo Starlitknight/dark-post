@@ -353,6 +353,7 @@ window.DP_WORLD = (function () {
   }
 
   // The sign on the wall of the casino: its name in neon, a suit either side, and the most each game pays.
+  // (The slot machine's jackpot is DP_CASINO.JACKPOT; the sign is drawn before that file is sure to be there.)
   function casinoBoard() {
     var gold = '#f3d98f', cx = 663;
     var neon = function (x, y, text, size, tube, glow, spacing, family) {
@@ -367,7 +368,7 @@ window.DP_WORLD = (function () {
       neon(cx - 222, 72, '\u2660', 27, '#fff6dc', '#f3b53a', 0, 'Arial, sans-serif') + neon(cx - 190, 72, '\u2665', 27, '#ffe3e6', '#ff4d67', 0, 'Arial, sans-serif') +
       neon(cx + 190, 72, '\u2666', 27, '#ffe3e6', '#ff4d67', 0, 'Arial, sans-serif') + neon(cx + 222, 72, '\u2663', 27, '#fff6dc', '#f3b53a', 0, 'Arial, sans-serif') +
       line('M470 92h386', '#f3b53a', 1.6, .7) +
-      lettering(cx, 117, 'ROULETTE 35 TO 1  \u00b7  BLACKJACK 3 TO 2  \u00b7  SLOTS UP TO \u00d750', 13.5, gold, 'middle', '1.6');
+      lettering(cx, 117, 'ROULETTE 35 TO 1  \u00b7  BLACKJACK 3 TO 2  \u00b7  SLOTS JACKPOT 25', 13.5, gold, 'middle', '1.6');
   }
 
   // A leaderboard: a dark slate in a brass frame, with three round sockets. The game sets the leaders' faces in

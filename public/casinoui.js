@@ -128,26 +128,25 @@
   };
   const sym = (k, size) => '<svg viewBox="0 0 40 40" width="' + (size || 40) + '" height="' + (size || 40) + '" aria-hidden="true">' + (SYM[k] || "") + "</svg>";
   function slots(box, opts) {
-    let st = opts.state, stake = 1, busy = false, last = null, dead = false, shown = ["seven", "seven", "seven"];
+    const stake = C.SLOT_STAKE; // one coin a pull, and no more
+    let st = opts.state, busy = false, last = null, dead = false, shown = ["seven", "seven", "seven"];
     const any = () => C.SYMBOLS[Math.floor(Math.random() * C.SYMBOLS.length)].k; // only for the blur of a spinning reel
     const reelHTML = (k) => '<div class="sl-reel"><div class="sl-strip"><div class="sl-cell">' + sym(k, 64) + "</div></div></div>";
     function payTable() {
-      return '<div class="sl-pays">' + C.LINES.map((l) => '<div class="sl-pay"><span>' + (l.k === "cherry2" ? sym("cherry", 22) + sym("cherry", 22) + '<i class="sl-any">any</i>' : sym(l.k, 22) + sym(l.k, 22) + sym(l.k, 22)) + "</span><b>×" + l.x + "</b></div>").join("") + "</div>";
+      return '<div class="sl-pays">' + C.LINES.map((l) => '<div class="sl-pay"><span>' + (l.k === "cherry2" ? sym("cherry", 22) + sym("cherry", 22) + '<i class="sl-any">any</i>' : sym(l.k, 22) + sym(l.k, 22) + sym(l.k, 22)) + "</span><b" + (l.k === "seven" ? ' class="top"' : "") + '><i class="sl-coin"></i>' + l.x * C.SLOT_STAKE + "</b></div>").join("") + "</div>";
     }
     function controls() {
       const why = blocked(st, opts);
-      if (stake > (st.coins || 0)) stake = Math.max(1, Math.min(C.MAX_STAKE, st.coins || 1));
-      let s = last ? (last.line ? banner("won", esc(last.line.name) + ": ×" + last.line.x + ".", last.net > 0 ? "You won " + coins(last.net) + "." : "Your stake comes back.") : banner("lost", "Nothing this time.", "You lost " + coins(-last.net) + ".")) : "";
+      let s = last ? (last.line ? banner("won", (last.line.x === C.LINES[0].x ? "Jackpot! " : "") + esc(last.line.name) + ".", "The machine pays you " + coins(last.paid) + ".") : banner("lost", "Nothing this time.", "You lost " + coins(-last.net) + ".")) : "";
       if (why) return s + '<div class="cs-closed">' + why + "</div>" + foot(st);
-      return s + '<div class="cs-stake"><span>Coins to bet</span>' + chips(stake, st.max || C.MAX_STAKE, st.coins || 0) + "</div>" +
-        '<button type="button" class="btn cs-go" data-cs="pull"' + (busy ? " disabled" : "") + ">Pull the lever: " + coins(stake) + "</button>" + foot(st);
+      return s + '<button type="button" class="btn cs-go" data-cs="pull"' + (busy ? " disabled" : "") + ">Pull the lever: " + coins(stake) + "</button>" + foot(st);
     }
     function draw() { if (!dead) box.querySelector("#cs-ctl").innerHTML = controls(); }
     const bulbs = '<div class="sl-bulbs" aria-hidden="true">' + Array(11).fill("<i></i>").join("") + "</div>";
     box.innerHTML = '<div class="cs-stage sl-stage"><div class="sl-machine" id="sl-machine"><div class="sl-head">' + bulbs + '<div class="sl-top">LUCKY CRANE</div></div>' +
       '<div class="sl-bezel"><div class="sl-window" id="sl-window">' + shown.map(reelHTML).join("") + '<i class="sl-line"></i><i class="sl-glass"></i></div></div>' +
       '<div class="sl-base"><span class="sl-slot"></span><span class="sl-tray"><i></i><i></i><i></i></span></div><div class="sl-lever" aria-hidden="true"><i></i><b></b></div></div></div>' +
-      '<div id="cs-ctl"></div><p class="cs-odds">What a line pays for each coin you bet, your coin included.</p>' + payTable();
+      '<div id="cs-ctl"></div><p class="cs-odds">' + (stake === 1 ? "One coin" : coins(stake)) + " a pull. Three sevens are the jackpot: " + coins(C.JACKPOT) + '. What each line pays, in coins:</p>' + payTable();
     draw();
     function pull() {
       if (busy) return;
@@ -173,7 +172,7 @@
         shown = r.reels.slice();
         setTimeout(() => {
           if (dead) return;
-          st = r; busy = false; last = { line: r.line, net: r.net };
+          st = r; busy = false; last = { line: r.line, net: r.net, paid: r.paid };
           mach.classList.toggle("win", !!r.line);
           if (opts.onState) opts.onState(r);
           draw();
@@ -184,8 +183,7 @@
       const el = e.target.closest("[data-cs]");
       if (!el || busy) return;
       const what = el.getAttribute("data-cs");
-      if (what === "stake") { stake = Number(el.getAttribute("data-k")); draw(); }
-      else if (what === "pull") pull();
+      if (what === "pull") pull();
     };
     return { destroy: function () { dead = true; box.onclick = null; } };
   }

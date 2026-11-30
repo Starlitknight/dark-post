@@ -2,7 +2,7 @@
 // server and the game share one copy. Only the server spins, draws and deals; the game shows what the server did.
 //
 //   roulette   one zero and thirty-six numbers. Even chances pay 1 to 1, a dozen 2 to 1, one number 35 to 1.
-//   slots      three reels. Three alike pay from 4 to 50 times the stake; two cherries give the stake back twice.
+//   slots      three reels, one coin a pull. Three alike pay from 4 coins to the jackpot of 25; two cherries pay 2.
 //   blackjack  one deck, shuffled for every hand. The dealer stands on 17. Blackjack pays 3 to 2.
 //
 // These are a casino's odds: the house keeps a little of every game (about 2.7% at roulette, 7% at the slots and
@@ -10,6 +10,7 @@
 (function (root) {
   var MAX_STAKE = 3;   // coins on one play
   var PER_DAY = 10;    // plays a player may make in a day, across all three games
+  var SLOT_STAKE = 1;  // the slot machine takes this and no more, so its jackpot is the most a pull can pay
 
   // ---------- roulette ----------
   var RED = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36];
@@ -54,16 +55,17 @@
   // Each reel stops on one of these, with these chances out of a hundred.
   var SYMBOLS = [
     { k: "cherry", name: "Cherry", weight: 32 },
-    { k: "lemon", name: "Lemon", weight: 33 },
-    { k: "bell", name: "Bell", weight: 20 },
+    { k: "lemon", name: "Lemon", weight: 38 },
+    { k: "bell", name: "Bell", weight: 15 },
     { k: "bar", name: "Bar", weight: 10 },
     { k: "seven", name: "Seven", weight: 5 },
   ];
-  // what a line returns for each coin staked, the coin itself included
+  // what a line pays, in coins, for the one coin a pull costs (that coin included). Three sevens are the jackpot.
+  // With the chances above the machine gives back 93 coins of every 100, and a pull in three or four pays something.
   var LINES = [
-    { k: "seven", name: "Three sevens", x: 50 },
-    { k: "bar", name: "Three bars", x: 40 },
-    { k: "bell", name: "Three bells", x: 15 },
+    { k: "seven", name: "Three sevens", x: 25 },
+    { k: "bar", name: "Three bars", x: 15 },
+    { k: "bell", name: "Three bells", x: 10 },
     { k: "lemon", name: "Three lemons", x: 6 },
     { k: "cherry", name: "Three cherries", x: 4 },
     { k: "cherry2", name: "Two cherries", x: 2 },
@@ -116,7 +118,7 @@
   }
 
   root.DP_CASINO = {
-    MAX_STAKE: MAX_STAKE, PER_DAY: PER_DAY,
+    MAX_STAKE: MAX_STAKE, PER_DAY: PER_DAY, SLOT_STAKE: SLOT_STAKE, JACKPOT: LINES[0].x * SLOT_STAKE,
     RED: RED, WHEEL: WHEEL, BETS: BETS, colour: colour, bet: bet, wins: wins,
     SYMBOLS: SYMBOLS, LINES: LINES, symbolAt: symbolAt, line: line, slotsReturn: slotsReturn,
     deck: deck, total: total, natural: natural, bjPaid: bjPaid, bjResult: bjResult,

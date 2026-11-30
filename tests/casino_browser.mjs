@@ -5,6 +5,8 @@ const BASE = "http://127.0.0.1:8787", SH = process.env.SH || "/tmp/cz";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failed = 0; const ok = (label, cond) => { console.log((cond ? "PASS  " : "FAIL  ") + label); if (!cond) failed++; };
 const call = async (method, path, body, headers = {}) => { const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }); return Object.assign(await r.json().catch(() => ({})), { http: r.status, cookie: r.headers.get("set-cookie") }); };
+// the casino's own rules, as the game is served them
+new Function(await (await fetch(BASE + "/casino.js")).text())(); const DP_CASINO = globalThis.DP_CASINO;
 const login = await call("POST", "/api/host/login", { passphrase: "lantern-walk-seven" });
 const host = { Cookie: login.cookie.split(";")[0] };
 await call("POST", "/api/host/invites", { names: Array.from({ length: 16 }, (_, i) => "Guest " + (i + 1)) }, host);
@@ -55,13 +57,15 @@ ok("a refused bet costs nothing and is not a play", (await cz(6)).coins === 46 &
 // ---- the slot machine ----
 await rig({ rolls: [95, 97, 99] });
 r = await call("POST", "/api/casino/slots", { stake: 1 }, as(7));
-ok("three sevens return fifty times the stake", r.http === 200 && r.reels.join() === "seven,seven,seven" && r.line.x === 50 && r.paid === 50 && r.net === 49 && r.coins === 59);
-await rig({ rolls: [0, 40, 10] });
-r = await call("POST", "/api/casino/slots", { stake: 2 }, as(7));
-ok("two cherries return the stake twice", r.reels.join() === "cherry,lemon,cherry" && r.line.x === 2 && r.net === 2);
-await rig({ rolls: [0, 40, 70] });
+ok("three sevens are the jackpot: 25 coins for the one coin a pull costs", r.http === 200 && r.reels.join() === "seven,seven,seven" && r.line.x === 25 && r.paid === 25 && r.net === 24 && r.coins === 34);
 r = await call("POST", "/api/casino/slots", { stake: 3 }, as(7));
-ok("no line, no coins", r.reels.join() === "cherry,lemon,bell" && r.line === null && r.paid === 0 && r.net === -3 && r.coins === 58);
+ok("the machine takes one coin a pull and no more, so nothing can pay over the jackpot", r.http === 400 && /1 coin a pull/.test(r.error) && (await cz(7)).coins === 34 && (await cz(7)).left === 9 && DP_CASINO.JACKPOT === 25 && Math.max(...DP_CASINO.LINES.map((l) => l.x)) * DP_CASINO.SLOT_STAKE === 25);
+await rig({ rolls: [0, 40, 10] });
+r = await call("POST", "/api/casino/slots", {}, as(7));
+ok("two cherries pay 2 coins", r.reels.join() === "cherry,lemon,cherry" && r.line.x === 2 && r.paid === 2 && r.net === 1);
+await rig({ rolls: [0, 40, 70] });
+r = await call("POST", "/api/casino/slots", { stake: 1 }, as(7));
+ok("no line, no coins", r.reels.join() === "cherry,lemon,bell" && r.line === null && r.paid === 0 && r.net === -1 && r.coins === 34);
 
 // ---- blackjack ----
 await rig({ deck: ["AS", "9D", "KH", "7C"] });
@@ -101,11 +105,11 @@ await call("POST", "/api/host/out", { number: 12, out: false }, host);
 // ---- the board and the ledger follow the casino ----
 const hall5 = await call("GET", "/api/hall", null, as(5));
 const brief = (rows) => rows.filter((x) => x.c > 0).map((x) => x.n + ":" + x.v).join(" ");
-ok("the betting leaderboard ranks by what each player is up or down at the casino", brief(hall5.boards.bets) === "7:48 6:36 8:10 9:-10");
+ok("the betting leaderboard ranks by what each player is up or down at the casino", brief(hall5.boards.bets) === "6:36 7:24 8:10 9:-10");
 const led = await call("GET", "/api/bets/ledger", null, as(5));
-ok("the ledger has a line for every play, with what was bet on and how it fell", led.rows.length === 22 && led.rows.every((x) => ["roulette", "slots", "blackjack"].includes(x.k) && typeof x.what === "string") && led.rows.some((x) => x.k === "roulette" && x.n === 6 && x.net === 35 && /Number 17\. The ball fell on 17 black\./.test(x.what)) && led.rows.some((x) => x.k === "slots" && x.net === 49 && x.what === "Seven, Seven, Seven.") && led.rows.some((x) => x.k === "blackjack" && x.net === 3 && /^Blackjack against the dealer’s 16\.$/.test(x.what)) && led.rows.some((x) => x.k === "blackjack" && x.stake === 6 && /Doubled\.$/.test(x.what)));
+ok("the ledger has a line for every play, with what was bet on and how it fell", led.rows.length === 22 && led.rows.every((x) => ["roulette", "slots", "blackjack"].includes(x.k) && typeof x.what === "string") && led.rows.some((x) => x.k === "roulette" && x.n === 6 && x.net === 35 && /Number 17\. The ball fell on 17 black\./.test(x.what)) && led.rows.some((x) => x.k === "slots" && x.net === 24 && x.stake === 1 && x.what === "Seven, Seven, Seven.") && led.rows.some((x) => x.k === "blackjack" && x.net === 3 && /^Blackjack against the dealer’s 16\.$/.test(x.what)) && led.rows.some((x) => x.k === "blackjack" && x.stake === 6 && /Doubled\.$/.test(x.what)));
 const hc = (await call("GET", "/api/host/activity", null, host)).casino;
-ok("the GM sees the plays and what the house is up or down", hc.on && hc.plays === 22 && hc.house === -84 && hc.players.find((p) => p.n === 9).today === 10 && hc.recent.length === 20);
+ok("the GM sees the plays and what the house is up or down", hc.on && hc.plays === 22 && hc.house === -60 && hc.players.find((p) => p.n === 9).today === 10 && hc.recent.length === 20);
 
 // ---- on a phone, as Player 5 ----
 const browser = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
@@ -159,11 +163,11 @@ await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
 
 // the slot machine
 await page.evaluate(() => document.querySelector('#world .mark[aria-label="Play the slot machine"]').click()); await sleep(1500);
-ok("the machine: three reels and what each line pays", (await scene()) === "slots" && (await page.$$("#cs .sl-reel")).length === 3 && (await page.$$("#cs .sl-pay")).length === 6 && /×50/.test(await text("#cs .sl-pays")));
+ok("the machine: three reels and what each line pays", (await scene()) === "slots" && (await page.$$("#cs .sl-reel")).length === 3 && (await page.$$("#cs .sl-pay")).length === 6 && (await page.$$eval("#cs .sl-pay b", (els) => els.map((e) => e.textContent).join(" "))) === "25 15 10 6 4 2" && /One coin a pull\. Three sevens are the jackpot: 25 coins\./.test(await text("#cs .cs-odds")) && (await page.$("#cs .cs-chip")) === null && (await page.$eval("#cs .cs-go", (e) => e.textContent)) === "Pull the lever: 1 coin");
 await page.screenshot({ path: SH + "/6-slots.png" });
-await rig({ rolls: [70, 66, 84] });
+await rig({ rolls: [70, 72, 84] });
 await page.evaluate(() => document.querySelector("#cs .cs-go").click()); await sleep(process.env.MOTION ? 3100 : 900);
-ok("three bells: fifteen times the stake", /Three bells: ×15\. You won 14 coins\./i.test(await text("#cs .cs-result.won")) && /7 of 10 plays left today · you hold 25 coins/.test(await text("#cs .cs-foot")));
+ok("three bells pay 10 coins", /Three bells\. The machine pays you 10 coins\./i.test(await text("#cs .cs-result.won")) && /7 of 10 plays left today · you hold 20 coins/.test(await text("#cs .cs-foot")));
 await page.screenshot({ path: SH + "/7-slots-won.png" });
 await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
 
@@ -176,15 +180,15 @@ await page.evaluate(() => document.querySelector("#cs .cs-go").click()); await s
 ok("dealt: two cards up, one of the dealer's face down, and hit, stand or double", /You · 11/i.test(await text("#cs #bj-table")) && (await page.$$("#cs .bj-card")).length === 4 && (await page.$$("#cs .bj-card.back")).length === 1 && (await page.$$eval("#cs .bj-acts .btn", (els) => els.map((e) => e.textContent).join("|"))) === "Hit|Stand|Double");
 await page.screenshot({ path: SH + "/8-blackjack.png" });
 await page.evaluate(() => document.querySelector('#cs [data-cs="double"]').click()); await sleep(900);
-ok("doubled to 21 against a dealer who busts: 6 coins won", /Dealer · 25/i.test(await text("#cs #bj-table")) && /You · 21/i.test(await text("#cs #bj-table")) && /You win\. You won 6 coins\./i.test(await text("#cs .cs-result.won")) && /6 of 10 plays left today · you hold 31 coins/.test(await text("#cs .cs-foot")) && (await page.$eval("#cs .cs-go", (e) => e.textContent)) === "Deal again: 3 coins");
+ok("doubled to 21 against a dealer who busts: 6 coins won", /Dealer · 25/i.test(await text("#cs #bj-table")) && /You · 21/i.test(await text("#cs #bj-table")) && /You win\. You won 6 coins\./i.test(await text("#cs .cs-result.won")) && /6 of 10 plays left today · you hold 26 coins/.test(await text("#cs .cs-foot")) && (await page.$eval("#cs .cs-go", (e) => e.textContent)) === "Deal again: 3 coins");
 await page.screenshot({ path: SH + "/9-blackjack-won.png" });
 await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
-ok("the purse at the top of the room has followed every play", /31 coins/.test(await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "))));
+ok("the purse at the top of the room has followed every play", /26 coins/.test(await page.evaluate(() => document.body.innerText.replace(/\s+/g, " "))));
 
 // the ledger shows the casino's lines
 await page.evaluate(() => document.querySelector("#world .spot-tap").click()); await sleep(1500);
 const lines = await page.$$eval("#ledger .lg-list li", (els) => els.slice(0, 3).map((e) => e.innerText.replace(/\s+/g, " ")));
-ok("the ledger reads the casino's plays like any other bet", (await scene()) === "betledger" && /^You Blackjack Staked 6 coins · 21 against the dealer’s 25\. Doubled\. .* EST WON 6$/i.test(lines[0]) && /^You Slot machine Staked 1 coin · Bell, Bell, Bell\. .* WON 14$/i.test(lines[1]) && /^You Roulette Staked 1 coin · Number 23\. The ball fell on 4 black\. .* LOST 1$/i.test(lines[2]));
+ok("the ledger reads the casino's plays like any other bet", (await scene()) === "betledger" && /^You Blackjack Staked 6 coins · 21 against the dealer’s 25\. Doubled\. .* EST WON 6$/i.test(lines[0]) && /^You Slot machine Staked 1 coin · Bell, Bell, Bell\. .* WON 9$/i.test(lines[1]) && /^You Roulette Staked 1 coin · Number 23\. The ball fell on 4 black\. .* LOST 1$/i.test(lines[2]));
 if (!/Blackjack/.test(lines[0] || "")) console.log(lines);
 await page.screenshot({ path: SH + "/10-ledger.png" });
 await tryClick('.room-head [data-act="hall"]'); await sleep(1500);
@@ -205,7 +209,7 @@ await hp.setViewport(phone);
 await hp.setCookie({ name: "dp_host", value: host.Cookie.split("=")[1], url: BASE });
 await hp.goto(BASE + "/host", { waitUntil: "networkidle0" }); await sleep(2500);
 const act = await hp.$eval("#activity", (e) => e.innerText.replace(/\s+/g, " "));
-ok("the console has the casino: open, the limits, what the house is up or down, and every player who has played", /THE CASINO/i.test(act) && /The casino is open\./.test(act) && /10 plays a day, of up to 3 coins/.test(act) && /26 plays so far\. The house is down 105 coins\./.test(act) && (await hp.$$("#activity [data-casino='close']")).length === 1 && !/Deals/.test(act));
+ok("the console has the casino: open, the limits, what the house is up or down, and every player who has played", /THE CASINO/i.test(act) && /The casino is open\./.test(act) && /10 plays a day, of up to 3 coins/.test(act) && /1 coin a pull at the slot machine, whose jackpot is 25 coins/.test(act) && /26 plays so far\. The house is down 76 coins\./.test(act) && (await hp.$$("#activity [data-casino='close']")).length === 1 && !/Deals/.test(act));
 if (!/26 plays so far/.test(act)) console.log(act.slice(act.indexOf("THE CASINO"), act.indexOf("THE CASINO") + 400));
 await hp.evaluate(() => document.querySelector("#activity [data-casino]").closest(".night-box").scrollIntoView({ block: "start" })); await sleep(300);
 await hp.screenshot({ path: SH + "/11-console.png" });

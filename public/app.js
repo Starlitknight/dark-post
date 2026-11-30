@@ -1816,7 +1816,7 @@
       }
       if (casinoOn()) {
         return hall.out ? { text: "The casino is open, but only for players still in the game. You can read the ledger and the leaderboard." }
-          : hall.casino.left ? { text: "Welcome to the casino. Roulette on the left, blackjack in the middle, the slot machine on the right. You have " + plural(hall.casino.left, "play", "plays") + " left today, up to " + window.DP_CASINO.MAX_STAKE + " coins each. The house always has the edge." }
+          : hall.casino.left ? { text: "Welcome to the casino. Roulette on the left, blackjack in the middle, the slot machine on the right. You have " + plural(hall.casino.left, "play", "plays") + " left today, up to " + window.DP_CASINO.MAX_STAKE + " coins each. The slot machine takes one coin a pull, and its jackpot is " + window.DP_CASINO.JACKPOT + ". The house always has the edge." }
           : { text: "That was your last play for today. The casino deals each player " + hall.casino.perDay + " a day. Come back tomorrow." };
       }
       return { text: "The casino is closed right now, but feel free to look around. The Game Master opens it." };

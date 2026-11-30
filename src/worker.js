@@ -2706,7 +2706,8 @@ export class Game extends DurableObject {
   // ---------- the casino ----------
   // Three games in the betting room: roulette, the slot machine and blackjack. Their rules and odds are in
   // public/casino.js, shared with the game. Every spin, pull and card is decided here and nowhere else; the game is
-  // only shown what happened. A player may make CASINO.PER_DAY plays a day, of up to CASINO.MAX_STAKE coins.
+  // only shown what happened. A player may make CASINO.PER_DAY plays a day, of up to CASINO.MAX_STAKE coins
+  // (one coin on a single number at roulette, and CASINO.SLOT_STAKE a pull at the slot machine).
   // The casino is open when the GM has opened the betting room, the bags are open, and The Ladder is not taking bets.
 
   casinoOpen() { return this.phase() === "revealed" && this.bettingOpen() && !this.betsOn(); }
@@ -2779,8 +2780,10 @@ export class Game extends DurableObject {
     const a = this.casinoActor(request);
     if (a.error) return a.error;
     const body = await readJson(request);
-    const stake = Number(body.stake), me = a.inv.number;
-    const wrong = this.casinoStake(a.inv, stake, CASINO.MAX_STAKE);
+    // one coin a pull, never more: the jackpot is the most the machine can pay
+    const stake = CASINO.SLOT_STAKE, me = a.inv.number;
+    if (body.stake != null && Number(body.stake) !== stake) return json({ error: "The slot machine takes " + stake + " coin a pull." }, 400);
+    const wrong = this.casinoStake(a.inv, stake, stake);
     if (wrong) return wrong;
     const reels = [0, 1, 2].map(() => CASINO.symbolAt(this.roll(100)));
     const line = CASINO.line(reels), paid = line ? stake * line.x : 0;

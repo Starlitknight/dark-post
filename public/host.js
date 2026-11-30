@@ -556,7 +556,7 @@
       // the casino in the betting room: what the house has taken, by player, and the latest plays
       var cz = a.casino, GAME = { roulette: "Roulette", slots: "Slot machine", blackjack: "Blackjack" };
       if (cz) {
-        out += "<h3>The casino</h3>" + '<div class="night-box"><p><b>' + (cz.on ? "The casino is open." : cz.room ? "The casino is shut while The Ladder takes bets." : "The casino is closed.") + "</b> Roulette, blackjack and a slot machine, at a casino\u2019s odds. Each player may make " + cz.perDay + " plays a day, of up to " + cz.max + " coins (1 coin on a single number at roulette). " +
+        out += "<h3>The casino</h3>" + '<div class="night-box"><p><b>' + (cz.on ? "The casino is open." : cz.room ? "The casino is shut while The Ladder takes bets." : "The casino is closed.") + "</b> Roulette, blackjack and a slot machine, at a casino\u2019s odds. Each player may make " + cz.perDay + " plays a day, of up to " + cz.max + " coins (1 coin on a single number at roulette, and 1 coin a pull at the slot machine, whose jackpot is 25 coins). " +
           (cz.plays ? cz.plays + (cz.plays === 1 ? " play" : " plays") + " so far. The house is " + (cz.house >= 0 ? "up " + cz.house : "down " + -cz.house) + (Math.abs(cz.house) === 1 ? " coin." : " coins.") : "Nobody has played yet.") + "</p>" +
           '<button type="button" class="link" data-casino="' + (cz.room ? "close" : "open") + '">' + (cz.room ? "Close the casino" : "Open the casino") + "</button></div>";
         if (cz.players.length) {
