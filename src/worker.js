@@ -70,6 +70,8 @@ const DEAL_STAKE = 2;
 const DEAL_PAY = { cc: [1, 1], cb: [-2, 2], bc: [2, -2], bb: [-1, -1] };
 const WORLD_MAX = 2000;
 const GM = 0; // the Gamemaster's number in messages
+// what every player was told when the way out of a zone became the builder's to place
+const WAY_OUT_NOTE = "New in the maze workshop: you can now move the way OUT of your zone. Open the workshop, tap WAY OUT, then tap any marked square on the edge. It no longer has to run left to right, so runners will not know which side to head for. Your zone keeps its way out on the right until you move it.";
 const NEXT_NAME = "The first game"; // what the clock calls the round after the bags, until the GM names it
 
 const DEFAULT_LETTER = {
@@ -234,6 +236,16 @@ export class Game extends DurableObject {
       if (night && night.game === "ladder" && night.status === "open" && night.stage === 1 && !night.endsAt && Date.now() < at) {
         this.set("night", JSON.stringify({ ...night, endsAt: new Date(at).toISOString() }));
         ctx.storage.setAlarm(at + 2000);
+      }
+    }
+    // Decided once, 30 Nov 2026: a builder may now move the way out of their zone, so that it is not always on the
+    // right. The GM asked that every player be told. A notice from the GM goes on the board, which rings each
+    // player's bell, if a game is being played and the mazes can still be changed. A new game is told nothing.
+    if (this.get("note_way_out", "") === "") {
+      this.set("note_way_out", "1");
+      const playing = this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted'`).one().n > 0;
+      if (playing && this.mazeOpen() && !this.mazeLocked()) {
+        this.sql.exec(`INSERT INTO messages (room, from_n, to_n, parent, body, at) VALUES ('board', ?, NULL, NULL, ?, ?)`, GM, WAY_OUT_NOTE, Date.now());
       }
     }
     this.ctx = ctx;
