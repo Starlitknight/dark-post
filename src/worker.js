@@ -700,6 +700,8 @@ export class Game extends DurableObject {
       traps: this.trapsBrief(inv),
       // the maze workshop for Game 2: only whether it is open. A player's zone is fetched by that player alone.
       maze: this.mazeBrief(inv),
+      // the two leaderboards, on the wall of the puzzle room and of the betting room
+      boards: this.boards(),
       // behind the bell: news about the other players, newest first, and how far this player has read
       // what the GM has announced: the latest three and how many in all. They stay here after they are read.
       gm: {
@@ -2665,6 +2667,29 @@ export class Game extends DurableObject {
       ghosts: this.hostLastWordsView(),
       clock: this.hostClockView(),
     });
+  }
+
+  // ---------- leaderboards ----------
+  // One hangs in the puzzle room and one in the betting room, and every player may read both.
+  // Puzzles: how many daily puzzles each player has solved, the number already on their card in the gallery.
+  // Bets: what each player has won or lost in the betting room, in coins: the bet on their own score, their bets on
+  // duels and their deals. Only what is settled counts, so nothing is given away about a bet that is still open.
+  // Never a balance, a stake, a pick or who dealt with whom.
+  boards() {
+    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const solved = new Map(this.sql.exec(`SELECT number AS n, COUNT(*) AS c FROM puzzle_tries WHERE solved = 1 GROUP BY number`).toArray().map((r) => [r.n, r.c]));
+    const net = new Map(), plays = new Map();
+    const add = (n, coins) => { net.set(n, (net.get(n) || 0) + coins); plays.set(n, (plays.get(n) || 0) + 1); };
+    const night = this.night();
+    // the bet on one's own score is settled when The Ladder ends
+    if (!(night && night.game === "ladder" && night.status === "open")) for (const b of this.sql.exec(`SELECT number, stake, paid FROM ladder_bets`).toArray()) add(b.number, b.paid - b.stake);
+    for (const b of this.sql.exec(`SELECT number, stake, paid FROM duel_bets WHERE status != 'open'`).toArray()) add(b.number, b.paid - b.stake);
+    for (const d of this.sql.exec(`SELECT a, b, a_net, b_net FROM deals WHERE status = 'done'`).toArray()) { add(d.a, d.a_net || 0); add(d.b, d.b_net || 0); }
+    const ranked = (rows) => rows.sort((x, y) => y.v - x.v || x.n - y.n);
+    return {
+      puzzle: ranked(players.map((p) => ({ n: p.number, v: solved.get(p.number) || 0, c: solved.get(p.number) || 0 }))),
+      bets: ranked(players.map((p) => ({ n: p.number, v: net.get(p.number) || 0, c: plays.get(p.number) || 0 }))),
+    };
   }
 
   // ---------- the trap shop (Game 2: The Labyrinth) ----------

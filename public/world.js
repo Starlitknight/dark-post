@@ -48,14 +48,18 @@ window.DP_WORLD = (function () {
       floor: [[58, 162, 1242, 940], [1230, 420, 1290, 620]],
       blocks: [[540, 162, 760, 290], [80, 400, 340, 560], [940, 162, 1242, 262], [980, 720, 1180, 850]],
       doors: [{ to: "hall", zone: [1266, 420, 1294, 620], center: [1282, 520], arrive: [1160, 520] }],
-      spots: [{ at: [650, 330], mark: [650, 176], label: "Open today's puzzle", scene: "puzzle" }],
+      // the leaderboard hangs on the back wall, left of the terminal; it can be read from the floor in front of it
+      spots: [{ at: [650, 330], mark: [650, 176], label: "Open today's puzzle", scene: "puzzle" },
+        { at: [255, 280], zone: [100, 162, 410, 340], wall: [110, 16, 290, 118], label: "See the leaderboard", scene: "pzrank", rank: "puzzle", always: true }],
     },
     betting: {
       id: "betting", w: 1300, h: 1000, name: "Betting room", color: GREEN,
       floor: [[58, 162, 1242, 940], [1230, 680, 1290, 880]],
       blocks: [[150, 420, 390, 560], [500, 420, 740, 560], [850, 420, 1090, 560], [60, 162, 330, 290], [80, 780, 230, 930]],
       doors: [{ to: "hall", zone: [1266, 680, 1294, 880], center: [1282, 780], arrive: [1160, 780] }],
-      spots: [{ at: [620, 620], mark: [620, 396], label: "Make a deal", scene: "deal" }],
+      // the leaderboard hangs on the back wall, right of the odds; it can be read whether or not the room takes bets
+      spots: [{ at: [620, 620], mark: [620, 396], label: "Make a deal", scene: "deal" },
+        { at: [1095, 280], zone: [940, 162, 1242, 340], wall: [950, 16, 290, 118], label: "See the leaderboard", scene: "betrank", rank: "bets", always: true }],
     },
     studio: {
       id: "studio", w: 1300, h: 1000, name: "Broadcast room", color: RED,
@@ -350,6 +354,29 @@ window.DP_WORLD = (function () {
       lettering(697, 120, '+2', 21, ink) + lettering(849, 120, '−1', 21, '#e1baa9');
   }
 
+  // A leaderboard: a dark slate in a brass frame, with three round sockets. The game sets the leaders' faces in
+  // them: first in the middle, second on the left, third on the right.
+  var RANK_METAL = ['#f3d98f', '#d5dade', '#d39a6a'];
+  function rankSockets(b) {
+    var cx = b[0] + b[2] / 2, cy = b[1] + 66;
+    return [[cx, cy - 2, 60], [cx - 92, cy + 2, 50], [cx + 92, cy + 2, 50]];
+  }
+  function rankBoard(b) {
+    var x = b[0], y = b[1], w = b[2], h = b[3];
+    var out = panel(x - 5, y - 5, w + 10, h + 10, 10, '#0c0f11') + panel(x - 3, y - 3, w + 6, h + 6, 8, '#9a7a3e') +
+      panel(x, y, w, h, 6, '#141a1e') + lettering(x + w / 2, y + 21, 'LEADERBOARD', 12.5, '#f3d98f', 'middle', '3.2');
+    rankSockets(b).forEach(function (k, i) {
+      out += '<circle cx="' + k[0] + '" cy="' + k[1] + '" r="' + (k[2] / 2 + 3) + '" fill="#0a0d0f" stroke="' + RANK_METAL[i] + '" stroke-width="2.4"/>' +
+        '<circle cx="' + (k[0] + k[2] / 2 - 3) + '" cy="' + (k[1] + k[2] / 2 - 3) + '" r="9" fill="' + RANK_METAL[i] + '"/>' +
+        '<text x="' + (k[0] + k[2] / 2 - 3) + '" y="' + (k[1] + k[2] / 2 + 1.5) + '" text-anchor="middle" font-family="Manrope, Arial, sans-serif" font-weight="700" font-size="12.5" fill="#14110a">' + (i + 1) + '</text>';
+    });
+    return out;
+  }
+  function rankWall(id) {
+    var spot = ROOMS[id].spots.filter(function (sp) { return sp.rank; })[0];
+    return spot ? rankBoard(spot.wall) : '';
+  }
+
   // The wall board while bets are open: what one coin pays, stage by stage. The stage being played is lit.
   function oddsBoard() {
     var ink = '#e4e7dc', gold = '#f3d98f', dim = '#6f8078';
@@ -592,7 +619,8 @@ window.DP_WORLD = (function () {
     if (id === 'hall') return positions() + (clockFound ? hallClockDoor() : hallCrack()); // six doors in the picture; the seventh is a secret
     if (id === 'clock') return clockFixtures();
     if (id === 'arena') return ''; // Night 1's vaults are painted into their own picture of the arena
-    if (id === 'betting') return betStage ? oddsBoard() : payoffBoard();
+    if (id === 'betting') return (betStage ? oddsBoard() : payoffBoard()) + rankWall(id);
+    if (id === 'puzzle') return rankWall(id);
     if (id === 'studio') return '<circle cx="581" cy="82" r="6" fill="#e0a099"/>' + lettering(663, 93, 'ON AIR', 30, '#f0d3c6', 'middle', '3');
     if (id === 'gallery') return portraits();
     if (id === 'shop') {
@@ -671,7 +699,7 @@ window.DP_WORLD = (function () {
       if (scene === 'hall') lastSet = null;
       return;
     }
-    var scenes = { standings: 'hall', arena: 'arena', puzzle: 'puzzle', deal: 'betting', onair: 'studio', sky: 'sky', cell: 'dungeon', doorlog: 'dungeon', shop: 'shop' };
+    var scenes = { standings: 'hall', arena: 'arena', puzzle: 'puzzle', pzrank: 'puzzle', deal: 'betting', betrank: 'betting', onair: 'studio', sky: 'sky', cell: 'dungeon', doorlog: 'dungeon', shop: 'shop' };
     var roomId = ROOMS[occupiedRoom] ? occupiedRoom : (lastSet ? lastSet.id : scenes[scene] || 'hall');
     var set = ROOMS[roomId];
     var side = document.createElement('aside');
@@ -727,6 +755,6 @@ window.DP_WORLD = (function () {
 
   return {
     ROOMS: ROOMS, CELLS: CELLS, CX: CX, CY: CY, HUB: "hall",
-    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, figure: figure, FIGURES: FIGURES, setClockFound: setClockFound, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt,
+    framePage: framePage, svg: svg, setArena: setArena, setShop: setShop, figure: figure, FIGURES: FIGURES, setClockFound: setClockFound, setBets: setBets, lightSVG: lightSVG, overlays: overlays, walkable: walkable, nearest: nearest, findPath: findPath, marker: marker, doorAt: doorAt, doorTo: doorTo, spotAt: spotAt, rankSockets: rankSockets,
   };
 })();

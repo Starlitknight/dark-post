@@ -32,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "deal", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "pzrank", "deal", "betrank", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -1142,6 +1142,10 @@
         }, 1000);
       },
     },
+
+    // The leaderboards: one on the wall of the puzzle room, one on the wall of the betting room.
+    pzrank: rankScene("puzzle"),
+    betrank: rankScene("bets"),
 
     // The betting room: two players, two sealed choices.
     deal: {
@@ -2553,7 +2557,8 @@
       });
     }
     R.spots.forEach(function (s, i) {
-      if (s.mark && roomOpen(id)) extras += '<button type="button" class="mark" data-act="use" data-i="' + i + '" style="left: ' + s.mark[0] + "px; top: " + s.mark[1] + "px; --place: " + PLACES[id].color + '" aria-label="' + s.label + '"><span class="mark-gem"></span><span class="mark-n" id="mark-n"></span></button>';
+      if (s.rank) extras += '<button type="button" class="rank-wall" data-act="use" data-i="' + i + '" data-rank="' + s.rank + '" style="left: ' + s.wall[0] + "px; top: " + s.wall[1] + "px; width: " + s.wall[2] + "px; height: " + s.wall[3] + 'px" aria-label="' + s.label + '">' + rankWallHTML(s) + "</button>";
+      if (s.mark && (s.always || roomOpen(id))) extras += '<button type="button" class="mark" data-act="use" data-i="' + i + '" style="left: ' + s.mark[0] + "px; top: " + s.mark[1] + "px; --place: " + PLACES[id].color + '" aria-label="' + s.label + '"><span class="mark-gem"></span><span class="mark-n" id="mark-n"></span></button>';
     });
     // Things drawn in front of some players and behind others, like the bars of a cell.
     WORLD.overlays(id).forEach(function (o) { extras += '<div class="world-over" style="z-index: ' + o.z + '">' + o.svg + "</div>"; });
@@ -2591,7 +2596,8 @@
     if (!stage || !stage.room) return;
     var a = actors[me.number];
     var at = a ? [a.x, a.y] : spotOf(me.number).slice(1);
-    var spot = roomOpen(stage.room) ? WORLD.spotAt(stage.room, at[0], at[1]) : null;
+    var spot = WORLD.spotAt(stage.room, at[0], at[1]);
+    if (spot && !spot.always && !roomOpen(stage.room)) spot = null; // a leaderboard can be read in a room that is closed
     // the vaults are not offered until the attendant has given the rules
     if (spot && stage.room === "arena" && hall.night && hall.night.status === "open" && !briefed()) spot = null;
     // a player who has submitted can look at their duels from anywhere in the estate, not only at the table
@@ -2616,6 +2622,79 @@
     stage.padBottom = Math.max(16, document.querySelector(".hud-bottom").offsetHeight - 20);
   }
   window.addEventListener("resize", measureStage);
+
+  // ----- the leaderboards: one on the wall of the puzzle room, one on the wall of the betting room -----
+  var RANKS = {
+    puzzle: { room: "puzzle", title: "Puzzle leaderboard", by: "Ranked by daily puzzles solved.", none: "No puzzle solved yet", empty: "Nobody has solved a puzzle yet. Be the first." },
+    bets: { room: "betting", title: "Betting leaderboard", by: "Ranked by coins won in this room, from bets and deals that are settled.", none: "No bet or deal yet", empty: "Nobody has bet or made a deal yet. Be the first." },
+  };
+  function rankRows(kind) { return (hall && hall.boards && hall.boards[kind]) || []; }
+  // those on the board, best first, each with their place. Players who are level share a place.
+  function rankPlaced(kind) {
+    var on = rankRows(kind).filter(function (r) { return r.c > 0; }), place = 0;
+    return on.map(function (r, i) { if (!i || on[i - 1].v !== r.v) place = i + 1; return { n: r.n, v: r.v, place: place }; });
+  }
+  function rankValue(kind, v) { return kind === "puzzle" ? v + " solved" : (v > 0 ? "+" : v < 0 ? "\u2212" : "") + plural(Math.abs(v), "coin", "coins"); }
+  // the board on the wall of the room: the three leaders' faces in its sockets
+  function rankWallHTML(s) {
+    var socks = WORLD.rankSockets(s.wall);
+    return rankPlaced(s.rank).slice(0, 3).map(function (r, i) {
+      var k = socks[i];
+      return '<span class="rank-sock" style="left: ' + (k[0] - s.wall[0] - k[2] / 2) + "px; top: " + (k[1] - s.wall[1] - k[2] / 2) + "px; width: " + k[2] + "px; height: " + k[2] + 'px">' + faceHTML(r.n) + "</span>";
+    }).join("");
+  }
+  function dressRanks() {
+    if (!stage || !stage.world) return;
+    Array.prototype.forEach.call(stage.world.querySelectorAll(".rank-wall"), function (el) {
+      var html = rankWallHTML(WORLD.ROOMS[stage.room].spots[Number(el.getAttribute("data-i"))]);
+      if (el.rendered !== html) { el.innerHTML = html; el.rendered = html; }
+    });
+  }
+  // (built while the scenes are listed, before the table above is filled: it is read only when a page opens)
+  function rankScene(kind) {
+    return {
+      html: function () {
+        var R = RANKS[kind];
+        return '<section class="screen room page ranks-page" style="--place: ' + PLACES[R.room].color + '">' + backdrop(R.room) +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">\u2190 Back</button><h1>' + R.title + "</h1></header>" +
+          '<div class="ranks" id="ranks" data-kind="' + kind + '" aria-live="polite"></div></section>';
+      },
+      mount: function () {
+        if (hall) drawRanks();
+        function refresh() { return loadHall().then(drawRanks).catch(function () {}); }
+        refresh();
+        poller = setInterval(function () { if (!quiet()) refresh(); }, 12000);
+      },
+    };
+  }
+  function drawRanks() {
+    var box = $("ranks");
+    if (!box || !hall) return;
+    var kind = box.getAttribute("data-kind"), R = RANKS[kind];
+    var placed = rankPlaced(kind), rest = rankRows(kind).filter(function (r) { return !(r.c > 0); });
+    var name = function (n) { return n === hall.you ? "You" : "Player " + n; };
+    var level = placed.some(function (r, i) { return i && placed[i - 1].place === r.place; });
+    // the podium: second on the left, first in the middle, third on the right
+    var out = '<div class="rk-pod' + (placed.length ? "" : " empty") + '">' + [1, 0, 2].map(function (i) {
+      var r = placed[i];
+      return '<div class="rk-col rk-' + (i + 1) + (r && r.n === hall.you ? " me" : "") + '"><span class="rk-face">' + (r ? faceHTML(r.n) : "") + "</span><b>" + (r ? name(r.n) : "\u2014") + "</b><small>" + (r ? rankValue(kind, r.v) : "") + "</small><i>" + (r ? r.place : i + 1) + "</i></div>";
+    }).join("") + "</div>";
+    var mine = placed.filter(function (r) { return r.n === hall.you; })[0];
+    out += '<p class="rk-by">' + (placed.length ? R.by + (level ? " Players who are level share a place." : "") : R.empty) + "</p>";
+    if (placed.length && !hall.out) out += '<div class="standing-balance rk-you"><span>Your place</span><strong>' + (mine ? mine.place : "\u2014") + "</strong></div>";
+    if (placed.length > 3) {
+      out += '<ol class="standing-list rk-list">' + placed.slice(3).map(function (r) {
+        var me = r.n === hall.you;
+        return "<li" + (me ? ' class="mine"' : "") + '><span class="place-number" aria-label="Place ' + r.place + '">' + r.place + '</span><span class="standing-face" aria-hidden="true">' + faceHTML(r.n) + "</span><span>Player " + r.n + (me ? " <small>you</small>" : "") + "</span><b>" + rankValue(kind, r.v) + "</b></li>";
+      }).join("") + "</ol>";
+    }
+    if (rest.length && placed.length) {
+      out += '<h2 class="rk-h">' + R.none + '</h2><div class="rk-rest">' + rest.map(function (r) {
+        return '<span' + (r.n === hall.you ? ' class="mine"' : "") + ">" + faceHTML(r.n) + (r.n === hall.you ? "You" : "P" + r.n) + "</span>";
+      }).join("") + "</div>";
+    }
+    if (box.rendered !== out) { box.innerHTML = out; box.rendered = out; }
+  }
 
   function useSpot(spot) {
     if (!spot) return;
@@ -2644,6 +2723,7 @@
       if (was !== undefined && STAFF[stage.room]) { talkedIn = ""; return buildRoom(false); }
     }
     drawCommit();
+    dressRanks();
     if (roomSig() !== stage.sig) buildActors();
     else dressActors();
     var total = hall.unread.table + hall.unread.whispers + hall.unread.study + hall.unread.board;
