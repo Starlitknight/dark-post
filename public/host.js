@@ -796,7 +796,7 @@
     var changed = m.zones.filter(function (z) { return z.changed; }).length, trapped = m.zones.filter(function (z) { return z.t.length; }).length;
     var cards = m.zones.map(function (z) {
       var traps = z.t.map(function (t) { return esc(TRAP_NAMES[t.k] || t.k); });
-      return '<div class="mz-card">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(z.g, z.t, 92) : "") + "<b>" + esc(hwho(z.n)) + "</b><small>" + (z.changed ? "Changed the hedges" : "Layout as dealt") + "<br>" + mazeSteps(z.g) + "<br>" +
+      return '<div class="mz-card">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(z.g, z.t, 92) : "") + "<b>" + esc(hwho(z.n)) + "</b><small>" + (z.out ? "Out of the game: zone kept as they left it<br>" : "") + (z.changed ? "Changed the hedges" : "Layout as dealt") + "<br>" + mazeSteps(z.g) + "<br>" +
         (traps.length ? traps.length + (traps.length === 1 ? " trap: " : " traps: ") + traps.join(", ") : "No traps set") + "</small>" +
         (m.locked ? "" : '<button type="button" class="link quiet" data-maze="remake" data-n="' + z.n + '">New layout</button>') + "</div>";
     }).join("");

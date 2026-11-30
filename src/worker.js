@@ -2846,8 +2846,10 @@ export class Game extends DurableObject {
     return {
       on,
       locked: this.mazeLocked(),
-      // every player still in the game has a zone waiting from the moment the workshop is open
-      zones: on ? players.filter((p) => !p.out).map((p) => { const z = this.mazeOf(p.number); return z ? { n: p.number, g: z.g, t: z.t, changed: z.g !== z.first, at: z.at || 0 } : null; }).filter(Boolean) : [],
+      // Every player still in the game has a zone waiting from the moment the workshop is open. A player who has
+      // gone out since keeps the zone they built (the maze is run through every zone that was built), but is not
+      // dealt one if they never had one.
+      zones: on ? players.map((p) => { const z = p.out ? this.mazeRaw(p.number) : this.mazeOf(p.number); return z ? { n: p.number, g: z.g, t: z.t, changed: z.g !== z.first, at: z.at || 0, out: !!p.out } : null; }).filter(Boolean) : [],
     };
   }
 

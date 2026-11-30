@@ -185,8 +185,9 @@ check("reopened, the zone is as it was left", zone(1)[1]["g"] == g1b)
 # a player who is out has no zone to build
 call("POST", "/api/host/out", {"number": 16, "out": True}, host)
 z16 = zone(16)[1]
-check("a player who is out has no zone to build", z16.get("on") is False and save(16, zones[16]["g"], [])[0] == 403)
-check("and is not in the GM's list", all(z["n"] != 16 for z in gm()["zones"]))
+check("a player who is out can no longer change a zone", z16.get("on") is False and save(16, zones[16]["g"], [])[0] == 403)
+kept = [z for z in gm()["zones"] if z["n"] == 16]
+check("but the zone they built stays, and the GM still sees it, marked out", len(kept) == 1 and kept[0]["out"] is True and kept[0]["g"] == zones[16]["g"])
 
 print("\nALL PASSED" if not check.failed else f"\n{check.failed} FAILED")
 sys.exit(1 if check.failed else 0)
