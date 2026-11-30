@@ -3118,7 +3118,7 @@ export class Game extends DurableObject {
     const traps = (Array.isArray(body.t) ? body.t : []).slice(0, 40).map((x) => ({ r: Number(x && x.r), c: Number(x && x.c), k: String((x && x.k) || "") }));
     const wrong = MAZE.check(body.g, traps, this.trapsOf(inv.number));
     if (wrong) return json({ error: wrong }, 400);
-    z.g = body.g; z.t = traps; z.at = Date.now();
+    z.g = MAZE.str(MAZE.parse(body.g)); z.t = traps; z.at = Date.now(); // kept in one spelling, the way out included if it was moved
     this.set("maze:" + inv.number, JSON.stringify(z));
     return json(this.mazeView(inv));
   }
@@ -3137,7 +3137,8 @@ export class Game extends DurableObject {
     const g = this.mazeDeal(inv.number, z.t || []);
     const G = MAZE.parse(g);
     if (!G) return json({ error: "No new layout could be made. Try again." }, 500);
-    z.t = (z.t || []).filter((t) => !G[t.r][t.c]);
+    // a new layout has its way out on the right again, and no trap may sit on it
+    z.t = (z.t || []).filter((t) => !G[t.r][t.c] && !MAZE.isOut(t.r, t.c, G));
     z.g = g; z.first = g; z.at = Date.now(); z.deals = (z.deals || 0) + 1;
     this.set("maze:" + inv.number, JSON.stringify(z));
     return json(this.mazeView(inv));
@@ -3178,7 +3179,7 @@ export class Game extends DurableObject {
     const traps = (Array.isArray(body.t) ? body.t : []).slice(0, 40).map((x) => ({ r: Number(x && x.r), c: Number(x && x.c), k: String((x && x.k) || "") }));
     const wrong = MAZE.check(body.g, traps, GM_TRAPS);
     if (wrong) return json({ error: wrong.replace("You do not have that trap.", "There are only two of each trap.") }, 400);
-    z.g = body.g; z.t = traps; z.at = Date.now();
+    z.g = MAZE.str(MAZE.parse(body.g)); z.t = traps; z.at = Date.now();
     this.set("maze:0", JSON.stringify(z));
     return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });
   }
@@ -3189,7 +3190,8 @@ export class Game extends DurableObject {
     const g = this.mazeDeal(0, z.t || []);
     const G = MAZE.parse(g);
     if (!G) return json({ error: "No new layout could be made. Try again." }, 500);
-    z.t = (z.t || []).filter((t) => !G[t.r][t.c]);
+    // a new layout has its way out on the right again, and no trap may sit on it
+    z.t = (z.t || []).filter((t) => !G[t.r][t.c] && !MAZE.isOut(t.r, t.c, G));
     z.g = g; z.first = g; z.at = Date.now(); z.deals = (z.deals || 0) + 1;
     this.set("maze:0", JSON.stringify(z));
     return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });

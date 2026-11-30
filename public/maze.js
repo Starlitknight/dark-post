@@ -1,8 +1,10 @@
 // Dark Post, Game 2: The Labyrinth. The rules of one zone, and nothing else, so the server and the game share one copy.
 //
 // A zone is a square of hedge and path, six squares by six. Runners come in on the left, in the third row, and
-// must always be able to reach the way out on the right, in the fourth row.
-// A zone is kept as 36 characters, row by row: "1" is a hedge, "0" is open path.
+// must always be able to reach the way out. The way out is a square on the outer edge, wherever the builder puts
+// it, so a runner cannot tell which side to make for; until it is moved it is on the right, in the fourth row.
+// A zone is kept as 36 characters, row by row: "1" is a hedge, "0" is open path. If the way out has been moved,
+// "@" and its row and column follow: "…@05" is a way out in the top right corner.
 // A trap sits on a square of open path, one to a square, never on the way in or the way out.
 (function (root) {
   var N = 6, ENTRY = 2, EXIT = 3;
@@ -10,26 +12,40 @@
   var DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
   function isIn(r, c) { return r === ENTRY && c === 0; }
-  function isOut(r, c) { return r === EXIT && c === N - 1; }
+  // where the way out of this zone is, as [row, column]. A zone that never moved it has it on the right.
+  function out(G) { return (G && G.out) || [EXIT, N - 1]; }
+  function isOut(r, c, G) { var o = out(G); return r === o[0] && c === o[1]; }
+  // may the way out be put on this square? Anywhere on the outer edge but the way in.
+  function mayBeOut(r, c) { return r >= 0 && c >= 0 && r < N && c < N && (r === 0 || c === 0 || r === N - 1 || c === N - 1) && !isIn(r, c); }
+  // which face of the zone an edge square opens on: "T", "B", "L" or "R". A corner opens on the top or the bottom.
+  function sideOf(r, c) { return r === 0 ? "T" : r === N - 1 ? "B" : c === 0 ? "L" : "R"; }
+  function setOut(G, r, c) {
+    if (!mayBeOut(r, c)) return false;
+    if (r === EXIT && c === N - 1) delete G.out; else G.out = [r, c];
+    return true;
+  }
   function open(G, r, c) { return r >= 0 && c >= 0 && r < N && c < N && !G[r][c]; }
   function blank(v) { var G = []; for (var r = 0; r < N; r++) { G.push([]); for (var c = 0; c < N; c++) G[r].push(v || 0); } return G; }
 
+  var SHAPE = new RegExp("^([01]{" + N * N + "})(?:@(\\d)(\\d))?$");
   function parse(s) {
-    if (typeof s !== "string" || s.length !== N * N || /[^01]/.test(s)) return null;
+    var m = typeof s === "string" ? SHAPE.exec(s) : null;
+    if (!m) return null;
     var G = blank();
-    for (var i = 0; i < s.length; i++) G[Math.floor(i / N)][i % N] = s.charAt(i) === "1" ? 1 : 0;
+    for (var i = 0; i < m[1].length; i++) G[Math.floor(i / N)][i % N] = m[1].charAt(i) === "1" ? 1 : 0;
+    if (m[2] !== undefined && !setOut(G, Number(m[2]), Number(m[3]))) return null;
     return G;
   }
-  function str(G) { return G.map(function (row) { return row.join(""); }).join(""); }
+  function str(G) { return G.map(function (row) { return row.join(""); }).join("") + (G.out ? "@" + G.out[0] + G.out[1] : ""); }
 
   // the shortest way from the way in to the way out, as a list of squares, or null if a hedge shuts it
   function route(G) {
     var prev = {}, start = ENTRY + ",0", seen = {}, q = [[ENTRY, 0]];
-    if (!open(G, ENTRY, 0) || !open(G, EXIT, N - 1)) return null;
+    if (!open(G, ENTRY, 0) || !open(G, out(G)[0], out(G)[1])) return null;
     seen[start] = 1;
     while (q.length) {
       var at = q.shift(), r = at[0], c = at[1];
-      if (isOut(r, c)) {
+      if (isOut(r, c, G)) {
         var path = [[r, c]], k = r + "," + c;
         while (prev[k]) { k = prev[k]; path.unshift(k.split(",").map(Number)); }
         return path;
@@ -46,7 +62,7 @@
   function ways(G, r, c) { var n = 0; for (var d = 0; d < 4; d++) if (open(G, r + DIRS[d][0], c + DIRS[d][1])) n++; return n; }
   function deadEnds(G) {
     var n = 0;
-    for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) if (!G[r][c] && !isIn(r, c) && !isOut(r, c) && ways(G, r, c) === 1) n++;
+    for (var r = 0; r < N; r++) for (var c = 0; c < N; c++) if (!G[r][c] && !isIn(r, c) && !isOut(r, c, G) && ways(G, r, c) === 1) n++;
     return n;
   }
 
@@ -76,7 +92,8 @@
   // Runners are sent through it in the dark and their steps are counted, turning back included. A runner knows
   // only the squares their lantern has shown them (LIT squares around wherever they have stood), never walks into
   // a dead end they can already see, and never walks the same false way twice.
-  //   greedy  at every fork takes the way that heads for the way out. This is what most people do.
+  //   greedy  at every fork takes the way that heads for the way out, as if they knew where it was. They do not
+  //           know once a builder may move it, so this is the luckiest guesser a zone will meet.
   //   left, right  keep one hand on the hedge.
   //   wander  takes forks at random: the mean of many runs.
   // A zone that is hard fools all of them.
@@ -86,7 +103,7 @@
     function look(r, c) { for (var R = r - 2; R <= r + 2; R++) for (var C = c - 2; C <= c + 2; C++) if (Math.sqrt((R - r) * (R - r) + (C - c) * (C - c)) <= LIT) known[R + "," + C] = 1; }
     // every way on from this square is known to be hedge: a dead end seen from outside
     function deadSeen(r, c, fr, fc) {
-      if (isOut(r, c)) return false;
+      if (isOut(r, c, G)) return false;
       for (var d = 0; d < 4; d++) {
         var R = r + DIRS[d][0], C = c + DIRS[d][1];
         if ((R === fr && C === fc) || R < 0 || C < 0 || R >= N || C >= N) continue;
@@ -96,7 +113,7 @@
     }
     visited[r + "," + c] = 1; look(r, c);
     for (var guard = 0; guard < 600; guard++) {
-      if (isOut(r, c)) return steps;
+      if (isOut(r, c, G)) return steps;
       var cand = [];
       for (var d = 0; d < 4; d++) {
         var R = r + DIRS[d][0], C = c + DIRS[d][1];
@@ -111,7 +128,7 @@
   function byHand(G, hand) {
     var r = ENTRY, c = 0, h = 0, steps = 0; // h: which of DIRS the runner faces. They come in facing right.
     for (var guard = 0; guard < 600; guard++) {
-      if (isOut(r, c)) return steps;
+      if (isOut(r, c, G)) return steps;
       var order = [h + hand, h, h - hand, h + 2], moved = false;
       for (var i = 0; i < 4 && !moved; i++) {
         var o = ((order[i] % 4) + 4) % 4, R = r + DIRS[o][0], C = c + DIRS[o][1];
@@ -124,7 +141,8 @@
   function difficulty(G) {
     var P = route(G);
     if (!P) return null;
-    function far(p) { return Math.sqrt((p[0] - EXIT) * (p[0] - EXIT) + (p[1] - (N - 1)) * (p[1] - (N - 1))); }
+    var O = out(G);
+    function far(p) { return Math.sqrt((p[0] - O[0]) * (p[0] - O[0]) + (p[1] - O[1]) * (p[1] - O[1])); }
     var seed = 12345, total = 0, RUNS = 24;
     function dice() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
     for (var i = 0; i < RUNS; i++) total += explore(G, function (cand) { return cand[Math.floor(dice() * cand.length)]; });
@@ -156,7 +174,7 @@
   function check(s, traps, owned) {
     var G = parse(s);
     if (!G) return "That is not a zone.";
-    if (G[ENTRY][0] || G[EXIT][N - 1]) return "The way in and the way out stay open.";
+    if (G[ENTRY][0] || G[out(G)[0]][out(G)[1]]) return "The way in and the way out stay open.";
     if (!route(G)) return "There is no way through. Clear a hedge.";
     if (!Array.isArray(traps) || traps.length > N * N) return "Those are not traps.";
     var left = (owned || []).slice(), used = {};
@@ -164,7 +182,7 @@
       var t = traps[i] || {}, r = t.r, c = t.c;
       if (!Number.isInteger(r) || !Number.isInteger(c) || r < 0 || c < 0 || r >= N || c >= N) return "A trap is off the zone.";
       if (G[r][c]) return "A trap goes on open path, not in a hedge.";
-      if (isIn(r, c) || isOut(r, c)) return "No trap on the way in or the way out.";
+      if (isIn(r, c) || isOut(r, c, G)) return "No trap on the way in or the way out.";
       if (used[r + "," + c]) return "One trap to a square.";
       used[r + "," + c] = 1;
       var at = left.indexOf(t.k);
@@ -174,5 +192,5 @@
     return "";
   }
 
-  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, isIn: isIn, isOut: isOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check, LIT: LIT, difficulty: difficulty, hardness: hardness };
+  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, isIn: isIn, isOut: isOut, out: out, mayBeOut: mayBeOut, sideOf: sideOf, setOut: setOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check, LIT: LIT, difficulty: difficulty, hardness: hardness };
 })(typeof self !== "undefined" ? self : globalThis);

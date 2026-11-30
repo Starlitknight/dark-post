@@ -176,6 +176,46 @@ hostmaze({"locked": True})
 check("and not once the mazes are locked", new(5)[0] == 409)
 hostmaze({"locked": False})
 
+# the way out: on the right until the builder moves it, then on any square of the outer edge but the way in
+def reach(g, r, c):
+    seen, q = {(2, 0)}, deque([(2, 0)])
+    while q:
+        y, x = q.popleft()
+        if (y, x) == (r, c):
+            return True
+        for dy, dx in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            Y, X = y + dy, x + dx
+            if 0 <= Y < N and 0 <= X < N and g[Y * N + X] == "0" and (Y, X) not in seen:
+                seen.add((Y, X)); q.append((Y, X))
+    return False
+
+z6 = zone(6)[1]["g"]
+edge = [(r, c) for r in range(N) for c in range(N) if (r in (0, N - 1) or c in (0, N - 1)) and (r, c) not in ((2, 0), (3, 5))]
+on_path = [(r, c) for r, c in edge if z6[r * N + c] == "0" and reach(z6, r, c) and c != N - 1]
+in_hedge = [(r, c) for r, c in edge if z6[r * N + c] == "1"]
+er, ec = on_path[0]
+moved = z6 + "@%d%d" % (er, ec)
+s, b, _ = save(6, moved, [])
+check("the way out can be moved to another square on the outer edge", len(z6) == 36 and s == 200 and b["g"] == moved and zone(6)[1]["g"] == moved)
+check("not into the middle of the zone", save(6, z6 + "@22", [])[0] == 400)
+check("not onto the way in", save(6, z6 + "@20", [])[0] == 400)
+check("not off the zone, and not half written", save(6, z6 + "@66", [])[0] == 400 and save(6, z6 + "@0", [])[0] == 400 and save(6, z6 + "@", [])[0] == 400)
+check("not into a hedge", save(6, z6 + "@%d%d" % in_hedge[0], [])[0] == 400 if in_hedge else True)
+check("after the refusals the way out is where it was put", zone(6)[1]["g"] == moved)
+call("POST", "/api/host/coins", {"number": 6, "amount": 30}, host)
+call("POST", "/api/traps/buy", {"kind": "glue"}, seat(by[6]))
+check("no trap on the way out, wherever it is", save(6, moved, [{"r": er, "c": ec, "k": "glue"}])[0] == 400)
+s, b, _ = save(6, moved, [{"r": 3, "c": 5, "k": "glue"}])
+check("the square it left is ordinary path now, and takes a trap", s == 200 and len(b["t"]) == 1)
+seen6 = next(z for z in gm()["zones"] if z["n"] == 6)
+check("the GM sees the zone with its way out moved", seen6["g"] == moved and seen6["changed"] is True)
+check("another player is told nothing of it", moved not in json.dumps(call("GET", "/api/hall", cookies=seat(by[7]))[1]) and zone(7)[1]["g"] != moved)
+s, b, _ = save(6, z6 + "@35", [])
+check("moved back to the right, the zone is spelled as it was dealt", s == 200 and b["g"] == z6)
+save(6, moved, [{"r": 3, "c": 5, "k": "glue"}])
+s, b, _ = new(6)
+check("a new layout has its way out on the right again, with no trap left on it", s == 200 and len(b["g"]) == 36 and all((t["r"], t["c"]) != (3, 5) for t in b["t"]) and b["owned"] == ["glue"])
+
 # closed: nobody sees a zone, but it is kept
 hostmaze({"on": False})
 check("closed, a player sees no zone and cannot save", zone(1)[1] == {"on": False, "locked": False} and save(1, g1b, [])[0] == 409)

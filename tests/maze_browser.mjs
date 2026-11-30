@@ -100,6 +100,33 @@ ok("tapping a set trap picks it up again", (await zone()).t.length === 2);
 await tap(spots[0][0], spots[0][1]); await sleep(1300);
 ok("and it can be set straight back", (await zone()).t.length === 3);
 
+// the way out: a third tool. Every square on the edge it may move to is marked, and a tap moves it there.
+await page.evaluate(() => document.querySelector('#maze [data-mz="exit"]').click()); await sleep(400);
+const zB = await zone();
+ok("the Way out tool marks the eighteen squares on the edge it may move to", (await page.$$eval("#mz-svg rect[stroke-dasharray='5 6']", (els) => els.length)) === 18 && /Tap a marked square on the edge/.test(await page.$eval("#mz-hint", (e) => e.textContent)));
+await top(".mz-board");
+await tap(2, 0); await sleep(300);
+ok("it cannot go on the way in", (await toastText()).includes("way in") && (await zone()).g === zB.g);
+await sleep(700); await tap(2, 2); await sleep(300);
+ok("nor in the middle of the zone", /outer edge/.test(await toastText()) && (await zone()).g === zB.g);
+// a square on another face that a path already reaches, with no trap on it
+const target = await page.evaluate((g, traps) => {
+  const M = window.MAZE, G = M.parse(g);
+  for (let r = 0; r < 6; r++) for (let c = 0; c < 5; c++) if (M.mayBeOut(r, c) && !G[r][c] && !traps.some((t) => t.r === r && t.c === c)) { const T = M.parse(g); M.setOut(T, r, c); if (M.route(T)) return [r, c]; }
+  return null;
+}, zB.g, zB.t);
+await sleep(700); await tap(target[0], target[1]); await sleep(1400);
+const zM = await zone();
+ok("a tap moves the way out there, and the server keeps it", zM.g === zB.g + "@" + target[0] + target[1] && zM.t.length === 3);
+ok("the board shows OUT on that square and nowhere else", (await page.$$eval("#mz-svg text", (els) => els.filter((e) => e.textContent === "OUT").map((e) => e.getAttribute("x") + "," + e.getAttribute("y")).join(" "))) === (target[1] * 60 + 30) + "," + (target[0] * 60 + 36) && (await page.$$eval("#mz-svg rect[stroke-dasharray='5 6']", (els) => els.length)) === 18);
+await page.screenshot({ path: SH + "/3c-way-out.png" });
+await page.evaluate(() => document.querySelector('#maze [data-mz="wall"]').click()); await sleep(300);
+await top(".mz-board"); await tap(target[0], target[1]); await sleep(400);
+ok("the new way out cannot be hedged over", /stay open/.test(await toastText()) && (await zone()).g === zM.g);
+const route2 = await page.evaluate((g) => window.MAZE.route(window.MAZE.parse(g)), zM.g);
+ok("the way through now ends at the new way out", route2[route2.length - 1].join() === target.join());
+await sleep(700);
+
 // walk it: only lit squares, traps are safe for their owner
 await page.evaluate(() => document.querySelector('#maze [data-mz="walk"]').click()); await sleep(900);
 await top(".mz-board");
@@ -107,16 +134,16 @@ await page.screenshot({ path: SH + "/4-walk-start.png" });
 await tap(3, 5); await sleep(400);
 ok("the walk refuses a square the lantern does not reach", /lantern|hedge/i.test(await toastText()));
 let fr = 0; const shot = async () => page.screenshot({ path: SH + "/w" + String(fr++).padStart(4, "0") + ".jpg", type: "jpeg", quality: 85 });
-for (let i = 1; i < route.length; i++) { await shot(); await tap(route[i][0], route[i][1]); await sleep(180); await shot(); if (i === Math.floor(route.length / 2)) await page.screenshot({ path: SH + "/5-walk-mid.png" }); }
+for (let i = 1; i < route2.length; i++) { await shot(); await tap(route2[i][0], route2[i][1]); await sleep(180); await shot(); if (i === Math.floor(route2.length / 2)) await page.screenshot({ path: SH + "/5-walk-mid.png" }); }
 await sleep(300); const done = await toastText(); await shot();
-ok("walking the whole way finishes with a time", /Through your zone in/.test(done));
+ok("walking to the way out where it now is finishes with a time", /Through your zone in/.test(done));
 await sleep(1800);
 ok("and returns to building", !(await page.$eval("#mz-design", (e) => e.hidden)));
 
 // a different layout, keeping the traps where they are
 await page.evaluate(() => document.querySelector('#maze [data-mz="auto"]').click()); await sleep(1500);
 const z5 = await zone();
-ok("a new layout is dealt on request, with every trap still on open path or back in the hand", z5.g !== z4.g && z5.t.length <= 3 && z5.t.every((t) => z5.g[t.r * 6 + t.c] === "0") && (await through(z5.g)) && z5.owned.length === 4);
+ok("a new layout is dealt on request, with every trap still on open path or back in the hand", z5.g !== z4.g && z5.g.length === 36 && z5.t.length <= 3 && z5.t.every((t) => z5.g[t.r * 6 + t.c] === "0") && (await through(z5.g)) && z5.owned.length === 4);
 const hardNow = await page.evaluate((g) => window.MAZE.difficulty(window.MAZE.parse(g)), z5.g);
 ok("and it is a hard one (" + hardNow.greedy + " steps for a runner heading for the way out)", hardNow.greedy >= 22 && Math.min(hardNow.left, hardNow.right) >= 16);
 ok("the board now shows the new layout", (await page.$eval("#mz-status", (e) => e.innerText)).includes("steps for a runner in the dark"));

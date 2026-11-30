@@ -183,7 +183,7 @@ const stepTo = async (tr, tc, stopAtTrap) => {
       return null;
     }, st.g, st.me, tr, tc);
     if (!next) return st;
-    await hp.evaluate((r, c) => window.DP_MZVIEW.walkTo(r, c), next[0], next[1]); await sleep(st.glue ? 330 : 190);
+    await hp.evaluate((r, c) => window.DP_MZVIEW.walkTo(r, c), next[0], next[1]); await sleep(st.glue ? 40 : 190); // held in glue, each call is one pull
   }
   return run();
 };
@@ -209,6 +209,38 @@ await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]"
 await hp.evaluate(() => document.querySelector('#g2-box .mz-card [data-test="7"]').click()); await sleep(900);
 ok("one zone can be walked on its own", (await over()) && (await hp.$eval("#rn-title", (e) => e.textContent)) === "One zone" && /^Player 7 /.test(await hp.$eval("#rn-who", (e) => e.textContent)) && (await hp.$eval("#rn-skip", (e) => e.hidden)));
 await hp.evaluate(() => document.getElementById("mz-close").click()); await sleep(1200);
+// a zone whose builder moved the way out to the top edge, with glue on the way and a decoy on the right-hand edge
+await setCoins(14, 20); await buy(14, ["glue"]);
+const Z14 = "100001" + "101101" + "000100" + "110110" + "100000" + "101101";
+const s14 = await call("POST", "/api/maze", { g: Z14 + "@04", t: [{ r: 2, c: 2, k: "glue" }, { r: 4, c: 5, k: "decoy" }] }, seat(at(14)));
+ok("a builder may move the way out, and set a decoy on the edge where runners would look for it", s14.http === 200 && s14.g === Z14 + "@04" && s14.t.length === 2);
+hp = await openHost();
+await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]").open = true; }); await sleep(300);
+await hp.evaluate(() => document.querySelector('#g2-box .mz-card [data-test="14"]').click()); await sleep(900);
+const outs = () => hp.$$eval("#mz-mount #mz-svg text", (els) => els.filter((e) => e.textContent === "OUT").map((e) => e.getAttribute("x") + "," + e.getAttribute("y")).sort().join(" "));
+const go = async (r, c) => { await hp.evaluate((r, c) => window.DP_MZVIEW.walkTo(r, c), r, c); await sleep(240); };
+ok("to a runner the decoy on the edge is a way out like the real one: two are drawn", (await outs()) === "270,36 330,276");
+await go(2, 1); await go(2, 2);
+st = await run();
+ok("glue holds the runner fast: thirty taps to pull free", st.glue === 30 && st.me.r === 2 && st.me.c === 2 && /Stuck in glue: tap the maze 30 more times to pull free/.test(await hp.$eval("#rn-fx", (e) => e.innerText)) && (await hp.$$eval("#mz-mount #mz-svg text", (els) => els.some((e) => e.textContent === "TAP"))));
+await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
+await hp.screenshot({ path: SH + "/10-glue.png" });
+const board = await hp.evaluate(() => { const b = document.querySelector("#mz-mount #mz-svg").getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; });
+for (let i = 0; i < 9; i++) { await hp.mouse.click(board.x, board.y); await sleep(40); }
+for (let i = 0; i < 20; i++) await hp.evaluate(() => window.DP_MZVIEW.walkTo(2, 1));
+st = await run();
+ok("every tap on the maze is one pull, and until the last they stay put", st.glue === 1 && st.me.r === 2 && st.me.c === 2);
+await hp.mouse.click(board.x, board.y); await sleep(200);
+st = await run();
+ok("the thirtieth frees them", st.glue === 0 && !/glue/i.test(await hp.$eval("#rn-fx", (e) => e.innerText)));
+for (const q of [[3, 2], [4, 2], [4, 3], [4, 4], [4, 5]]) await go(q[0], q[1]);
+st = await run();
+ok("the decoy costs 30 seconds and is a way out no longer", st.penalty === 30000 && !st.done && (await outs()) === "270,36");
+for (const q of [[4, 4], [4, 3], [4, 2], [3, 2], [2, 2], [2, 1], [1, 1], [0, 1], [0, 2], [0, 3], [0, 4]]) await go(q[0], q[1]);
+st = await run();
+ok("the run ends at the real way out, on the top edge", st.done && st.log.length === 1 && st.log[0].hits.join() === "glue,decoy");
+await hp.evaluate(() => document.getElementById("mz-close").click()); await sleep(1200);
+
 // the arena, for a player: dressed for The Labyrinth now that The Ladder is over
 ok("for players, the arena is dressed for The Labyrinth", await players[0].evaluate(() => window.DP_WORLD.svg("arena").includes("arena-maze.webp")));
 

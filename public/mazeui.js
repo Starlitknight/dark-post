@@ -1,4 +1,5 @@
-// Dark Post, Game 2: The Labyrinth. The maze workshop: where a player shapes their own zone and sets their traps.
+// Dark Post, Game 2: The Labyrinth. The maze workshop: where a player shapes their own zone, sets their traps and
+// chooses where its way out is.
 // The rules of a zone are in maze.js (shared with the server); this file is only the board and the fingers on it.
 // Every change is sent to the server as it is made. Nothing is kept in the browser.
 (function (root) {
@@ -52,10 +53,19 @@
   }
   const rect = (x, y, w, h, rx) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"${rx ? ` rx="${rx}"` : ""}/>`;
   // one shape for every hedge, so neighbouring hedges grow together
-  function hedgeShape(g) {
-    let s = rect(-B, -B, W + 2 * B, B) + rect(-B, W, W + 2 * B, B);
-    s += rect(-B, -B, B, ENTRY * CELL + B) + rect(-B, (ENTRY + 1) * CELL, B, W - (ENTRY + 1) * CELL + B);
-    s += rect(W, -B, B, EXIT * CELL + B) + rect(W, (EXIT + 1) * CELL, B, W - (EXIT + 1) * CELL + B);
+  function hedgeShape(g, gates) {
+    // each face of the outer hedge is one run, broken where a gate stands in it
+    const gaps = { T: [], B: [], L: [ENTRY], R: [] };
+    for (const q of gates) { const sd = M.sideOf(q[0], q[1]); gaps[sd].push(sd === "T" || sd === "B" ? q[1] : q[0]); }
+    let s = "";
+    for (const sd of ["T", "B", "L", "R"]) {
+      let from = -B;
+      for (const i of gaps[sd].slice().sort((a, b) => a - b).concat([N + 9])) {
+        const to = i > N ? W + B : i * CELL;
+        if (to > from) s += sd === "T" ? rect(from, -B, to - from, B) : sd === "B" ? rect(from, W, to - from, B) : sd === "L" ? rect(-B, from, B, to - from) : rect(W, from, B, to - from);
+        from = (i + 1) * CELL;
+      }
+    }
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
       if (!g[r][c]) continue;
       const x = c * CELL, y = r * CELL, h2 = CELL / 2;
@@ -78,23 +88,42 @@
     const g = M.parse(gs); if (!g) return "";
     const COL = { glue: "#f2b53a", pit: "#aab2c4", fog: "#a08ad8", spin: "#c9a6ff", decoy: "#3fe08a", door: "#e08a4a" };
     let s = `<svg viewBox="-2 -2 64 64" width="${size || 96}" height="${size || 96}" aria-hidden="true"><rect x="-2" y="-2" width="64" height="64" rx="5" fill="#2f6b3c"/>`;
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!g[r][c]) s += `<rect x="${c * 10 + 0.5}" y="${r * 10 + 0.5}" width="9" height="9" rx="1.5" fill="${isIn(r, c) ? "#35C2B0" : isOut(r, c) ? "#f3d98f" : "#15130f"}"/>`;
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (!g[r][c]) s += `<rect x="${c * 10 + 0.5}" y="${r * 10 + 0.5}" width="9" height="9" rx="1.5" fill="${isIn(r, c) ? "#35C2B0" : isOut(r, c, g) ? "#f3d98f" : "#15130f"}"/>`;
     for (const t of traps || []) s += `<circle cx="${t.c * 10 + 5}" cy="${t.r * 10 + 5}" r="3.2" fill="${COL[t.k] || "#fff"}" stroke="#0b0c0e" stroke-width="1"/>`;
     return s + "</svg>";
   }
 
+  // A way out as a runner meets it: a gap in the outer hedge with a lantern either side, an arrow pointing out of
+  // the zone, and OUT on the square. `under` is the glow and the lettering, `over` the lanterns on top of the hedge.
+  const FONT = 'style="font-family:var(--label)" font-weight="700" font-size="17" letter-spacing="3"';
+  function gateArt(r, c) {
+    const sd = M.sideOf(r, c), cx = c * CELL + 30, cy = r * CELL + 30, up = sd === "T" || sd === "B";
+    const gx = sd === "L" ? 14 : sd === "R" ? W - 14 : cx, gy = sd === "T" ? 14 : sd === "B" ? W - 14 : cy;
+    const arrow = sd === "R" ? `M${W + 8} ${cy - 9}l12 9 -12 9` : sd === "L" ? `M-8 ${cy - 9}l-12 9 12 9` : sd === "T" ? `M${cx - 9} -10l9 -12 9 12` : `M${cx - 9} ${W + 4}l9 12 9 -12`;
+    const lamps = up
+      ? lantern(c * CELL - 9, (sd === "T" ? -B / 2 : W + B / 2) - H) + lantern((c + 1) * CELL + 9, (sd === "T" ? -B / 2 : W + B / 2) - H)
+      : lantern(sd === "L" ? -B / 2 : W + B / 2, r * CELL - H - 4) + lantern(sd === "L" ? -B / 2 : W + B / 2, (r + 1) * CELL - H + 10);
+    return {
+      under: `<ellipse cx="${gx}" cy="${gy}" rx="${up ? 40 : 62}" ry="${up ? 62 : 40}" fill="url(#mz-glowG)"/><path d="${arrow}" fill="none" stroke="#ffe3a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="${cx}" y="${cy + 6}" text-anchor="middle" ${FONT} fill="#ffe9b0">OUT</text>`,
+      over: lamps,
+    };
+  }
+
   // The board as a picture. o.traps: the traps to show (faint: one already sprung). o.fakes: decoys, which look like the
-  // way out. o.bad: a square to flash. o.walk: the runner, their trail and their lantern; everything past it is dark.
+  // way out, gap in the hedge and all when they stand on the edge. o.bad: a square to flash. o.pickOut: mark the
+  // squares the way out may be moved to. o.walk: the runner, their trail and their lantern; everything past it is dark.
   function boardSVG(g, o) {
-    let s = defs() + `<defs><g id="mz-hedge">${hedgeShape(g)}</g></defs>`;
+    const exit = M.out(g), fakes = o.fakes || [];
+    const gates = [exit].concat(fakes.filter((t) => M.mayBeOut(t.r, t.c)).map((t) => [t.r, t.c]));
+    let s = defs() + `<defs><g id="mz-hedge">${hedgeShape(g, gates)}</g></defs>`;
     s += `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-gravel)"/>`;
     let grid = ""; for (let i = 1; i < N; i++) grid += `M${i * CELL} 0V${W}M0 ${i * CELL}H${W}`;
     s += `<path d="${grid}" stroke="#ffffff" stroke-opacity=".06" stroke-width="1" stroke-dasharray="2 6"/>`;
-    const iy = ENTRY * CELL + CELL / 2, oy = EXIT * CELL + CELL / 2, font = 'style="font-family:var(--label)" font-weight="700" font-size="17" letter-spacing="3"';
-    s += `<ellipse cx="14" cy="${iy}" rx="62" ry="40" fill="url(#mz-glowT)"/><ellipse cx="${W - 14}" cy="${oy}" rx="62" ry="40" fill="url(#mz-glowG)"/>`;
+    const iy = ENTRY * CELL + CELL / 2, font = FONT, art = gates.map((q) => gateArt(q[0], q[1]));
+    s += `<ellipse cx="14" cy="${iy}" rx="62" ry="40" fill="url(#mz-glowT)"/>`;
     s += `<path d="M${-B + 4} ${iy - 9} l12 9 -12 9" fill="none" stroke="#7ff0de" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="30" y="${iy + 6}" text-anchor="middle" ${font} fill="#bff8ef">IN</text>`;
-    s += `<path d="M${W + 8} ${oy - 9} l12 9 -12 9" fill="none" stroke="#ffe3a0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><text x="${W - 30}" y="${oy + 6}" text-anchor="middle" ${font} fill="#ffe9b0">OUT</text>`;
-    for (const t of o.fakes || []) s += `<ellipse cx="${t.c * CELL + 30}" cy="${t.r * CELL + 30}" rx="46" ry="34" fill="url(#mz-glowG)"/><text x="${t.c * CELL + 30}" y="${t.r * CELL + 36}" text-anchor="middle" ${font} fill="#ffe9b0">OUT</text>`;
+    s += art.map((a) => a.under).join("");
+    for (const t of fakes) if (!M.mayBeOut(t.r, t.c)) s += `<ellipse cx="${t.c * CELL + 30}" cy="${t.r * CELL + 30}" rx="46" ry="34" fill="url(#mz-glowG)"/><text x="${t.c * CELL + 30}" y="${t.r * CELL + 36}" text-anchor="middle" ${font} fill="#ffe9b0">OUT</text>`;
     for (const t of o.traps || []) s += `<g${t.faint ? ' opacity=".45"' : ""}><ellipse cx="${t.c * CELL + 30}" cy="${t.r * CELL + 46}" rx="20" ry="6" fill="#000" opacity=".45"/><g transform="translate(${t.c * CELL + 9} ${t.r * CELL + 7})">${icon(t.k, 42)}</g></g>`;
     if (o.bad) s += `<rect x="${o.bad.c * CELL + 4}" y="${o.bad.r * CELL + 4}" width="${CELL - 8}" height="${CELL - 8}" rx="10" fill="#FF5A4D2e" stroke="#FF5A4D" stroke-width="3"/>`;
     // hedges: a soft shadow, the dark side you see, then the moonlit top
@@ -102,16 +131,29 @@
     s += `<use href="#mz-hedge" fill="url(#mz-leafD)"/><use href="#mz-hedge" fill="url(#mz-face)"/>`;
     s += `<use href="#mz-hedge" fill="#7dbb78" opacity=".55" transform="translate(-1.5 ${-H - 2.5})"/>`;
     s += `<use href="#mz-hedge" fill="url(#mz-leaf)" transform="translate(0 ${-H})"/><mask id="mz-topm" maskUnits="userSpaceOnUse" x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}"><use href="#mz-hedge" fill="#fff" transform="translate(0 ${-H})"/></mask><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-moon)" mask="url(#mz-topm)"/>`;
-    s += lantern(-B / 2, ENTRY * CELL - H - 4) + lantern(-B / 2, (ENTRY + 1) * CELL - H + 10) + lantern(W + B / 2, EXIT * CELL - H - 4) + lantern(W + B / 2, (EXIT + 1) * CELL - H + 10);
+    s += lantern(-B / 2, ENTRY * CELL - H - 4) + lantern(-B / 2, (ENTRY + 1) * CELL - H + 10) + art.map((a) => a.over).join("");
+    // choosing the way out: every square on the edge it could move to, hedge or path
+    if (o.pickOut) for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (M.mayBeOut(r, c) && !isOut(r, c, g)) {
+      const y = r * CELL + 8 - (g[r][c] ? H : 0);
+      s += `<rect x="${c * CELL + 8}" y="${y}" width="${CELL - 16}" height="${CELL - 16}" rx="12" fill="#ffd36a" fill-opacity=".14" stroke="#ffe3a0" stroke-opacity=".85" stroke-width="2.5" stroke-dasharray="5 6"/>`;
+    }
     // walking: the runner, their trail, and the dark beyond the lantern
     if (o.walk) {
       const w = o.walk, me = w.me, cx = me.c * CELL + 30, cy = me.r * CELL + 30, reach = w.lit / LIT;
       s += w.trail.map((p) => `<circle cx="${p[1] * CELL + 30}" cy="${p[0] * CELL + 30}" r="4" fill="#f3d98f" opacity=".4"/>`).join("");
       s += `<circle cx="${cx}" cy="${cy}" r="${CELL * 1.6 * reach}" fill="url(#mz-lamp)"/>`;
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r !== me.r || c !== me.c) && Math.hypot(r - me.r, c - me.c) <= w.lit && w.can(r, c)) s += `<circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="9" fill="none" stroke="#ffe3a0" stroke-opacity=".55" stroke-width="2"/><circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="3" fill="#ffe3a0" opacity=".6"/>`;
-      const sw = 42, sh = sw * 124 / 72;
-      if (w.hero) s += `<g transform="translate(${cx} ${cy + 26}) scale(${w.facing} 1)"><g transform="translate(${-sw / 2} ${-sh})">${w.hero.replace("<svg ", `<svg width="${sw}" height="${sh}" `)}</g></g>`;
-      else s += `<circle cx="${cx}" cy="${cy}" r="13" fill="#f3d98f"/>`;
+      const marked = (r, c) => isOut(r, c, g) || fakes.some((t) => t.r === r && t.c === c);
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r !== me.r || c !== me.c) && !marked(r, c) && Math.hypot(r - me.r, c - me.c) <= w.lit && w.can(r, c)) s += `<circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="9" fill="none" stroke="#ffe3a0" stroke-opacity=".55" stroke-width="2"/><circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="3" fill="#ffe3a0" opacity=".6"/>`;
+      const sw = 42, sh = sw * 124 / 72, tug = w.glue ? (w.glue.left % 2 ? -4 : 4) : 0;
+      if (w.glue) s += `<ellipse cx="${cx}" cy="${cy + 22}" rx="27" ry="10" fill="#c9861a"/><ellipse cx="${cx}" cy="${cy + 20}" rx="23" ry="7.5" fill="#efb43b"/><path d="M${cx - 12} ${cy + 20}q${4 + tug} -14 ${6 + tug} -22M${cx + 10} ${cy + 20}q${-2 + tug} -12 ${-5 + tug} -19" stroke="#efb43b" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="${cx - 8}" cy="${cy + 18}" rx="6" ry="2" fill="#fff7d8" opacity=".8"/>`;
+      if (w.hero) s += `<g transform="translate(${cx + tug} ${cy + 26 - (w.glue ? 3 : 0)}) scale(${w.facing} 1)"><g transform="translate(${-sw / 2} ${-sh})">${w.hero.replace("<svg ", `<svg width="${sw}" height="${sh}" `)}</g></g>`;
+      else s += `<circle cx="${cx + tug}" cy="${cy}" r="13" fill="#f3d98f"/>`;
+      if (w.glue) {
+        // a ring that empties as they pull, and the pulls still to make
+        const R0 = 34, turn = 2 * Math.PI * R0, by = Math.max(46, cy - 62);
+        s += `<circle cx="${cx}" cy="${by}" r="${R0}" fill="#17130a" fill-opacity=".9" stroke="#5a4410" stroke-width="5"/><circle cx="${cx}" cy="${by}" r="${R0}" fill="none" stroke="#efb43b" stroke-width="5" stroke-linecap="round" stroke-dasharray="${(turn * w.glue.left / w.glue.of).toFixed(1)} ${turn.toFixed(1)}" transform="rotate(-90 ${cx} ${by})"/>`;
+        s += `<text x="${cx}" y="${by - 5}" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="13" letter-spacing="2.5" fill="#ffe9b0">TAP</text><text x="${cx}" y="${by + 20}" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="27" fill="#fff3c4">${w.glue.left}</text>`;
+      }
       s += `<mask id="mz-lm" maskUnits="userSpaceOnUse" x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}"><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="#fff"/><circle cx="${cx}" cy="${cy}" r="${CELL * 1.9 * reach}" fill="url(#mz-hole)"/></mask><rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="#030304" mask="url(#mz-lm)"/>`;
     }
     return s + `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-vig)" pointer-events="none"/>`;
@@ -134,7 +176,7 @@
       '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>' + (WORDS.title || "Build your zone") + "</h2>" +
       "<p>" + (WORDS.intro || "Every other player has to run through your zone, from IN to OUT, in the dark. This layout was made for you alone, and it is a hard one. Change the hedges as you like, then set your traps. Your own traps never catch you, and each one catches an opponent only once.") + "</p></div>" +
       '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="Your zone: a 6 by 6 hedge maze"></svg></div>' +
-      '<div id="mz-design"><div class="mz-tools"><button type="button" class="mz-tool on" data-mz="wall">Hedges</button><button type="button" class="mz-tool" data-mz="trap">Traps</button></div>' +
+      '<div id="mz-design"><div class="mz-tools"><button type="button" class="mz-tool on" data-mz="wall">Hedges</button><button type="button" class="mz-tool" data-mz="trap">Traps</button><button type="button" class="mz-tool" data-mz="exit">Way out</button></div>' +
       '<p class="mz-hint" id="mz-hint"></p><div class="mz-tray" id="mz-tray" hidden></div></div>' +
       '<div class="mz-status" id="mz-status"></div>' +
       '<div class="mz-row" id="mz-actions"><button type="button" class="btn ghost" data-mz="walk">Walk it yourself</button></div>' +
@@ -155,12 +197,13 @@
     }
 
     function draw() {
-      svg.innerHTML = boardSVG(g, { traps: traps, bad: bad, walk: mode === "walk" && me ? { me: me, trail: trail, lit: LIT, facing: facing, hero: HERO, can: (r, c) => !!pathTo(r, c) } : null });
+      svg.innerHTML = boardSVG(g, { traps: traps, bad: bad, pickOut: mode === "design" && tool === "exit" && !lockedAll, walk: mode === "walk" && me ? { me: me, trail: trail, lit: LIT, facing: facing, hero: HERO, can: (r, c) => !!pathTo(r, c) } : null });
       status(M.route(g));
     }
 
-    // about how many steps a runner needs who cannot see past their lantern (see MAZE.difficulty)
-    function steps() { const d = M.difficulty(g); return d ? "about " + Math.round((d.greedy + d.wander) / 2) : "many"; }
+    // about how many steps a runner needs who cannot see past their lantern and does not know which side the way
+    // out is on (see MAZE.difficulty: the one who wanders)
+    function steps() { const d = M.difficulty(g); return d ? "about " + Math.round(d.wander) : "many"; }
 
     function status(P) {
       const st = $("mz-status");
@@ -192,7 +235,7 @@
       tool = t; pick = null;
       box.querySelectorAll(".mz-tool").forEach((b) => b.classList.toggle("on", b.getAttribute("data-mz") === t));
       $("mz-tray").hidden = t !== "trap";
-      $("mz-hint").textContent = t === "wall" ? "Tap or drag across squares to grow hedges. Tap a hedge to clear it." : owned.length ? "Pick a trap, then tap an open square. Tap a set trap to pick it up again." : "";
+      $("mz-hint").textContent = t === "wall" ? "Tap or drag across squares to grow hedges. Tap a hedge to clear it." : t === "exit" ? "Tap a marked square on the edge to move the way OUT there. Runners only see it when they are close." : owned.length ? "Pick a trap, then tap an open square. Tap a set trap to pick it up again." : "";
       drawTray(); draw();
     }
 
@@ -227,7 +270,7 @@
       }, 450);
     }
 
-    function flashBad(r, c) { bad = { r, c }; clearTimeout(badT); badT = setTimeout(() => { bad = null; if (!dead) draw(); }, 600); toast("That hedge would block the way through."); }
+    function flashBad(r, c, why) { bad = { r, c }; clearTimeout(badT); badT = setTimeout(() => { bad = null; if (!dead) draw(); }, 600); toast(why || "That hedge would block the way through."); }
 
     // hedges: one stroke either grows hedges or clears them, decided by the first square touched
     let painting = null, lastKey = "", changed = false;
@@ -241,7 +284,7 @@
       const k = r + "," + c; if (k === lastKey) return; lastKey = k;
       if (painting === "lift") { if (g[r][c]) { g[r][c] = 0; changed = true; draw(); } return; }
       if (g[r][c]) return;
-      if (isIn(r, c) || isOut(r, c)) return toast("The way in and the way out stay open.");
+      if (isIn(r, c) || isOut(r, c, g)) return toast("The way in and the way out stay open.");
       if (trapAt(r, c)) return toast("A trap is set there. Pick it up first.");
       g[r][c] = 1;
       if (!M.route(g)) { g[r][c] = 0; flashBad(r, c); draw(); return; }
@@ -252,7 +295,7 @@
       if (at >= 0) { const k = traps.splice(at, 1)[0].k; pick = k; drawTray(); draw(); save(); return toast(name(k) + " picked up."); }
       if (!owned.length) return toast("You have no traps. Buy some in the shop first.");
       if (!pick) return toast("Pick a trap first.");
-      if (isIn(r, c) || isOut(r, c)) return toast("Not on the way in or the way out.");
+      if (isIn(r, c) || isOut(r, c, g)) return toast("Not on the way in or the way out.");
       if (g[r][c]) return toast("Traps go on open path, not in a hedge.");
       const k = pick;
       traps.push({ r, c, k });
@@ -261,11 +304,25 @@
       toast(name(k) + " set.");
     }
 
+    // the way out moves to a square on the outer edge. A hedge there is cleared; it must still be reachable.
+    function tapExit(r, c) {
+      if (isOut(r, c, g)) return toast("The way out is here now.");
+      if (isIn(r, c)) return toast("That is the way in.");
+      if (!M.mayBeOut(r, c)) return toast("The way out goes on the outer edge. Tap a marked square.");
+      if (trapAt(r, c)) return toast("A trap is set there. Pick it up first.");
+      const was = M.out(g), hedge = g[r][c];
+      g[r][c] = 0; M.setOut(g, r, c);
+      if (!M.route(g)) { M.setOut(g, was[0], was[1]); g[r][c] = hedge; flashBad(r, c, "No path leads to that square yet. Clear the hedges to it first."); draw(); return; }
+      draw(); save();
+      toast("The way out is moved.");
+    }
+
     svg.addEventListener("pointerdown", (e) => {
       if (mode === "walk") { const w = cellAt(e); if (w) walkTo(w[0], w[1]); return; }
       if (mode !== "design" || lockedAll) return;
       const at = cellAt(e); if (!at) return;
       if (tool === "trap") return tapTrap(at[0], at[1]);
+      if (tool === "exit") return tapExit(at[0], at[1]);
       painting = g[at[0]][at[1]] ? "lift" : "lay"; lastKey = ""; changed = false;
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
       paint(at[0], at[1]);
@@ -316,7 +373,7 @@
         const t = trapAt(R, C);
         if (t) toast("Your own " + name(t.k).toLowerCase() + ". You pass safely. Others will not.");
         draw();
-        if (isOut(R, C)) return finish();
+        if (isOut(R, C, g)) return finish();
         if (p.length) walking = setTimeout(step, 130);
       };
       step();
@@ -333,7 +390,7 @@
       const b = e.target.closest("[data-mz]");
       if (!b) return;
       const what = b.getAttribute("data-mz");
-      if (what === "wall" || what === "trap") { if (!lockedAll) setTool(what); }
+      if (what === "wall" || what === "trap" || what === "exit") { if (!lockedAll) setTool(what); }
       else if (what === "walk") startWalk();
       else if (what === "back") stopWalk();
       else if (what === "shop") { if (opts.goShop) opts.goShop(); }
@@ -370,7 +427,8 @@
   // ---- a test run, for the GM: one zone or the whole maze in order, walked in the dark as a runner will meet it ----
   // Traps are hidden until they are stepped on, and each one bites once. A decoy looks like the way out.
   // Nothing here is saved or sent anywhere: it is the GM's own look at what the players have built.
-  const STEP = 130, PIT = 20000, FOG = 40000, SPIN = 25000, DECOY = 30000, GLUE = 25;
+  const STEP = 130, PIT = 20000, FOG = 40000, SPIN = 25000, DECOY = 30000;
+  const GLUE = (root.DP_TRAPS && root.DP_TRAPS.GLUE_TAPS) || 30; // taps to pull free of the glue
   function run(box, opts) {
     const TR = root.DP_TRAPS, toast = opts.toast || function () {}, zones = opts.zones || [], HERO = opts.hero || "";
     const name = (k) => (TR && TR.find(k) ? TR.find(k).name : k);
@@ -411,7 +469,7 @@
       svg.innerHTML = boardSVG(g, {
         traps: traps.filter((t) => t.hit || reveal).map((t) => ({ r: t.r, c: t.c, k: t.k, faint: t.hit })),
         fakes: traps.filter((t) => t.k === "decoy" && !t.hit && !reveal),
-        walk: { me: me, trail: trail, lit: lit(), facing: facing, hero: HERO, can: (r, c) => !!pathTo(r, c) },
+        walk: { me: me, trail: trail, lit: lit(), facing: facing, hero: HERO, can: (r, c) => !glue && !!pathTo(r, c), glue: glue ? { left: glue, of: GLUE } : null },
       });
       svg.style.transform = spun() ? "rotate(180deg)" : "";
     }
@@ -419,7 +477,7 @@
     function fx() {
       const t = now(), chips = [];
       if (t < stuckUntil) chips.push('<span class="rn-chip bad">In a pitfall: ' + Math.ceil((stuckUntil - t) / 1000) + ' s <button type="button" class="link" data-rn="unstick">Skip the wait</button></span>');
-      if (glue > 0) chips.push('<span class="rn-chip">Glue: half speed for ' + glue + (glue === 1 ? " step" : " steps") + "</span>");
+      if (glue > 0) chips.push('<span class="rn-chip bad">Stuck in glue: tap the maze ' + glue + (glue === 1 ? " more time" : " more times") + " to pull free</span>");
       if (t < fogUntil) chips.push('<span class="rn-chip">Fog: small lantern for ' + Math.ceil((fogUntil - t) / 1000) + " s</span>");
       if (t < spinUntil) chips.push('<span class="rn-chip">Upside down for ' + Math.ceil((spinUntil - t) / 1000) + " s</span>");
       const html = chips.join("");
@@ -429,7 +487,7 @@
       zi = i;
       g = M.parse(zones[i].g) || M.blank();
       traps = (zones[i].t || []).map((t) => ({ r: t.r, c: t.c, k: t.k, hit: false }));
-      me = { r: ENTRY, c: 0 }; trail = []; facing = 1; zoneFrom = elapsed(); zoneSteps = 0; zoneHits = [];
+      me = { r: ENTRY, c: 0 }; trail = []; facing = 1; glue = 0; zoneFrom = elapsed(); zoneSteps = 0; zoneHits = [];
       $("rn-title").textContent = zones.length > 1 ? "Zone " + (i + 1) + " of " + zones.length : "One zone";
       $("rn-who").textContent = zones[i].who;
       $("rn-skip").hidden = zones.length < 2;
@@ -438,7 +496,7 @@
     // a trap goes off, once. True if it stops the runner where they stand.
     function spring(t) {
       t.hit = true; zoneHits.push(t.k);
-      if (t.k === "glue") { glue = GLUE; toast("Glue. Half speed for the next " + GLUE + " steps."); return false; }
+      if (t.k === "glue") { glue = GLUE; toast("Glue! Stuck fast. Tap " + GLUE + " times to pull free."); return true; }
       if (t.k === "pit") { stuckUntil = now() + PIT; toast("A pitfall. Stuck for " + PIT / 1000 + " seconds."); return true; }
       if (t.k === "fog") { fogUntil = now() + FOG; wasFog = true; toast("A fog bomb. The lantern shrinks for " + FOG / 1000 + " seconds."); return true; }
       if (t.k === "spin") { spinUntil = now() + SPIN; wasSpin = true; toast("A spinner. Everything is upside down for " + SPIN / 1000 + " seconds."); return true; }
@@ -446,8 +504,18 @@
       if (t.k === "door") { me = { r: ENTRY, c: 0 }; trail = []; toast("A trapdoor. Back to the start of this zone."); return true; }
       return false;
     }
+    // held in glue, every tap on the maze is one pull; the last one frees the runner
+    function pull() {
+      if (done || !glue) return;
+      if (!startAt) startAt = now();
+      glue--;
+      if (!glue) toast("Free of the glue.");
+      draw(); fx();
+    }
     function walkTo(r, c) {
-      if (done || !me || (r === me.r && c === me.c)) return;
+      if (done || !me) return;
+      if (glue) return pull();
+      if (r === me.r && c === me.c) return;
       if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
       const p = pathTo(r, c);
       if (!p) return toast(g[r][c] ? "That is a hedge." : "You can only walk where the lantern shines.");
@@ -455,14 +523,13 @@
       clearTimeout(walking);
       const step = () => {
         if (dead || done || !p.length) return;
-        const at = p.shift(), R = at[0], C = at[1], slow = glue > 0;
+        const at = p.shift(), R = at[0], C = at[1];
         if (C !== me.c) facing = C > me.c ? 1 : -1;
         trail.push([me.r, me.c]); me = { r: R, c: C }; zoneSteps++;
-        if (slow) glue--;
         const t = trapAt(R, C), stop = t && !t.hit ? spring(t) : false;
         draw(); fx();
-        if (!stop && isOut(me.r, me.c)) return zoneDone(false);
-        if (!stop && p.length) walking = setTimeout(step, slow ? STEP * 2 : STEP);
+        if (!stop && isOut(me.r, me.c, g)) return zoneDone(false);
+        if (!stop && p.length) walking = setTimeout(step, STEP);
       };
       step();
     }
@@ -507,7 +574,7 @@
       const c = Math.floor(vx / CELL), r = Math.floor(vy / CELL);
       return r >= 0 && c >= 0 && r < N && c < N ? [r, c] : null;
     }
-    svg.addEventListener("pointerdown", (e) => { const w = cellAt(e); if (w) walkTo(w[0], w[1]); });
+    svg.addEventListener("pointerdown", (e) => { if (glue) return pull(); const w = cellAt(e); if (w) walkTo(w[0], w[1]); });
     box.onclick = (e) => {
       const b = e.target.closest("[data-rn]");
       if (!b) return;
