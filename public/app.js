@@ -330,6 +330,7 @@
       if (heard.out.length) sendHeard();
       syncWallet();
       setTimeout(megaCheck, 600);
+      setTimeout(finaleCheck, 900);
       return data;
     });
   }
@@ -1106,7 +1107,19 @@
       },
       mount: function () {
         ui.vstep = 0;
-        (hall ? Promise.resolve() : loadHall()).then(fetchNight).then(drawVReveal).catch(function (err) { toast(err.message); go("hall"); });
+        (hall ? Promise.resolve() : loadHall()).then(fetchNight).then(function () {
+          var n = ui.night;
+          // The Ladder ends with a curtain every player is shown once. It takes the place of the old "Show me" gate:
+          // the player's own last duels, then the final ladder, wait underneath it.
+          if (n && n.game === "ladder" && n.status === "done" && n.mega && n.result) {
+            ui.vstep = 1;
+            drawVReveal();
+            // an earlier stage's reveal still on the screen gives way to the ending
+            if (finaleDue()) { if (mega && !mega.finale) megaDrop(); megaPlay(n, true); }
+            return;
+          }
+          drawVReveal();
+        }).catch(function (err) { toast(err.message); go("hall"); });
       },
     },
 
@@ -2877,25 +2890,50 @@
     var j = LADDER.isJoker(c);
     return '<span class="mg-card' + (j ? " joker" : "") + (o.cls ? " " + o.cls : "") + '"><b>' + (j ? "★" : c) + "</b>" + (o.boost ? "<em>+2</em>" : "") + "</span>";
   }
-  // played on request, from the bell, whether or not it has been seen
+  // played on request, from the bell, whether or not it has been seen. Once the game is over, it is the whole ending.
   function megaNow() {
     if (mega) return;
     mega = { loading: true };
-    api("GET", "/api/night").then(function (v) { if (!v || !v.mega) { mega = null; return toast("No stage has closed yet."); } megaPlay(v); }).catch(function (err) { mega = null; toast(err.message); });
+    api("GET", "/api/night").then(function (v) { if (!v || !v.mega) { mega = null; return toast("No stage has closed yet."); } megaPlay(v, v.status === "done" && !!v.result); }).catch(function (err) { mega = null; toast(err.message); });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) setTimeout(megaCheck, 800); });
+
+  // ---------- the end of The Ladder: shown to every player, once ----------
+  // The same curtain as a stage reveal, with five beats, in this order: the last stage ends (every duel of it turned,
+  // then the final ladder), the game is over, who leaves the estate, who was paid, and what comes next.
+  // Every player is shown it once, whatever room they are in and whatever phone they come back on (it is remembered
+  // with the things they have heard). It can be skipped, and played again from the bell.
+  function finaleKey(n) { return "finale" + n; }
+  function finaleDue() { var b = hall && hall.night; return !!(b && b.game === "ladder" && b.status === "done" && !heard(finaleKey(b.n))); }
+  function finaleCheck() {
+    if (!finaleDue() || mega || document.hidden) return;
+    if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
+    if (hall.night.unseen && ui.scene !== "vreveal") return; // the end-of-game page is about to open, and plays it
+    if (ui.scene === "vreveal") return;                       // that page plays it itself
+    mega = { loading: true };
+    api("GET", "/api/night").then(function (v) { mega = null; if (v && v.mega && v.result && v.status === "done") megaPlay(v, true); }).catch(function () { mega = null; });
+  }
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); } });
   // "an Ace", "a King", "an 8", "a Joker"
   function mgName(c, cap) {
     var w = LADDER.isJoker(c) ? "Joker" : ({ A: "Ace", K: "King", Q: "Queen", J: "Jack" })[c] || c;
     var an = w === "Ace" || w === "8";
     return (cap ? (an ? "An " : "A ") : (an ? "an " : "a ")) + w;
   }
-  function megaPlay(v) {
+  // take a reveal off the screen at once, without marking anything
+  function megaDrop() {
+    if (!mega) return;
+    (mega.timers || []).forEach(clearTimeout);
+    if (mega.box && mega.box.parentNode) mega.box.parentNode.removeChild(mega.box);
+    mega = null;
+  }
+  function megaPlay(v, finale) {
+    if (mega && mega.box) return; // one curtain at a time
     var m = v.mega, you = v.you, box = document.createElement("div");
     box.id = "mega";
+    if (finale) { box.className = "finale"; markHeard(finaleKey(v.n)); }
     box.innerHTML = '<button type="button" id="mega-skip">Skip</button><div id="mega-body"></div>';
     document.body.appendChild(box);
-    mega = { box: box, timers: [], n: v.n, stage: m.stage };
+    mega = { box: box, timers: [], n: v.n, stage: m.stage, finale: !!finale };
     var body = box.querySelector("#mega-body");
     function later(ms, fn) { mega.timers.push(setTimeout(function () { if (mega && mega.box === box) fn(); }, ms)); }
     function close(to) {
@@ -2914,8 +2952,8 @@
 
     // 1. the title
     function title() {
-      body.innerHTML = '<div class="mg-title"><i>The Ladder</i><h1>Stage ' + m.stage + '</h1><p>The cards are turned</p><div class="mg-fan">' + mgCard("A") + mgCard("K") + mgCard("2") + mgCard("X1") + "</div></div>";
-      later(2200, wall);
+      body.innerHTML = '<div class="mg-title"><i>The Ladder' + (finale ? " · the final stage" : "") + "</i><h1>Stage " + m.stage + "</h1><p>" + (finale ? "The last cards are turned" : "The cards are turned") + '</p><div class="mg-fan">' + mgCard("A") + mgCard("K") + mgCard("2") + mgCard("X1") + "</div></div>";
+      later(finale ? 2800 : 2200, wall);
     }
     // 2. every duel of the stage. The player's own duels come last.
     function wall() {
@@ -2949,15 +2987,77 @@
     }
     // 4. the ladder, read from the bottom up
     function ladder() {
-      var rows = m.table, n = rows.length, html = '<div class="mg-head"><i>After stage ' + m.stage + '</i><h2>The ladder</h2></div><div class="mg-ladder">';
+      var rows = m.table, n = rows.length, html = '<div class="mg-head"><i>After stage ' + m.stage + "</i><h2>" + (finale ? "The final ladder" : "The ladder") + '</h2></div><div class="mg-ladder">';
       rows.forEach(function (r, i) {
-        html += '<div class="mg-row' + (i < 3 ? " top" : "") + (i === n - 1 ? " last" : "") + (r.n === you ? " you" : "") + '" style="--d:' + ((n - 1 - i) * 0.1).toFixed(2) + 's"><em>' + (i + 1) + '</em><span class="mg-face">' + faceHTML(r.n) + "</span><b>" + (r.n === you ? "You" : esc(who(r.n))) + "</b>" + (i === n - 1 ? "<u>Danger</u>" : "") + "<strong>" + (r.pts > 0 ? "+" : r.pts < 0 ? "−" : "") + Math.abs(r.pts) + "</strong></div>";
+        html += '<div class="mg-row' + (i < 3 ? " top" : "") + (i === n - 1 ? " last" : "") + (r.n === you ? " you" : "") + '" style="--d:' + ((n - 1 - i) * 0.1).toFixed(2) + 's"><em>' + (i + 1) + '</em><span class="mg-face">' + faceHTML(r.n) + "</span><b>" + (r.n === you ? "You" : esc(who(r.n))) + "</b>" + (i === n - 1 ? "<u>" + (finale ? "Last" : "Danger") + "</u>" : "") + "<strong>" + (r.pts > 0 ? "+" : r.pts < 0 ? "−" : "") + Math.abs(r.pts) + "</strong></div>";
       });
+      // the end of the game: the ladder is held a moment, then the curtain goes on
+      if (finale) { body.innerHTML = html + "</div>"; later(n * 100 + 3400, over); return; }
       body.innerHTML = html + '</div><div class="mg-foot" style="--d:' + (n * 0.1 + 0.3).toFixed(2) + 's"><button type="button" class="btn" id="mega-go">See your duels</button><button type="button" class="btn ghost" id="mega-done">Close</button></div>';
       box.querySelector("#mega-go").onclick = function () { close("arena"); };
       box.querySelector("#mega-done").onclick = function () { close(); };
       box.querySelector("#mega-skip").style.display = "none";
       megaMark(v.n, m.stage); megaTell(v.n, m.stage);
+    }
+
+    // ----- the end of the game -----
+    var res = v.result || {}, signedPts = function (p) { return (p > 0 ? "+" : p < 0 ? "−" : "") + Math.abs(p); };
+    function row(k) { return m.table.filter(function (r) { return r.n === k; })[0]; }
+    // 5. the game is over
+    function over() {
+      var duels = (v.table || []).reduce(function (t, r) { return t + r.w + r.l + (r.t || 0); }, 0) / 2, motes = "";
+      for (var i = 0; i < 22; i++) motes += '<s style="left:' + (4 + (i * 37) % 92) + "%;animation-delay:" + ((i * 0.23) % 2.6).toFixed(2) + "s;animation-duration:" + (2.6 + (i % 5) * 0.5) + 's"></s>';
+      body.innerHTML = '<div class="fn-over"><div class="fn-motes">' + motes + '</div><i>The Ladder</i><div class="fn-rule"></div><h1><span>Game ' + v.n + "</span><b>is over</b></h1><div class=\"fn-rule low\"></div><p>" +
+        plural(v.stages || m.stage, "stage", "stages") + " · " + plural(Math.round(duels), "duel", "duels") + " · " + plural(m.table.length, "player", "players") + "</p></div>";
+      later(3800, outLead);
+    }
+    // 6. who leaves the estate
+    function outLead() {
+      body.innerHTML = '<div class="fn-lead"><i>Last on the ladder</i><h2>One player<br>leaves the estate</h2><div class="fn-beat"><span></span><span></span><span></span></div></div>';
+      later(2600, outShow);
+    }
+    function outShow() {
+      var out = res.out, level = res.last || [];
+      if (out == null) {
+        body.innerHTML = '<div class="fn-out tie"><i>Level at the bottom</i><div class="fn-tied">' + level.map(function (k) { return '<span class="mg-bigface">' + faceHTML(k) + "</span>"; }).join("") + "</div><h2>Nobody is out yet</h2><p>" +
+          level.map(function (k) { return k === you ? "You" : esc(who(k)); }).join(" and ") + " finished level. The Game Master will decide who leaves.</p></div>";
+        return later(5200, coins);
+      }
+      var r = row(out);
+      body.innerHTML = '<div class="fn-out"><i>Last on the ladder</i><div class="fn-outface"><span class="mg-bigface">' + faceHTML(out) + '</span><img class="fn-stamp" src="/art/night1/stamp-out.webp" alt="Out"></div>' +
+        "<h2>" + (out === you ? "You are out" : esc(who(out)) + " is out") + "</h2><p>" + (r ? "Finished on " + signedPts(r.pts) + ". " : "") + (level.length > 1 ? "Level at the bottom: the duels between them decided it." : "The fewest points on the ladder.") + "</p>" +
+        '<img class="fn-car" src="/art/night1/out-car.webp" alt="A car waiting at the gate"><small>A car is waiting at the gate.</small></div>';
+      later(6800, coins);
+    }
+    // 7. who was paid
+    function coins() {
+      var prizes = res.prizes || {}, paid = Object.keys(prizes).map(Number).filter(function (k) { return prizes[k] > 0; }).sort(function (a, b) { return prizes[b] - prizes[a]; });
+      if (!paid.length) return next();
+      var order = paid.length >= 3 ? [1, 0, 2] : paid.map(function (_, i) { return i; }); // second, first, third: a podium
+      var html = '<div class="fn-pay"><i>The prizes</i><h2>The top ' + (paid.length === 3 ? "three are" : paid.length === 1 ? "player is" : paid.length + " are") + ' paid</h2><div class="fn-podium">';
+      order.forEach(function (ix) {
+        var k = paid[ix], stack = "";
+        for (var c = 0; c < prizes[k]; c++) stack += '<s style="animation-delay:' + (1.1 + ix * 0.5 + c * 0.14).toFixed(2) + 's"></s>';
+        html += '<div class="fn-place p' + (ix + 1) + (k === you ? " you" : "") + '" style="--d:' + (0.3 + ix * 0.5).toFixed(2) + 's"><span class="mg-bigface">' + faceHTML(k) + "</span><b>" + (k === you ? "You" : esc(who(k))) + '</b><div class="fn-stack">' + stack + "</div><strong>+" + prizes[k] + "</strong><small>" + (prizes[k] === 1 ? "coin" : "coins") + '</small><div class="fn-step"><em>' + (ix + 1) + ORD(ix + 1) + "</em></div></div>";
+      });
+      html += "</div>" + (prizes[you] ? '<p class="fn-mine">' + plural(prizes[you], "coin", "coins") + " added to your purse.</p>" : '<p class="fn-mine quiet">Coins carry into Game 2.</p>') + "</div>";
+      body.innerHTML = html;
+      later(6200, next);
+    }
+    // 8. what comes next
+    function next() {
+      var left = m.table.length - (res.out != null ? 1 : 0), canBuild = mazeOn() && !hall.maze.locked && res.out !== you;
+      var hedge = "", cells = ["00", "40", "21", "41", "02", "12", "42", "03", "13", "04", "14", "24", "34"];
+      cells.forEach(function (c, i) { hedge += '<rect x="' + (Number(c[0]) * 22 + 1) + '" y="' + (Number(c[1]) * 22 + 1) + '" width="20" height="20" rx="5" style="animation-delay:' + (0.5 + i * 0.07).toFixed(2) + 's"/>'; });
+      body.innerHTML = '<div class="fn-next"><i>Next</i><h1>Game ' + (v.n + 1) + "</h1><h2>The Labyrinth</h2>" +
+        '<svg class="fn-maze" viewBox="0 0 110 110" aria-hidden="true"><rect width="110" height="110" rx="10" fill="#15130f"/><g class="fn-hedges">' + hedge + '</g><path id="fn-way" d="M-6 33H33V11H77V55H55V77H99V99H116" fill="none" stroke="#f3d98f" stroke-opacity=".28" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"/>' +
+        '<circle r="9" fill="#ffd36a" opacity=".3"><animateMotion dur="5s" repeatCount="indefinite" path="M-6 33H33V11H77V55H55V77H99V99H116"/></circle><circle r="3.6" fill="#ffe9a8"><animateMotion dur="5s" repeatCount="indefinite" path="M-6 33H33V11H77V55H55V77H99V99H116"/></circle></svg>' +
+        '<p>will begin shortly<span class="fn-dots"><b>.</b><b>.</b><b>.</b></span></p><small>' + plural(left, "player remains", "players remain") + ". One giant hedge maze, built by all of you, run alone in the dark.</small>" +
+        '<div class="mg-foot" style="--d:1.6s">' + (canBuild ? '<button type="button" class="btn" id="fn-zone">Build your zone</button>' : "") + '<button type="button" class="btn' + (canBuild ? " ghost" : "") + '" id="mega-done">Close</button></div></div>';
+      var z = box.querySelector("#fn-zone");
+      if (z) z.onclick = function () { close(); go("maze"); };
+      box.querySelector("#mega-done").onclick = function () { close(); };
+      box.querySelector("#mega-skip").style.display = "none";
     }
     title();
   }

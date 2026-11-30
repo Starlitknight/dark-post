@@ -260,8 +260,9 @@ for (let s = 2; s <= 5; s++) {
 }
 for (let i = 0; i < 80 && (await sceneOf()) !== "vreveal"; i++) await sleep(250);
 await sleep(1200);
-ok("when stage 5 closes the player is taken to the result", (await sceneOf()) === "vreveal" && (await text(guest)).includes("Game 1 is over."));
-await click('[data-act="vNext"]'); await sleep(1500);
+ok("when stage 5 closes the player is taken to the result, and the ending plays over it", (await sceneOf()) === "vreveal" && !!(await guest.$("#mega.finale")) && /Stage 5[\s\S]*last cards are turned/i.test(await guest.$eval("#mega", (el) => el.innerText)));
+await guest.evaluate(() => document.getElementById("mega-skip").click()); await sleep(900);
+ok("skipped, it is gone", !(await guest.$("#mega")));
 ok("first the last three duels", (await guest.$$(".ld-duel")).length === 3 && /the last cards are turned/i.test(await text(guest)));
 await shot(guest, "last-duels");
 await click('[data-act="vNext"]'); await sleep(1500);
