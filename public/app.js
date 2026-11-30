@@ -5029,7 +5029,7 @@
     if (ui.mazeUI) { ui.mazeUI.destroy(); ui.mazeUI = null; }
     if (!z || !z.on || !window.DP_MAZEUI) {
       box.innerHTML = '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Maze workshop</h2><p>' +
-        (z && z.out ? "You are out of the game, so you cannot change a zone now. One you built before stays in the maze as you left it." : "The workshop is not open yet. The Game Master will say when.") + "</p></div>";
+        (z && z.out ? "You are out of the game, so you have no zone in the maze. The Game Master builds the last zone." : "The workshop is not open yet. The Game Master will say when.") + "</p></div>";
       return;
     }
     ui.mazeUI = window.DP_MAZEUI.mount(box, {

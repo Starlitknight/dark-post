@@ -97,7 +97,7 @@
 
     box.innerHTML =
       '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Build your zone</h2>' +
-      "<p>Every other player has to run through your zone, from IN to OUT, in the dark. This layout was made for you alone, and it is a hard one. Change the hedges as you like, then set your traps. Traps never catch you.</p></div>" +
+      "<p>Every other player has to run through your zone, from IN to OUT, in the dark. This layout was made for you alone, and it is a hard one. Change the hedges as you like, then set your traps. Your own traps never catch you, and each one catches an opponent only once.</p></div>" +
       '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="Your zone: a 6 by 6 hedge maze"></svg></div>' +
       '<div id="mz-design"><div class="mz-tools"><button type="button" class="mz-tool on" data-mz="wall">Hedges</button><button type="button" class="mz-tool" data-mz="trap">Traps</button></div>' +
       '<p class="mz-hint" id="mz-hint"></p><div class="mz-tray" id="mz-tray" hidden></div></div>' +
