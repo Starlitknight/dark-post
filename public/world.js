@@ -55,17 +55,18 @@ window.DP_WORLD = (function () {
     betting: {
       id: "betting", w: 1300, h: 1000, name: "Betting room", color: GREEN,
       floor: [[58, 162, 1242, 940], [1230, 680, 1290, 880]],
-      // three tables (the slot machine stands tall on the right-hand one), the counter with the ledger, a crate
-      blocks: [[150, 420, 390, 560], [500, 420, 740, 560], [850, 310, 1090, 560], [60, 162, 330, 290], [80, 780, 230, 930]],
+      // the roulette table, the blackjack table, the bank of slot machines under its sign, the cashier's desk with the
+      // ledger, the palm, and the two velvet ropes by the door
+      blocks: [[130, 408, 410, 560], [487, 411, 753, 560], [850, 310, 1090, 560], [60, 162, 330, 290], [80, 780, 230, 930], [1136, 644, 1230, 670], [1136, 894, 1230, 920]],
       doors: [{ to: "hall", zone: [1266, 680, 1294, 880], center: [1282, 780], arrive: [1160, 780] }],
       // the leaderboard hangs on the back wall, right of the odds; it can be read whether or not the room takes bets
       spots: [
         // while The Ladder is played, the whole room is for the bet on it
         { at: [620, 620], mark: [620, 396], label: "Place a bet", scene: "deal", when: "bets" },
         // the rest of the time it is a casino, with one game at each table
-        { at: [270, 615], zone: [110, 380, 430, 670], mark: [270, 492], label: "Play roulette", scene: "roulette", when: "casino" },
-        { at: [620, 615], zone: [460, 380, 780, 670], mark: [620, 498], label: "Play blackjack", scene: "blackjack", when: "casino" },
-        { at: [970, 615], zone: [810, 380, 1130, 670], mark: [970, 470], label: "Play the slot machine", scene: "slots", when: "casino" },
+        { at: [270, 615], zone: [110, 380, 430, 670], mark: [270, 384], label: "Play roulette", scene: "roulette", when: "casino" },
+        { at: [620, 615], zone: [460, 380, 780, 670], mark: [620, 388], label: "Play blackjack", scene: "blackjack", when: "casino" },
+        { at: [970, 615], zone: [810, 380, 1130, 670], mark: [970, 292], label: "Play the slot machine", scene: "slots", when: "casino" },
         { at: [1095, 280], zone: [940, 162, 1242, 340], wall: [950, 16, 290, 118], label: "See the leaderboard", scene: "betrank", rank: "bets", always: true },
         // the ledger lies open on the counter in the corner: every bet and deal that is settled
         { at: [195, 345], zone: [60, 290, 350, 430], tap: [118, 178, 156, 100], label: "Read the ledger", scene: "betledger", ledger: true, always: true }],
@@ -351,13 +352,22 @@ window.DP_WORLD = (function () {
     return out;
   }
 
-  // The wall board of the casino: its three games and the most each pays.
+  // The sign on the wall of the casino: its name in neon, a suit either side, and the most each game pays.
   function casinoBoard() {
-    var ink = '#e4e7dc', gold = '#f3d98f';
-    return lettering(663, 47, 'THE CASINO', 25, gold, 'middle', '9') + line('M470 60h386', '#677970', 1.4, .9) +
-      lettering(520, 86, 'Roulette', 15, ink) + lettering(520, 115, '35 to 1', 20, gold) +
-      lettering(663, 86, 'Blackjack', 15, ink) + lettering(663, 115, '3 to 2', 20, gold) +
-      lettering(806, 86, 'Slots', 15, ink) + lettering(806, 115, 'up to \u00d750', 20, gold);
+    var gold = '#f3d98f', cx = 663;
+    var neon = function (x, y, text, size, tube, glow, spacing, family) {
+      var at = 'x="' + x + '" y="' + y + '" text-anchor="middle" font-family="' + (family || "'Bodoni Moda', Georgia, serif") + '" font-weight="700" font-size="' + size + '" letter-spacing="' + (spacing || 0) + '"';
+      return '<text ' + at + ' fill="none" stroke="' + glow + '" stroke-width="7" stroke-linejoin="round" opacity=".55" filter="url(#cs-neon)">' + text + '</text>' +
+        '<text ' + at + ' fill="' + tube + '" stroke="' + glow + '" stroke-width="1.2" filter="url(#cs-neon)">' + text + '</text>';
+    };
+    return '<defs><filter id="cs-neon" x="-30%" y="-80%" width="160%" height="260%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>' +
+      '<radialGradient id="cs-wash" cx=".5" cy=".4" r=".7"><stop offset="0" stop-color="#ff5a6e" stop-opacity=".22"/><stop offset="1" stop-color="#ff5a6e" stop-opacity="0"/></radialGradient></defs>' +
+      '<rect x="412" y="20" width="502" height="112" rx="10" fill="url(#cs-wash)"/>' +
+      neon(cx + 3, 75, 'THE CASINO', 40, '#fff0f2', '#ff4d67', 6) +
+      neon(cx - 222, 72, '\u2660', 27, '#fff6dc', '#f3b53a', 0, 'Arial, sans-serif') + neon(cx - 190, 72, '\u2665', 27, '#ffe3e6', '#ff4d67', 0, 'Arial, sans-serif') +
+      neon(cx + 190, 72, '\u2666', 27, '#ffe3e6', '#ff4d67', 0, 'Arial, sans-serif') + neon(cx + 222, 72, '\u2663', 27, '#fff6dc', '#f3b53a', 0, 'Arial, sans-serif') +
+      line('M470 92h386', '#f3b53a', 1.6, .7) +
+      lettering(cx, 117, 'ROULETTE 35 TO 1  \u00b7  BLACKJACK 3 TO 2  \u00b7  SLOTS UP TO \u00d750', 13.5, gold, 'middle', '1.6');
   }
 
   // A leaderboard: a dark slate in a brass frame, with three round sockets. The game sets the leaders' faces in

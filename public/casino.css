@@ -1,5 +1,5 @@
 /* Dark Post: the casino in the betting room. Roulette, the slot machine and blackjack. */
-.cs-stage { border-radius: 18px; padding: 16px 14px; background: radial-gradient(ellipse at 50% 30%, #1f5a45 0%, #123a2d 60%, #0b241c 100%); box-shadow: inset 0 0 0 2px #c9a05255, inset 0 0 40px #0008, 0 12px 30px #000b; }
+.cs-stage { border: 8px solid transparent; border-radius: 22px; padding: 14px 12px; background: radial-gradient(ellipse at 50% 26%, #2a8a63 0%, #1b6a4b 42%, #0f4631 78%, #0a2e21 100%) padding-box, linear-gradient(160deg, #8a5628, #5e3718 40%, #2a170a) border-box; box-shadow: inset 0 0 0 1.5px #c9a05299, inset 0 0 46px #0009, 0 0 0 1px #1c0f06, 0 14px 30px #000b; }
 .cs-odds { margin: 0; font-size: 13.5px; line-height: 1.45; color: #c9c3b2; text-align: center; }
 .cs-foot { margin: 0; font-size: 13.5px; color: #a4ad9f; text-align: center; }
 .cs-foot b { color: #f3d98f; }
@@ -23,13 +23,13 @@
 @keyframes cs-pop { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
 
 /* roulette */
-.rl-stage { position: relative; display: grid; place-items: center; padding: 10px 14px; }
+.rl-stage { position: relative; display: grid; place-items: center; padding: 8px 12px; }
 #rl-out { position: absolute; left: 10px; right: 10px; bottom: 10px; }
 #rl-out .cs-result { padding: 9px 14px; backdrop-filter: blur(3px); }
 #rl-out .cs-result.won { background: #0f2c20f2; }
 #rl-out .cs-result.lost { background: #2c1512f2; }
 #rl-out .cs-result b { font-size: 21px; }
-.rl-wheel { display: block; width: min(100%, 236px); height: auto; filter: drop-shadow(0 10px 18px #0009); }
+.rl-wheel { display: block; width: min(100%, 244px); height: auto; filter: drop-shadow(0 10px 16px #000a); }
 .rl-bets { display: flex; flex-direction: column; gap: 6px; }
 .rl-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .rl-row.three { grid-template-columns: 1fr 1fr 1fr; }
@@ -45,32 +45,64 @@
 .rl-num.red { background: #b3261e; } .rl-num.black { background: #16181b; box-shadow: inset 0 0 0 1px #ffffff26; } .rl-num.green { background: #1f8a4c; }
 .rl-num.on { box-shadow: inset 0 0 0 3px #f3d98f; }
 
-/* the slot machine */
-.sl-stage { display: grid; place-items: center; }
-.sl-machine { width: min(100%, 320px); padding: 12px 14px 16px; border-radius: 20px; background: linear-gradient(180deg, #7a2a22, #4a1612); box-shadow: inset 0 0 0 3px #c9a052, 0 10px 20px #0009; }
-.sl-top { margin-bottom: 10px; text-align: center; font-family: var(--label); font-weight: 700; font-size: 20px; letter-spacing: 0.3em; color: #f3d98f; text-shadow: 0 0 12px #f3d98f88; }
-.sl-window { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 8px; border-radius: 12px; background: #0b0c0e; box-shadow: inset 0 0 0 2px #c9a052; }
-.sl-reel { height: 84px; overflow: hidden; border-radius: 8px; background: linear-gradient(180deg, #d9d2bd, #f6f1e2 30%, #f6f1e2 70%, #d9d2bd); }
+/* the slot machine: a lit cabinet with a lever */
+.sl-stage { display: grid; place-items: center; padding: 16px 12px 18px; background: radial-gradient(ellipse at 50% 30%, #4a1a20 0%, #2a0d12 55%, #12060a 100%) padding-box, linear-gradient(160deg, #8a5628, #5e3718 40%, #2a170a) border-box; }
+.sl-machine { position: relative; width: min(100% - 40px, 292px); margin-right: 28px; padding: 0 14px 14px; border-radius: 26px 26px 14px 14px; background: linear-gradient(90deg, #47110e, #b0332a 20%, #8a231c 62%, #3d0e0b); box-shadow: inset 0 0 0 3px #c9a052, inset 0 -22px 30px #0007, 0 14px 24px #000b; }
+.sl-head { position: relative; margin: 0 -14px 12px; padding: 24px 14px 11px; border-radius: 26px 26px 0 0; background: linear-gradient(180deg, #1a1d22, #0c0d10); box-shadow: inset 0 0 0 3px #c9a052; }
+.sl-bulbs { position: absolute; left: 16px; right: 16px; top: 9px; display: flex; justify-content: space-between; }
+.sl-bulbs i { width: 9px; height: 9px; border-radius: 50%; background: #fff3b8; box-shadow: 0 0 9px 2px #ffd27acc; animation: sl-bulb 1.2s steps(1) infinite; }
+.sl-bulbs i:nth-child(even) { animation-delay: -0.6s; }
+.sl-machine.win .sl-bulbs i { animation-duration: 0.28s; }
+.sl-machine.win .sl-bulbs i:nth-child(even) { animation-delay: -0.14s; }
+@keyframes sl-bulb { 0%, 49% { background: #fff3b8; box-shadow: 0 0 9px 2px #ffd27acc; } 50%, 100% { background: #7a5c22; box-shadow: none; } }
+.sl-top { text-align: center; font-family: var(--label); font-weight: 700; font-size: 21px; letter-spacing: 0.3em; text-indent: 0.3em; color: #fff3c4; text-shadow: 0 0 6px #f3d98f, 0 0 16px #f3b53acc; }
+.sl-bezel { padding: 6px; border-radius: 15px; background: linear-gradient(180deg, #f7e09a, #c79a45 45%, #7d5a20); box-shadow: 0 3px 0 #0007, inset 0 1px 0 #fff8; }
+.sl-window { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; padding: 7px; border-radius: 10px; background: #08090b; box-shadow: inset 0 0 12px #000; }
+.sl-reel { height: 88px; overflow: hidden; border-radius: 7px; background: linear-gradient(180deg, #9a937e, #f6f1e2 26%, #fffdf4 50%, #f6f1e2 74%, #9a937e); box-shadow: inset 0 0 0 1px #0004; }
 .sl-strip { will-change: transform; }
-.sl-cell { height: 84px; display: grid; place-items: center; }
-.sl-line { position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; background: #d2262b; opacity: 0.55; pointer-events: none; }
+.sl-cell { height: 88px; display: grid; place-items: center; }
+.sl-line { position: absolute; left: 2px; right: 2px; top: 50%; height: 2px; margin-top: -1px; background: #ff3b3b; opacity: 0.6; box-shadow: 0 0 6px #ff3b3b; pointer-events: none; }
+.sl-glass { position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(180deg, #000a 0%, #0000 20%, #0000 80%, #000a 100%), linear-gradient(118deg, #ffffff2e 0%, #ffffff00 28%); pointer-events: none; }
+.sl-base { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.sl-slot { flex: none; width: 34px; height: 9px; border-radius: 5px; background: #08090b; box-shadow: inset 0 0 0 1.5px #c9a052; }
+.sl-tray { flex: 1; height: 24px; display: flex; align-items: center; justify-content: center; gap: 3px; border-radius: 0 0 12px 12px; background: linear-gradient(180deg, #08090b, #1a1d22); box-shadow: inset 0 0 0 2px #c9a052; }
+.sl-tray i { width: 20px; height: 8px; border-radius: 50%; background: radial-gradient(ellipse at 40% 30%, #fff1b8, #c9a14a); box-shadow: 0 1.5px 0 #7d5a20; opacity: 0; }
+.sl-machine.win .sl-tray i { animation: sl-coin 0.45s cubic-bezier(0.3, 1.5, 0.6, 1) both; animation-delay: calc(0.08s * var(--n, 0)); }
+.sl-machine.win .sl-tray i:nth-child(2) { --n: 1; } .sl-machine.win .sl-tray i:nth-child(3) { --n: 2; }
+@keyframes sl-coin { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+.sl-lever { position: absolute; right: -27px; top: 78px; width: 24px; height: 124px; }
+.sl-lever::after { content: ""; position: absolute; left: -4px; bottom: 0; width: 18px; height: 34px; border-radius: 0 9px 9px 0; background: linear-gradient(180deg, #f1d58c, #8d6626); box-shadow: 0 2px 4px #0008; }
+.sl-lever i { position: absolute; left: 8px; top: 14px; width: 8px; height: 88px; border-radius: 4px; background: linear-gradient(90deg, #7d5a20, #f1d58c 40%, #6e4f1c); transform-origin: 50% 100%; }
+.sl-lever b { position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #ff8a7a, #c8271e 55%, #7a120d); box-shadow: 0 3px 5px #0009; }
+.sl-machine.pull .sl-lever i { animation: sl-rod 0.6s ease-in-out; }
+.sl-machine.pull .sl-lever b { animation: sl-knob 0.6s ease-in-out; }
+@keyframes sl-rod { 40% { transform: scaleY(0.36); } }
+@keyframes sl-knob { 40% { transform: translateY(58px); } }
 .sl-pays { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; }
-.sl-pay { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: #17191d; }
+.sl-pay { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 10px; background: #17191d; box-shadow: inset 0 0 0 1px #c9a05233; }
 .sl-pay span { display: inline-flex; align-items: center; gap: 2px; }
 .sl-pay b { font-family: var(--label); font-weight: 700; font-size: 18px; color: #f3d98f; }
 .sl-any { width: 22px; font-style: normal; font-size: 10px; color: #8f8a7c; text-align: center; }
 
-/* blackjack */
-.bj-table { display: flex; flex-direction: column; gap: 14px; }
-.bj-row > i { display: block; margin-bottom: 6px; font-style: normal; font-family: var(--label); font-weight: 700; font-size: 14px; letter-spacing: 0.16em; text-transform: uppercase; color: #cfe6da; }
-.bj-cards { display: flex; flex-wrap: wrap; gap: 8px; min-height: 92px; }
-.bj-card { position: relative; width: 64px; height: 92px; border-radius: 8px; background: #fbf8ee; box-shadow: 0 3px 8px #0008; animation: bj-in 0.28s ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
-.bj-card b { position: absolute; left: 7px; top: 4px; font-family: var(--label); font-weight: 700; font-size: 24px; line-height: 1; }
-.bj-card span { position: absolute; left: 7px; top: 28px; font-size: 17px; line-height: 1; }
-.bj-card em { position: absolute; right: 7px; bottom: 5px; font-style: normal; font-size: 34px; line-height: 1; }
-.bj-card.back { background: #7a2a22; box-shadow: inset 0 0 0 4px #fbf8ee, 0 3px 8px #0008; }
-.bj-card.back i { position: absolute; inset: 8px; border-radius: 4px; background: repeating-linear-gradient(45deg, #9a3a30 0 6px, #7a2a22 6px 12px); }
+/* blackjack: a half-moon table, real cards, the stake in chips */
+.bj-stage { border-radius: 22px 22px 46% 46% / 22px 22px 64px 64px; padding-bottom: 26px; }
+.bj-table { display: flex; flex-direction: column; gap: 6px; }
+.bj-row > i { display: block; margin-bottom: 6px; font-style: normal; font-family: var(--label); font-weight: 700; font-size: 14px; letter-spacing: 0.16em; text-transform: uppercase; color: #d8efe3; text-align: center; }
+.bj-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 94px; }
+.bj-felt { display: block; width: 100%; height: auto; margin: 2px 0 -2px; }
+.bj-card { position: relative; flex: none; width: 66px; height: 94px; border-radius: 8px; background: linear-gradient(155deg, #fffef8, #f0ebdb); box-shadow: inset 0 0 0 1px #0000002b, 0 4px 9px #000a; animation: bj-in 0.28s ease-out both; animation-delay: calc(var(--i, 0) * 60ms); }
+.bj-card > b { position: absolute; left: 5px; top: 5px; display: flex; flex-direction: column; align-items: center; min-width: 15px; font-family: var(--label); font-weight: 700; font-size: 21px; line-height: 0.92; }
+.bj-card > b small { margin-top: 1px; font-family: Arial, sans-serif; font-weight: 400; font-size: 13px; line-height: 1; }
+.bj-card > b.flip { left: auto; top: auto; right: 5px; bottom: 5px; transform: rotate(180deg); }
+.bj-pip { position: absolute; inset: 0; display: grid; place-items: center; font-family: Arial, sans-serif; font-size: 38px; line-height: 1; }
+.bj-court { position: absolute; left: 21px; right: 21px; top: 15px; bottom: 15px; display: grid; place-items: center; border-radius: 3px; background: repeating-linear-gradient(45deg, #c9a05240 0 3px, #0000 3px 6px), #fbf3d9; box-shadow: inset 0 0 0 1.5px currentColor; }
+.bj-court em { font-style: normal; font-family: "Bodoni Moda", Georgia, serif; font-weight: 700; font-size: 25px; line-height: 1; }
+.bj-court i { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); font-style: normal; font-family: Arial, sans-serif; font-size: 12px; line-height: 1; }
+.bj-card.back { background: #fbf8ee; }
+.bj-card.back i { position: absolute; inset: 5px; border-radius: 5px; background: radial-gradient(circle at 50% 50%, #c9a052 0 5px, #0000 5.5px), repeating-linear-gradient(45deg, #8a2f27 0 5px, #0000 5px 10px), repeating-linear-gradient(-45deg, #8a2f27 0 5px, #6a2019 5px 10px); box-shadow: inset 0 0 0 1.5px #c9a052; }
+.bj-chips { position: relative; flex: none; align-self: flex-end; width: 38px; height: 60px; margin-left: 4px; }
+.bj-chips i { position: absolute; left: 0; bottom: calc(var(--k) * 6px + 2px); width: 38px; height: 16px; border-radius: 50%; background: var(--c); border: 2px dashed #ffffffb0; box-shadow: 0 3px 0 #000a, 0 0 0 1px #0008; }
 @keyframes bj-in { from { opacity: 0; transform: translateY(-14px) rotate(-4deg); } to { opacity: 1; transform: none; } }
 .bj-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }
 .bj-acts .btn { width: 100%; min-width: 0; padding-left: 8px; padding-right: 8px; }
-@media (prefers-reduced-motion: reduce) { .cs-result, .bj-card { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cs-result, .bj-card, .sl-bulbs i, .sl-machine.pull .sl-lever i, .sl-machine.pull .sl-lever b { animation: none; } .sl-machine.win .sl-tray i { animation: none; opacity: 1; } }

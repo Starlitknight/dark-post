@@ -28,18 +28,33 @@
   // ---------- roulette ----------
   const COL = { red: "#b3261e", black: "#16181b", green: "#1f8a4c" };
   function wheelSVG() {
-    const n = C.WHEEL.length, step = 360 / n, R = 140, r = 96;
-    let s = '<svg viewBox="-160 -160 320 320" class="rl-wheel" aria-hidden="true"><circle r="156" fill="#3a2a14"/><circle r="150" fill="#c9a052"/><circle r="144" fill="#2a1c0c"/><g class="rl-spin" id="rl-spin">';
+    const n = C.WHEEL.length, step = 360 / n, R = 134, r = 92;
+    const p = (rad, a) => (rad * Math.cos(a)).toFixed(2) + " " + (rad * Math.sin(a)).toFixed(2);
+    let s = '<svg viewBox="-170 -176 340 346" class="rl-wheel" aria-hidden="true"><defs>' +
+      '<radialGradient id="rl-wood" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="#9a6230"/><stop offset=".55" stop-color="#5e3718"/><stop offset="1" stop-color="#2a170a"/></radialGradient>' +
+      '<radialGradient id="rl-track" cx=".5" cy=".5" r=".5"><stop offset=".8" stop-color="#3a2210"/><stop offset=".93" stop-color="#6b4320"/><stop offset="1" stop-color="#2a170a"/></radialGradient>' +
+      '<radialGradient id="rl-brass" cx=".35" cy=".28" r=".9"><stop offset="0" stop-color="#fff0b8"/><stop offset=".45" stop-color="#d4a84e"/><stop offset="1" stop-color="#7d5a20"/></radialGradient>' +
+      '<radialGradient id="rl-cone" cx=".42" cy=".36" r=".75"><stop offset="0" stop-color="#a06a34"/><stop offset=".7" stop-color="#5a3518"/><stop offset="1" stop-color="#34200e"/></radialGradient>' +
+      '<radialGradient id="rl-shade" cx=".5" cy=".5" r=".5"><stop offset=".62" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".42"/></radialGradient>' +
+      '<linearGradient id="rl-gloss" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset=".4" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' +
+      // the bowl and the track the ball runs in: these stay still
+      '<ellipse cx="4" cy="12" rx="160" ry="158" fill="#000" opacity=".5"/><circle r="164" fill="url(#rl-wood)" stroke="#1c0f06" stroke-width="2"/><circle r="156" fill="none" stroke="#c9a052" stroke-width="1.5" opacity=".7"/>' +
+      '<circle r="152" fill="url(#rl-track)"/>';
+    for (let i = 0; i < 8; i++) s += '<path d="M0 -150l5 7 -5 7 -5 -7z" fill="url(#rl-brass)" stroke="#5a431a" stroke-width=".8" transform="rotate(' + (i * 45 + 22.5) + ')"/>';
+    s += '<circle r="' + (R + 4) + '" fill="url(#rl-brass)"/><g class="rl-spin" id="rl-spin"><circle r="' + R + '" fill="#1c1208"/>';
     C.WHEEL.forEach((num, i) => {
       const a0 = (i * step - step / 2 - 90) * Math.PI / 180, a1 = (i * step + step / 2 - 90) * Math.PI / 180;
-      const p = (rad, a) => (rad * Math.cos(a)).toFixed(2) + " " + (rad * Math.sin(a)).toFixed(2);
-      s += '<path d="M' + p(R, a0) + "A" + R + " " + R + " 0 0 1 " + p(R, a1) + "L" + p(r, a1) + "A" + r + " " + r + " 0 0 0 " + p(r, a0) + 'Z" fill="' + COL[C.colour(num)] + '" stroke="#c9a052" stroke-width="1"/>' +
-        '<text transform="rotate(' + i * step + ') translate(0 -' + (R - 17) + ')" text-anchor="middle" font-size="13" font-weight="700" fill="#fff" style="font-family:var(--sans)">' + num + "</text>";
+      s += '<path d="M' + p(R, a0) + "A" + R + " " + R + " 0 0 1 " + p(R, a1) + "L" + p(r, a1) + "A" + r + " " + r + " 0 0 0 " + p(r, a0) + 'Z" fill="' + COL[C.colour(num)] + '" stroke="#d4a84e" stroke-width="1.1"/>' +
+        '<text transform="rotate(' + i * step + ') translate(0 -' + (R - 15) + ')" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff" style="font-family:var(--sans)">' + num + "</text>";
     });
-    s += '<circle r="' + r + '" fill="#4a3418"/><circle r="' + (r - 6) + '" fill="#6b4a22"/>';
-    for (let i = 0; i < 4; i++) s += '<rect x="-5" y="-' + (r - 14) + '" width="10" height="' + (r - 30) + '" rx="5" fill="#c9a052" transform="rotate(' + (i * 90 + 45) + ')"/>';
-    s += '<circle r="26" fill="#c9a052"/><circle r="16" fill="#f1d58c"/><circle id="rl-ball" r="7" cy="-' + (r + 12) + '" fill="#fff" stroke="#999" stroke-width="1" opacity="0"/></g>' +
-      '<path d="M0 -158l9 -14h-18z" fill="#f3d98f" stroke="#3a2a14" stroke-width="1.5" transform="translate(0 10)"/></svg>';
+    // the lower half of each pocket is in shadow, where the ball comes to rest
+    s += '<circle r="' + (r + 14) + '" fill="none" stroke="#000" stroke-width="28" opacity=".28"/><circle r="' + (r + 1) + '" fill="url(#rl-brass)"/><circle r="' + (r - 3) + '" fill="url(#rl-cone)"/>';
+    for (let i = 0; i < 4; i++) s += '<g transform="rotate(' + (i * 90 + 45) + ')"><rect x="-4.5" y="-' + (r - 16) + '" width="9" height="' + (r - 34) + '" rx="4.5" fill="url(#rl-brass)" stroke="#5a431a" stroke-width=".8"/><circle cy="-' + (r - 16) + '" r="8" fill="url(#rl-brass)" stroke="#5a431a" stroke-width=".8"/></g>';
+    s += '<circle r="24" fill="url(#rl-brass)" stroke="#5a431a" stroke-width="1.2"/><circle r="12" fill="#fff3c4"/><circle r="6" fill="url(#rl-brass)"/>' +
+      '<g id="rl-ball" opacity="0"><circle cy="-' + (r + 11) + '" r="7.5" fill="#fff"/><circle cx="-2" cy="-' + (r + 13) + '" r="2.6" fill="#fff" stroke="#ddd" stroke-width=".5"/><circle cy="-' + (r + 11) + '" r="7.5" fill="none" stroke="#9a9a9a" stroke-width="1"/></g></g>' +
+      // light and shade over everything, and the pointer
+      '<circle r="' + (R + 4) + '" fill="url(#rl-shade)" pointer-events="none"/><circle r="162" fill="url(#rl-gloss)" pointer-events="none"/>' +
+      '<path d="M0 -146l12 -24h-24z" fill="url(#rl-brass)" stroke="#3a2a14" stroke-width="1.5"/><circle cy="-170" r="5" fill="url(#rl-brass)" stroke="#3a2a14" stroke-width="1"/></svg>';
     return s;
   }
   function roulette(box, opts) {
@@ -128,12 +143,17 @@
         '<button type="button" class="btn cs-go" data-cs="pull"' + (busy ? " disabled" : "") + ">Pull the lever: " + coins(stake) + "</button>" + foot(st);
     }
     function draw() { if (!dead) box.querySelector("#cs-ctl").innerHTML = controls(); }
-    box.innerHTML = '<div class="cs-stage sl-stage"><div class="sl-machine"><div class="sl-top">LUCKY CRANE</div><div class="sl-window" id="sl-window">' + shown.map(reelHTML).join("") + '<i class="sl-line"></i></div></div></div>' +
+    const bulbs = '<div class="sl-bulbs" aria-hidden="true">' + Array(11).fill("<i></i>").join("") + "</div>";
+    box.innerHTML = '<div class="cs-stage sl-stage"><div class="sl-machine" id="sl-machine"><div class="sl-head">' + bulbs + '<div class="sl-top">LUCKY CRANE</div></div>' +
+      '<div class="sl-bezel"><div class="sl-window" id="sl-window">' + shown.map(reelHTML).join("") + '<i class="sl-line"></i><i class="sl-glass"></i></div></div>' +
+      '<div class="sl-base"><span class="sl-slot"></span><span class="sl-tray"><i></i><i></i><i></i></span></div><div class="sl-lever" aria-hidden="true"><i></i><b></b></div></div></div>' +
       '<div id="cs-ctl"></div><p class="cs-odds">What a line pays for each coin you bet, your coin included.</p>' + payTable();
     draw();
     function pull() {
       if (busy) return;
       busy = true; last = null; draw();
+      const mach = box.querySelector("#sl-machine");
+      mach.classList.remove("win"); mach.classList.remove("pull"); void mach.offsetWidth; mach.classList.add("pull");
       opts.api("POST", "/api/casino/slots", { stake: stake }).then((r) => {
         if (dead) return;
         // each reel runs a strip of symbols past the window and stops on the one the server drew
@@ -154,6 +174,7 @@
         setTimeout(() => {
           if (dead) return;
           st = r; busy = false; last = { line: r.line, net: r.net };
+          mach.classList.toggle("win", !!r.line);
           if (opts.onState) opts.onState(r);
           draw();
         }, opts.still ? 0 : 2500);
@@ -173,8 +194,16 @@
   const SUIT = { S: ["♠", "#16181b"], H: ["♥", "#c0262b"], D: ["♦", "#c0262b"], C: ["♣", "#16181b"] };
   function card(c, i) {
     if (!c) return '<div class="bj-card back" style="--i:' + i + '"><i></i></div>';
-    const r = c.charAt(0) === "T" ? "10" : c.charAt(0), su = SUIT[c.charAt(1)] || ["?", "#000"];
-    return '<div class="bj-card" style="--i:' + i + ";color:" + su[1] + '" aria-label="' + r + " of " + { S: "spades", H: "hearts", D: "diamonds", C: "clubs" }[c.charAt(1)] + '"><b>' + r + "</b><span>" + su[0] + "</span><em>" + su[0] + "</em></div>";
+    const rk = c.charAt(0), r = rk === "T" ? "10" : rk, su = SUIT[c.charAt(1)] || ["?", "#000"], face = "JQK".indexOf(rk) >= 0;
+    const corner = '<b>' + r + "<small>" + su[0] + "</small></b>";
+    return '<div class="bj-card' + (face ? " face" : "") + '" style="--i:' + i + ";color:" + su[1] + '" aria-label="' + r + " of " + { S: "spades", H: "hearts", D: "diamonds", C: "clubs" }[c.charAt(1)] + '">' + corner +
+      (face ? '<span class="bj-court"><em>' + rk + "</em><i>" + su[0] + "</i></span>" : '<span class="bj-pip">' + su[0] + "</span>") + '<b class="flip">' + r + "<small>" + su[0] + "</small></b></div>";
+  }
+  const CHIP = ["#b3261e", "#1d4f9a", "#16181b"];
+  function chipStack(n) {
+    let s = '<span class="bj-chips" aria-hidden="true">';
+    for (let k = 0; k < Math.min(n, 6); k++) s += '<i style="--k:' + k + ";--c:" + CHIP[k % 3] + '"></i>';
+    return s + "</span>";
   }
   const RESULT = {
     blackjack: ["won", "Blackjack!", (h) => "It pays 3 to 2. You won " + coins(h.net) + "."],
@@ -183,13 +212,16 @@
     lose: ["lost", "The dealer wins.", (h) => "You lost " + coins(-h.net) + "."],
     bust: ["lost", "Bust.", (h) => "Over 21. You lost " + coins(-h.net) + "."],
   };
+  // the words printed on the felt between the dealer and the player
+  const FELT = '<svg class="bj-felt" viewBox="0 0 320 46" aria-hidden="true"><path id="bj-arc" d="M12 8Q160 52 308 8" fill="none"/><path d="M12 4Q160 48 308 4" fill="none" stroke="#f3d98f" stroke-width="1" opacity=".5"/>' +
+    '<text font-size="13.5" font-weight="700" letter-spacing="3" fill="#f3d98f" style="font-family:var(--label)"><textPath href="#bj-arc" startOffset="50%" text-anchor="middle">BLACKJACK PAYS 3 TO 2</textPath></text></svg>';
   function blackjack(box, opts) {
     let st = opts.state, stake = 1, busy = false, dead = false, hand = st.hand || null;
     function table() {
-      if (!hand) return '<div class="bj-row"><i>Dealer</i><div class="bj-cards">' + card("", 0) + card("", 1) + '</div></div><div class="bj-row"><i>You</i><div class="bj-cards">' + card("", 0) + card("", 1) + "</div></div>";
+      if (!hand) return '<div class="bj-row"><i>Dealer</i><div class="bj-cards">' + card("", 0) + card("", 1) + "</div></div>" + FELT + '<div class="bj-row"><i>You</i><div class="bj-cards">' + card("", 0) + card("", 1) + "</div></div>";
       const d = hand.over ? hand.d : [hand.d[0], ""];
-      return '<div class="bj-row"><i>Dealer' + (hand.over ? " · " + hand.dealer : "") + '</i><div class="bj-cards">' + d.map(card).join("") + "</div></div>" +
-        '<div class="bj-row"><i>You · ' + hand.total + (hand.soft ? " (soft)" : "") + '</i><div class="bj-cards">' + hand.p.map(card).join("") + "</div></div>";
+      return '<div class="bj-row"><i>Dealer' + (hand.over ? " · " + hand.dealer : "") + '</i><div class="bj-cards">' + d.map(card).join("") + "</div></div>" + FELT +
+        '<div class="bj-row"><i>You · ' + hand.total + (hand.soft ? " (soft)" : "") + '</i><div class="bj-cards">' + hand.p.map(card).join("") + chipStack(hand.stake) + "</div></div>";
     }
     function controls() {
       let s = "";
