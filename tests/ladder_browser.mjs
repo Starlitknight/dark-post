@@ -273,8 +273,10 @@ console.log("ladder width:", await guest.evaluate(() => { const l = document.que
 await shot(guest, "final");
 await into(guest, ".v-outcard"); await shot(guest, "out");
 await hostPage.reload({ waitUntil: "networkidle0" }); await sleep(1200);
+ok("once the game is over, the console folds it into a closed archive and puts Game 2 on top", await hostPage.evaluate(() => { const a = document.getElementById("g1-archive"); return !a.hidden && !a.open && document.getElementById("night-panel").parentNode === a && document.getElementById("summary").nextElementSibling.nextElementSibling.id === "g2-panel"; }));
+await hostPage.evaluate(() => { document.getElementById("g1-archive").open = true; }); await sleep(300);
 t = await hostPage.$eval("#night-box", (el) => el.innerText);
-ok("the GM sees the game is over, the prizes and who is out", t.includes("The Ladder is over") && t.includes("+5 coins") && (v.result.out == null || t.includes("is out")));
+ok("opened, the GM sees the game is over, the prizes and who is out", t.includes("The Ladder is over") && t.includes("+5 coins") && (v.result.out == null || t.includes("is out")));
 await into(hostPage, "#night-panel"); await shot(hostPage, "gm-over");
 await click('[data-act="vDone"]'); await sleep(2500);
 ok("and the player is back in the hall", (await sceneOf()) === "hall");

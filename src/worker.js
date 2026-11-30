@@ -2661,6 +2661,7 @@ export class Game extends DurableObject {
       treasury: this.hostTreasuryView(),
       traps: this.hostTrapsView(),
       maze: this.hostMazeView(),
+      ready: this.hostReadyView(),
       ghosts: this.hostLastWordsView(),
       clock: this.hostClockView(),
     });
@@ -2901,6 +2902,20 @@ export class Game extends DurableObject {
       // dealt one if they never had one.
       zones: on ? players.map((p) => { const z = p.out ? this.mazeRaw(p.number) : this.mazeOf(p.number); return z ? { n: p.number, g: z.g, t: z.t, changed: z.g !== z.first, at: z.at || 0, out: !!p.out } : null; }).filter(Boolean) : [],
     };
+  }
+
+  // Game 2, for the GM: for each player still in the game, the traps they bought, the ones that sit in their zone,
+  // whether they reshaped the hedges, the coins they hold, and when they were last here. Only the console is sent this.
+  hostReadyView() {
+    const players = this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const online = this.onlineNumbers();
+    const seen = new Map(this.sql.exec(`SELECT number, at FROM places`).toArray().map((r) => [r.number, r.at]));
+    return players.filter((p) => !p.out).map((p) => {
+      const bought = this.trapsOf(p.number), z = this.mazeRaw(p.number), left = bought.slice();
+      // a trap that went back to the shop no longer counts as set
+      const set = ((z && z.t) || []).filter((x) => { const i = left.indexOf(x.k); if (i < 0) return false; left.splice(i, 1); return true; }).map((x) => x.k);
+      return { n: p.number, bought, set, changed: !!(z && z.g !== z.first), at: (z && z.at) || 0, coins: this.balance(p) || 0, online: online.includes(p.number), seen: seen.get(p.number) || 0 };
+    });
   }
 
   // The GM opens or closes the workshop, locks every zone as it stands, or hands one player a fresh layout.

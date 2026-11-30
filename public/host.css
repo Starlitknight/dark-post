@@ -235,3 +235,35 @@ details.archive[open] > summary { border-bottom: 1px solid #333; margin-bottom: 
 .mz-card b { font-size: 15px; }
 .mz-card small { font-size: 12.5px; line-height: 1.4; color: #b9b3a0; }
 .mz-card .link { font-size: 12.5px; }
+
+/* Game 2: who has set their traps. Green is done, amber has traps still in hand, red has bought none. */
+.summary.g2 { grid-template-columns: repeat(4, 1fr); }
+.summary.g2 .done b { color: #7fdca3; }
+.summary.g2 .part b { color: #f0b54a; }
+.summary.g2 .none b { color: #e58a7a; }
+@media (max-width: 700px) { .summary.g2 { grid-template-columns: repeat(2, 1fr); } }
+.g2-list { margin-top: 16px; }
+.g2-h { margin: 26px 0 2px; font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; }
+.g2-h:first-child { margin-top: 0; }
+.g2-h.part { color: #f0b54a; }
+.g2-h.none { color: #e58a7a; }
+.g2-h.done { color: #7fdca3; }
+.g2-row { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid #2a2a2a; }
+.g2-face { width: 44px; height: 44px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 2px #3a3a3a; opacity: 0.6; }
+.g2-face.on { opacity: 1; box-shadow: 0 0 0 2.5px #E0B040, 0 0 10px rgba(224, 176, 64, 0.6); }
+.g2-face svg { display: block; width: 100%; height: 100%; }
+.g2-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.g2-top b { font-size: 15.5px; overflow-wrap: anywhere; }
+.g2-chip { flex-shrink: 0; padding: 4px 8px 3px; border-radius: 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.g2-row.done .g2-chip { background: #7fdca3; color: #06140c; }
+.g2-row.part .g2-chip { background: #f0b54a; color: #1a1202; }
+.g2-row.none .g2-chip { box-shadow: inset 0 0 0 1.5px #e58a7a; color: #e58a7a; }
+.g2-did { margin-top: 4px; font-size: 14.5px; line-height: 1.45; color: #ece7da; }
+.g2-meta { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: #9a9a9a; }
+.g2-ctl { margin-top: 22px; }
+.g2-ctl p:last-child { margin-bottom: 0; }
+.g2-ctl b { overflow-wrap: anywhere; }
+.mz-card.out { opacity: 0.55; }
+#g1-archive > .panel:first-of-type { margin-top: 8px; }
+#g1-archive > .panel { margin-bottom: 18px; }
+#ghosts-box td small { display: block; margin-top: 2px; }

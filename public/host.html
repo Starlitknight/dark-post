@@ -36,6 +36,8 @@
 
   <section id="summary" class="summary" aria-label="Where things stand"></section>
 
+  <div id="g2-top"></div>
+
   <section class="panel" id="board-panel">
     <h2>Live board</h2>
     <p class="help">Where every player stands right now. A gold ring means connected at this moment; dim means away. It refreshes every few seconds while this page is open. Players cannot see this page.</p>
@@ -63,39 +65,17 @@
     </div>
   </section>
 
-  <section class="panel" id="treasury-panel">
-    <h2>The treasury</h2>
-    <p class="help">A passcode of exactly 16 letters guards 80 coins. Every player is given one place in it and a wiring puzzle of their own; solving it tells them the letter in their place. They share letters in the broadcast room, and anyone can try the whole passcode at the door in the puzzle room. When it opens, every player gets 5 coins. While it is in play it replaces the daily puzzle. Choose a phrase, so that a missing letter or two can be guessed. The passcode is kept only in the game, never in the code.</p>
-    <form id="treasury-form" class="row coins-form">
-      <div><label for="treasury-code">Passcode (16 letters; spaces are ignored)</label><input type="text" id="treasury-code" maxlength="40" autocomplete="off" autocapitalize="characters"></div>
-      <button class="btn" type="submit" data-how="now">Open it now</button>
-      <button class="btn ghost" type="button" id="treasury-arm">Open it when stage 1 closes</button>
-    </form>
-    <div id="treasury-box"></div>
-  </section>
-
-  <section class="panel" id="traps-panel">
-    <h2>The trap shop · Game 2</h2>
-    <p class="help">Players buy as many traps as their coins allow, to set in their own zone of the maze after Stage 4. Each player sees only their own traps; only you see this list. Players can return a trap for a full refund until you lock the traps.</p>
-    <div id="traps-box"></div>
-  </section>
-
-  <section class="panel" id="maze-panel">
-    <h2>The maze workshop · Game 2</h2>
-    <p class="help">Every player still in the game is dealt a zone of the maze of their own, different from everyone else's, to start from. The layouts come from a stock of hard ones: each has long false paths that head for the way out and stop short. "Steps in the dark" is about how many steps a runner needs who cannot see past their lantern; a player's own changes move it. They change the hedges and set the traps they bought. It is saved as they go. Each player sees only their own zone; only you see them all. Send every player the same link: the game knows who they are by their word, and shows each of them their own zone.</p>
-    <div id="maze-box"></div>
+  <div id="g2-mid"></div>
+  <section class="panel" id="g2-panel">
+    <h2>Game 2 · The Labyrinth</h2>
+    <p class="help">Who has set their traps and who has not. Traps count as set when every trap a player bought sits in their zone. Only you see this.</p>
+    <div id="g2-box"><p class="table-empty">Loading.</p></div>
   </section>
 
   <section class="panel" id="ghosts-panel">
     <h2>Ghosts · last words</h2>
     <p class="help">A player who is eliminated writes one line of last words, once. Every player reads it over that player's head for the rest of the game. After that they are a ghost: they can walk the estate and watch, but cannot message anyone, you included. Erase a line here if it should not stand; that player can then write another.</p>
     <div id="ghosts-box"></div>
-  </section>
-
-  <section class="panel" id="clock-panel">
-    <h2>The clock tower · secret</h2>
-    <p class="help">A hidden room. The stair appears only to a player who stands against the faint crack in the bottom-right of the hall's south wall. Inside, Lily's ledger asks them to set the clock to the moment it first struck for her. Lily was blind and kept the ledger with a pin: a big hole for each hour the clock struck, a pair of holes for each quarter past, a small hole for each minute after. Three rows are labelled with their time so the code can be worked out; the last row (9 big, 1 pair, 10 small) is not. The answer is 9:25. Solving it pays 20 coins, once per player. Only you see this.</p>
-    <div id="clock-box"></div>
   </section>
 
   <section class="panel" id="active-panel">
@@ -130,6 +110,27 @@
     </form>
     <p class="help">Use this for prizes, penalties, or the result of a night you ran yourself. It works once the bags are open.</p>
   </section>
+
+  <section class="panel" id="clock-panel">
+    <h2>The clock tower · secret</h2>
+    <p class="help">A hidden room. The stair appears only to a player who stands against the faint crack in the bottom-right of the hall's south wall. Inside, Lily's ledger asks them to set the clock to the moment it first struck for her. Lily was blind and kept the ledger with a pin: a big hole for each hour the clock struck, a pair of holes for each quarter past, a small hole for each minute after. Three rows are labelled with their time so the code can be worked out; the last row (9 big, 1 pair, 10 small) is not. The answer is 9:25. Solving it pays 20 coins, once per player. Only you see this.</p>
+    <div id="clock-box"></div>
+  </section>
+
+  <section class="panel" id="treasury-panel">
+    <h2>The treasury</h2>
+    <p class="help">A passcode of exactly 16 letters guards 80 coins. Every player is given one place in it and a wiring puzzle of their own; solving it tells them the letter in their place. They share letters in the broadcast room, and anyone can try the whole passcode at the door in the puzzle room. When it opens, every player gets 5 coins. While it is in play it replaces the daily puzzle. Choose a phrase, so that a missing letter or two can be guessed. The passcode is kept only in the game, never in the code.</p>
+    <form id="treasury-form" class="row coins-form">
+      <div><label for="treasury-code">Passcode (16 letters; spaces are ignored)</label><input type="text" id="treasury-code" maxlength="40" autocomplete="off" autocapitalize="characters"></div>
+      <button class="btn" type="submit" data-how="now">Open it now</button>
+      <button class="btn ghost" type="button" id="treasury-arm">Open it when stage 1 closes</button>
+    </form>
+    <div id="treasury-box"></div>
+  </section>
+
+  <details class="archive" id="g1-archive" hidden>
+  <summary>Archive: Game 1 · The Ladder (the result, every card, the bets, who was active)</summary>
+  </details>
 
   <details class="archive" id="setup-archive">
   <summary>Archive: setting up the game (invitations, dates, the letter, opening night, previews)</summary>

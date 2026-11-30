@@ -165,7 +165,7 @@
     var declined = list.filter(function (i) { return i.status === "declined"; });
     var pending = list.filter(function (i) { return i.status === "invited"; });
 
-    $("summary").innerHTML =
+    if (g1done === false) $("summary").className = "summary", $("summary").innerHTML =
       "<div><b>" + list.length + "</b><span>Invited</span></div>" +
       "<div><b>" + accepted.length + "/" + state.seats + "</b><span>Seats taken</span></div>" +
       "<div><b>" + sealed.length + "</b><span>Choices sealed</span></div>" +
@@ -568,7 +568,10 @@
       }
       setKeepingOpen($("activity"), out);
       drawBoard(a.board);
-      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawTraps(a.traps); drawMaze(a.maze); drawGhosts(a.ghosts); drawClockTower(a.clock);
+      var was = g1done;
+      arrange(!!(a.night && a.night.game === "ladder" && a.night.status === "done"));
+      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
+      if (was !== g1done && !g1done) draw(); // the strip at the top goes back to the invitations
     }).catch(function () {});
   }
 
@@ -760,29 +763,6 @@
     box.innerHTML = '<div class="night-box"><p><b>Found the stair:</b> ' + names(c.found) + "</p><p><b>Solved the ledger (+20 coins):</b> " + names(c.solved) + "</p></div>";
   }
 
-  // ----- the trap shop (Game 2) -----
-  var TRAP_NAMES = { glue: "Glue", pit: "Pitfall", fog: "Fog bomb", spin: "Spinner", decoy: "Decoy exit", door: "Trapdoor" };
-  function drawTraps(t) {
-    var box = $("traps-box");
-    if (!box || !t) return;
-    var spent = 0, list = t.owned.map(function (p) {
-      var cost = p.traps.reduce(function (s, k) { return s + (t.prices[k] || 0); }, 0);
-      spent += cost;
-      return "<tr><td>" + esc(hwho(p.n)) + "</td><td>" + p.traps.map(function (k) { return esc(TRAP_NAMES[k] || k); }).join(" and ") + "</td><td>" + cost + "</td></tr>";
-    }).join("");
-    box.innerHTML = '<div class="night-box"><p><b>' + (t.on ? "The shop is open." : "The shop is closed.") + "</b> " + (t.locked ? "Traps are locked in: no buying or returning." : "Players can buy and return.") + " " +
-      t.owned.length + " players own traps; " + spent + " coins spent.</p>" +
-      '<p><button type="button" class="link quiet" data-traps="on">' + (t.on ? "Close the shop" : "Open the shop") + '</button> · <button type="button" class="link quiet" data-traps="lock">' + (t.locked ? "Unlock the traps" : "Lock the traps in") + "</button></p>" +
-      (list ? '<table class="table"><thead><tr><th>Player</th><th>Traps</th><th>Coins</th></tr></thead><tbody>' + list + "</tbody></table>" : "<p>Nobody has bought a trap yet.</p>") + "</div>";
-    box.onclick = function (e) {
-      var b = e.target.closest("[data-traps]");
-      if (!b) return;
-      var body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
-      if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
-      api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
-    };
-  }
-
   // ----- ghosts: the last words of players who are out -----
   function drawGhosts(list) {
     var box = $("ghosts-box");
@@ -800,35 +780,99 @@
     };
   }
 
-  // ----- the maze workshop (Game 2): every player's zone, for the GM's eyes only -----
+  // ----- Game 2: The Labyrinth. Who has set their traps, the shop and the workshop, and every zone -----
+  var TRAP_NAMES = { glue: "Glue", pit: "Pitfall", fog: "Fog bomb", spin: "Spinner", decoy: "Decoy exit", door: "Trapdoor" };
+  var g1done = null; // is The Ladder over? Not known until the first news arrives
+  // The game being played sits on top. When Game 1 is over its panels fold into an archive at the foot of the page.
+  function arrange(done) {
+    g1done = done;
+    var arch = $("g1-archive"), rooms = $("rooms-panel"), g2 = $("g2-panel"), slot = $(done ? "g2-top" : "g2-mid");
+    ["active-panel", "night-panel"].forEach(function (id) {
+      var el = $(id);
+      if (done && el.parentNode !== arch) arch.appendChild(el);
+      else if (!done && el.parentNode === arch) rooms.parentNode.insertBefore(el, rooms);
+    });
+    arch.hidden = !done;
+    if (g2.previousElementSibling !== slot) slot.parentNode.insertBefore(g2, slot.nextSibling);
+    if ($("treasury-arm")) $("treasury-arm").hidden = done; // "when stage 1 closes" means nothing once the stages are over
+  }
   // about how many steps a runner needs who cannot see past their lantern
   function mazeSteps(g) {
     var d = window.MAZE && window.MAZE.difficulty(window.MAZE.parse(g));
     return d ? "About " + Math.round((d.greedy + d.wander) / 2) + " steps in the dark" : "";
   }
-  function drawMaze(m) {
-    var box = $("maze-box");
-    if (!box || !m) return;
+  function trapNames(list) { return list.map(function (k) { return TRAP_NAMES[k] || k; }).join(", "); }
+  function g2State(p) { return !p.bought.length ? "none" : p.set.length < p.bought.length ? "part" : "done"; }
+  var G2_GROUPS = [["part", "Bought, not placed", "Not placed"], ["none", "No traps bought", "No traps"], ["done", "Traps set", "Traps set"]];
+  function drawGame2(a) {
+    var box = $("g2-box"), t = a.traps, m = a.maze, ready = a.ready || [];
+    if (!box || !t || !m) return;
     var link = location.origin + "/?go=maze";
-    var changed = m.zones.filter(function (z) { return z.changed; }).length, trapped = m.zones.filter(function (z) { return z.t.length; }).length;
-    var cards = m.zones.map(function (z) {
-      var traps = z.t.map(function (t) { return esc(TRAP_NAMES[t.k] || t.k); });
-      return '<div class="mz-card">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(z.g, z.t, 92) : "") + "<b>" + esc(hwho(z.n)) + "</b><small>" + (z.out ? "Out of the game: zone kept as they left it<br>" : "") + (z.changed ? "Changed the hedges" : "Layout as dealt") + "<br>" + mazeSteps(z.g) + "<br>" +
-        (traps.length ? traps.length + (traps.length === 1 ? " trap: " : " traps: ") + traps.join(", ") : "No traps set") + "</small>" +
-        (m.locked ? "" : '<button type="button" class="link quiet" data-maze="remake" data-n="' + z.n + '">New layout</button>') + "</div>";
+    var ago = function (at) { var m = Math.max(0, Math.round((Date.now() - at) / 60000)), h = Math.round(m / 60), d = Math.round(m / 1440); return m < 1 ? "just now" : m < 60 ? m + " min ago" : h < 24 ? h + " h ago" : d + (d === 1 ? " day ago" : " days ago"); };
+    var cheapest = Math.min.apply(null, Object.keys(t.prices).map(function (k) { return t.prices[k]; }));
+    var by = { part: [], none: [], done: [] };
+    ready.forEach(function (p) { by[g2State(p)].push(p); });
+
+    if (g1done) {
+      $("summary").className = "summary g2";
+      $("summary").innerHTML = "<div><b>" + ready.length + "</b><span>Players in Game 2</span></div>" +
+        '<div class="done"><b>' + by.done.length + "</b><span>Traps set</span></div>" +
+        '<div class="part"><b>' + by.part.length + "</b><span>Bought, not placed</span></div>" +
+        '<div class="none"><b>' + by.none.length + "</b><span>No traps bought</span></div>";
+    }
+
+    var row = function (p) {
+      var st = g2State(p), inHand = p.bought.slice();
+      p.set.forEach(function (k) { var i = inHand.indexOf(k); if (i >= 0) inHand.splice(i, 1); });
+      var did = st === "none" ? "No traps bought. Holds " + p.coins + (p.coins === 1 ? " coin" : " coins") + (p.coins < cheapest ? ", not enough for any trap" : "") + "."
+        : st === "done" ? (p.set.length === 1 ? "Their 1 trap is placed: " : "All " + p.set.length + " traps placed: ") + trapNames(p.set) + "."
+        : p.set.length + " of " + p.bought.length + " placed. Still in hand: " + trapNames(inHand) + ".";
+      var meta = [p.changed ? "Hedges changed" : "Hedges as dealt", p.online ? "Online now" : p.seen ? "Last online " + ago(p.seen) : "Never walked in"];
+      return '<div class="g2-row ' + st + '"><span class="g2-face' + (p.online ? " on" : "") + '">' + hface(p.n) + '</span><div class="g2-main"><div class="g2-top"><b>' + esc(hwho(p.n)) + '</b><span class="g2-chip">' + G2_GROUPS.filter(function (g) { return g[0] === st; })[0][2] + "</span></div>" +
+        '<div class="g2-did">' + esc(did) + '</div><div class="g2-meta">' + esc(meta.join(" · ")) + "</div></div></div>";
+    };
+    var groups = G2_GROUPS.map(function (g) {
+      return by[g[0]].length ? '<h3 class="g2-h ' + g[0] + '">' + g[1] + " (" + by[g[0]].length + ")</h3>" + by[g[0]].map(row).join("") : "";
     }).join("");
-    box.innerHTML = '<div class="night-box"><p><b>' + (m.on ? "The workshop is open." : "The workshop is closed.") + "</b> " +
-      (m.on ? (m.locked ? "The mazes are locked: nobody can change their zone." : "Players can change their zones.") + " " + changed + " of " + m.zones.length + " have changed their hedges; " + trapped + " have set traps." : "Players cannot see their zones.") + "</p>" +
-      (m.on ? '<p>The link for every player: <b>' + esc(link) + '</b><br><button type="button" class="link" data-maze="copy">Copy the link</button> · <button type="button" class="link" data-maze="msg">Copy a message to send</button></p>' : "") +
-      '<p><button type="button" class="link quiet" data-maze="on">' + (m.on ? "Close the workshop" : "Open the workshop") + "</button>" +
-      (m.on ? ' · <button type="button" class="link quiet" data-maze="lock">' + (m.locked ? "Unlock the mazes" : "Lock the mazes") + "</button>" : "") + "</p>" +
-      (cards ? '<div class="mz-cards">' + cards + "</div>" : "") + "</div>";
+
+    var zones = m.zones.map(function (z) {
+      var traps = z.t.map(function (x) { return esc(TRAP_NAMES[x.k] || x.k); });
+      return '<div class="mz-card' + (z.out ? " out" : "") + '">' + (window.DP_MAZEUI ? window.DP_MAZEUI.thumb(z.g, z.t, 92) : "") + "<b>" + esc(hwho(z.n)) + "</b><small>" + (z.out ? "Out of the game: this zone is not in the maze<br>" : "") + (z.changed ? "Changed the hedges" : "Layout as dealt") + "<br>" + mazeSteps(z.g) + "<br>" +
+        (traps.length ? traps.length + (traps.length === 1 ? " trap: " : " traps: ") + traps.join(", ") : "No traps set") + "</small>" +
+        (m.locked || z.out ? "" : '<button type="button" class="link quiet" data-maze="remake" data-n="' + z.n + '">New layout</button>') + "</div>";
+    }).join("");
+    var inMaze = m.zones.filter(function (z) { return !z.out; }).length;
+
+    var missing = by.part.concat(by.none);
+    var out = (ready.length ? '<div class="g2-list">' + groups + "</div>" : '<p class="table-empty">No players yet.</p>') +
+      '<div class="night-box g2-ctl"><p><b>' + (t.on ? "The shop is open." : "The shop is closed.") + "</b> " + (t.locked ? "Traps are locked in: no buying or returning." : "Players can buy and return traps.") +
+      " <b>" + (m.on ? "The workshop is open." : "The workshop is closed.") + "</b> " + (!m.on ? "Players cannot see their zones." : m.locked ? "The mazes are locked: nobody can change their zone." : "Players can change their zones.") + "</p>" +
+      '<p><button type="button" class="link" data-traps="lock">' + (t.locked ? "Unlock the traps" : "Lock the traps in") + "</button>" +
+      (m.on ? ' · <button type="button" class="link" data-maze="lock">' + (m.locked ? "Unlock the mazes" : "Lock the mazes") + "</button>" : "") +
+      ' · <button type="button" class="link quiet" data-traps="on">' + (t.on ? "Close the shop" : "Open the shop") + "</button>" +
+      ' · <button type="button" class="link quiet" data-maze="on">' + (m.on ? "Close the workshop" : "Open the workshop") + "</button></p>" +
+      (m.on ? '<p>The link for every player: <b>' + esc(link) + '</b><br><button type="button" class="link" data-maze="copy">Copy the link</button> · <button type="button" class="link" data-maze="msg">Copy a message to send</button>' +
+        (missing.length ? ' · <button type="button" class="link" data-maze="who">Copy who is still missing</button>' : "") + "</p>" : "") + "</div>" +
+      (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze)</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "");
+    setKeepingOpen(box, out);
+
     box.onclick = function (e) {
-      var b = e.target.closest("[data-maze]");
+      var b = e.target.closest("[data-traps]"), body;
+      if (b) {
+        body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
+        if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
+        api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
+        return;
+      }
+      b = e.target.closest("[data-maze]");
       if (!b) return;
-      var what = b.getAttribute("data-maze"), body;
+      var what = b.getAttribute("data-maze");
       if (what === "copy") return copy(link, "Link copied.");
       if (what === "msg") return copy("Dark Post, Game 2: The Labyrinth. Your zone of the maze is ready. Shape the hedges and set your traps here: " + link + " (enter your word if it asks).", "Message copied.");
+      if (what === "who") {
+        var names = function (l) { return l.map(function (p) { return hwho(p.n).replace(" · ", " (") + (byNumber(p.n) ? ")" : ""); }).join(", "); };
+        return copy((by.part.length ? "Bought traps but have not placed them all: " + names(by.part) + ". " : "") + (by.none.length ? "No traps bought yet: " + names(by.none) + "." : ""), "Names copied.");
+      }
       if (what === "on") { body = { on: !m.on }; if (!window.confirm(m.on ? "Close the workshop? Zones are kept, but players cannot see or change them." : "Open the maze workshop to players? Each is handed a zone of their own.")) return; }
       else if (what === "lock") { body = { locked: !m.locked }; if (!window.confirm(m.locked ? "Unlock the mazes so players can change their zones again?" : "Lock every zone as it stands now? Nobody can change theirs after this.")) return; }
       else if (what === "remake") { body = { remake: Number(b.getAttribute("data-n")) }; if (!window.confirm("Give " + hwho(body.remake) + " a brand new layout? Their hedges and the traps they set are cleared (they keep the traps they bought).")) return; }
