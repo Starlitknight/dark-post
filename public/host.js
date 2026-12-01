@@ -967,8 +967,8 @@
       (r.zones ? '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" : "") +
       // every zone's record so far, the hardest (the longest average time through) first. Each builder is shown their own.
       (zoneRows.length ? '<details class="archive" data-k="zonestats"><summary>How each zone is running (' + zoneRows.length + " run so far)</summary>" +
-        '<div class="g2-zstats"><div class="g2-zrow head"><span>Zone</span><span>Through</span><span>Average</span><span>Traps sprung</span></div>' + zoneRows.map(function (z) {
-          return '<div class="g2-zrow' + (z.n === 0 ? " gm" : "") + '"><b>' + esc(z.n ? hwho(z.n) : "The last zone \u00b7 yours") + "</b><span>" + z.runs + (z.inside ? " (+" + z.inside + " inside)" : "") + "</span><span>" + testTime(z.avg) + "</span><span>" + z.sprung + "</span></div>";
+        '<div class="g2-zstats"><div class="g2-zrow head"><span>Zone</span><span>Ran it</span><span>Average</span><span>Traps</span></div>' + zoneRows.map(function (z) {
+          return '<div class="g2-zrow' + (z.n === 0 ? " own" : "") + '"><b>' + esc(z.n ? hwho(z.n) : "The last zone \u00b7 yours") + "</b><span>" + z.runs + (z.inside ? " (+" + z.inside + " inside)" : "") + "</span><span>" + testTime(z.avg) + "</span><span>" + z.sprung + "</span></div>";
         }).join("") + "</div></details>" : "") + "</div>";
 
     var missing = by.part.concat(by.none);
