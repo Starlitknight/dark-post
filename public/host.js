@@ -950,6 +950,24 @@
       (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap: " : " traps: ") + gmTraps.join(", ") : "No traps set") + '</small><button type="button" class="link" data-gm="edit">Build it</button><button type="button" class="link" data-test="0">Try it</button></div>';
     g2Last = { zones: m.zones, gm: gm };
 
+    // the race itself: closed until the GM opens it; then where every runner stands, the fastest first
+    var r = a.race || { on: false, zones: 0, rows: [], started: 0, finished: 0 }, raceLink = location.origin + "/?go=race";
+    var raceRow = function (x, i) {
+      var what = x.state === "done" ? "Finished" : x.state === "zone" ? "In zone " + (x.zones + 1) + " of " + r.zones + ", its clock running" : x.state === "gate" ? "At the gate after zone " + x.zones + " of " + r.zones : "Not set off yet";
+      return '<div class="g2-rrow ' + x.state + '"><b class="g2-rank">' + (x.state === "ready" ? "\u2013" : i + 1) + '</b><div class="g2-rmain"><b>' + esc(hwho(x.n)) + "</b><span>" + what +
+        (x.state !== "ready" ? " \u00b7 " + x.hits + (x.hits === 1 ? " trap" : " traps") + " caught them \u00b7 " + esc(g2When(x.at)) + ' \u00b7 <button type="button" class="link quiet" data-race="reset" data-n="' + x.n + '">Send back to the start</button>' : "") + "</span></div>" +
+        '<i class="g2-rtime">' + (x.state === "ready" ? "" : testTime(x.ms)) + "</i></div>";
+    };
+    var raceBox = !gm ? "" : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>' + (r.on ? "The race is open." : "The race is closed.") + "</b> " +
+      (r.on ? r.started + " of " + r.rows.length + " have set off, and " + r.finished + (r.finished === 1 ? " has" : " have") + " finished."
+        : r.zones ? "Nobody can go into a zone until you open it again. " + r.started + " of " + r.rows.length + " have set off, and their places are kept."
+        : "No player can run the maze until you open it. Build and test your own zone first.") + "</p><p>" +
+      (r.zones ? "The course was set " + esc(g2When(r.frozen)) + ": " + r.zones + " zones, yours the last. No zone can change now."
+        : "Opening it sets the course from the zones as they stand then: " + inMaze + " players\u2019 zones and yours, which has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") : "<b>no traps yet</b>") + ". The traps and the mazes are locked with it.") + "</p>" +
+      (r.on ? '<p>The link for every player: <b>' + esc(raceLink) + '</b><br><button type="button" class="link" data-race="copy">Copy the link</button> \u00b7 <button type="button" class="link" data-race="msg">Copy a message to send</button> \u00b7 <button type="button" class="link quiet" data-race="close">Close the race</button></p>'
+        : '<div class="row"><button type="button" class="btn" data-race="open">' + (r.zones ? "Open the race again" : "Open the race to players") + "</button></div>") +
+      (r.zones ? '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" : "") + "</div>";
+
     var missing = by.part.concat(by.none);
     var out = (ready.length ? '<div class="g2-list">' + groups + "</div>" : '<p class="table-empty">No players yet.</p>') +
       '<div class="night-box g2-ctl"><p><b>' + (t.on ? "The shop is open." : "The shop is closed.") + "</b> " + (t.locked ? "Traps are locked in: no buying or returning." : "Players can buy and return traps.") +
@@ -964,6 +982,7 @@
       (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Test the maze before the players run it.</b> Walk it in the dark as a runner will: traps hidden until you step on them, and the clock running. After each zone you see what a runner will see: the zone\u2019s time, the total, and the choice to go on or stop. No player is told.</p>' +
         '<div class="row"><button type="button" class="btn" data-test="all">Walk the whole maze (' + (inMaze + 1) + ' zones)</button><button type="button" class="btn ghost" data-gm="edit">Build your zone</button></div>' +
         "<p>Your zone is the last one every runner meets. It has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") + " set" : "no traps set yet") + ". To walk one zone on its own, open the list below and press Try it.</p></div>" : "") +
+      raceBox +
       (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze" + (gm ? ", and yours" : "") + ")</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "") +
       // every trap bought and returned, latest first
       ((t.log || []).length ? '<details class="archive" data-k="shoplog"><summary>Trap shop log (latest ' + t.log.length + ")</summary>" + '<div class="g2-log">' + t.log.map(function (e) {
@@ -980,6 +999,18 @@
         body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
         if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
         api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
+        return;
+      }
+      b = e.target.closest("[data-race]");
+      if (b) {
+        var rw = b.getAttribute("data-race"), rn = Number(b.getAttribute("data-n"));
+        if (rw === "copy") return copy(raceLink, "Link copied.");
+        if (rw === "msg") return copy("Dark Post, Game 2: The Labyrinth is open. " + (r.zones || inMaze + 1) + " zones in the dark, against the clock. Run it here: " + raceLink + " (enter your word if it asks).", "Message copied.");
+        if (rw === "open") { if (!window.confirm(r.zones ? "Open the race again? Runners go on from where they stopped." : "Open the race to every player now?\n\nThe course is set from the zones as they stand: " + inMaze + " players\u2019 zones and yours. The traps and the mazes are locked. Players can start running at once.")) return; body = { on: true }; }
+        else if (rw === "close") { if (!window.confirm("Close the race? Nobody can go into a zone until you open it again. A runner who is inside a zone can still finish it." + (r.started ? "" : " Nobody has set off yet, so the course is let go and the zones can still be changed."))) return; body = { on: false }; }
+        else if (rw === "reset") { if (!window.confirm("Send " + hwho(rn) + " back to the start? Their run so far is wiped: every zone, and their time.")) return; body = { reset: rn }; }
+        else return;
+        api("POST", "/api/host/race", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
         return;
       }
       b = e.target.closest("[data-maze]");

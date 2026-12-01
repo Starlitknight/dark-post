@@ -13,7 +13,7 @@
   var demo = query.get("demo");
   var token = ""; // seats are held in a cookie now; personal links are gone
   var switching = !!query.get("switch"); // ?switch=1: type a different word on this device
-  var wantScene = query.get("go") === "maze" ? "maze" : ""; // ?go=maze: the one link every player is sent for the maze workshop
+  var wantScene = query.get("go") === "maze" ? "maze" : query.get("go") === "race" ? "race" : ""; // ?go=maze: the one link every player is sent for the maze workshop; ?go=race: the link for the race itself
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var instant = reduced || !!query.get("notype");
 
@@ -32,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "puzzle", "pzrank", "deal", "roulette", "blackjack", "slots", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "race", "puzzle", "pzrank", "deal", "roulette", "blackjack", "slots", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -1234,6 +1234,20 @@
       },
     },
 
+    // The race (Game 2): the Labyrinth itself, run zone by zone. Reached from the arena once the GM has opened it.
+    race: {
+      html: function () {
+        return (
+          '<section class="screen room page" style="--place: ' + PLACES.arena.color + '">' + backdrop("arena") +
+          '<header class="room-head"><button type="button" class="link" data-act="hall">← Back</button><h1>The Labyrinth</h1></header>' +
+          '<div class="sched" id="race"><p class="mz-wait">Finding the maze…</p></div></section>'
+        );
+      },
+      mount: function () {
+        (hall ? Promise.resolve() : loadHall()).then(drawRace).catch(function (err) { toast(err.message); });
+      },
+    },
+
     // The maze workshop (Game 2): a player's own zone of the labyrinth. Reached from the shop, or by ?go=maze.
     maze: {
       html: function () {
@@ -1822,6 +1836,13 @@
       return { text: "The casino is closed right now, but feel free to look around. The Game Master opens it." };
     }
     if (id === "arena") {
+      // The Labyrinth is open: this is where it is run
+      if (raceOn()) {
+        var rs = hall.race.state;
+        return rs === "done" ? { text: "You have run the whole Labyrinth. Your time is kept, and the Game Master will announce the result.", go: ["race", "See your time"] }
+          : rs === "gate" || rs === "zone" ? { text: rs === "zone" ? "You are inside a zone, and its clock is running. Go back in." : "You stopped at a gate, after zone " + hall.race.zone + " of " + hall.race.total + ". The clock is standing still. Go on when you are ready.", go: ["race", "Back to the Labyrinth"] }
+          : { text: "The Labyrinth is open. " + hall.race.total + " zones in the dark, against the clock. The three fastest win coins, and the three slowest are out.", go: ["race", "Run the Labyrinth"] };
+      }
       if (!n) return { text: "The GM is preparing the next game, so this area is closed right now, but feel free to explore." };
       // The Ladder is over and the arena is dressed for what comes next
       if (n.status !== "open" && isLadder() && hall.maze && hall.maze.on) return { text: "Game " + n.n + " is over. Next is The Labyrinth: a race through a hedge maze, in the dark. It begins when the Game Master says." + (hall.out ? "" : " Until then, build your zone of the maze in the shop."), go: ["arena", "See the Game " + n.n + " result"] };
@@ -2254,6 +2275,7 @@
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
+    if (raceOn() && hall.race.on && hall.race.state !== "done") out.push({ key: "race", title: hall.race.state === "zone" ? "You are inside a zone: its clock is running" : hall.race.state === "gate" ? "Go on with the Labyrinth" : "Run the Labyrinth", sub: hall.race.state ? "Game 2. " + hall.race.zone + " of " + hall.race.total + " zones " + (hall.race.state === "zone" ? "reached." : "done. The clock is standing still.") : "Game 2 is open. " + hall.race.total + " zones in the dark, against the clock.", walk: "Walk to the arena." });
     if (mazeOn() && !hall.maze.locked && !hall.maze.touched) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
     if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
@@ -2630,7 +2652,7 @@
     var btn = $("hud-action");
     btn.hidden = !spot;
     if (spot) {
-      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
+      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && raceOn() ? (hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
       btn.style.setProperty("--place", PLACES[stage.room].color);
     }
     measureStage();
@@ -2780,7 +2802,7 @@
     if (spot.act) return clockAct(spot.act);
     if (spot.cell) ui.cell = spot.cell;
     if (spot.ledger) ui.ledgerWho = 0; // opened from the book, the ledger shows everyone
-    go(spot.scene);
+    go(spot.scene === "arena" && raceOn() ? "race" : spot.scene); // while the Labyrinth is open, the arena is the way in to it
   }
 
   function refreshStage() {
@@ -5107,6 +5129,24 @@
     };
   }
 
+  // ----- the race: Game 2, The Labyrinth -----
+  // Is there a race for this player to go to: it is open, or they have a run of their own in it.
+  function raceOn() { return !!(hall && hall.race && !hall.out && (hall.race.on || hall.race.state)); }
+  function drawRace() {
+    var box = $("race");
+    if (!box) return;
+    if (ui.raceUI) { ui.raceUI.destroy(); ui.raceUI = null; }
+    if (!window.DP_MAZEUI || !window.DP_MAZEUI.race) { box.innerHTML = '<p class="mz-wait">The maze could not be loaded. Reload the page.</p>'; return; }
+    ui.raceUI = window.DP_MAZEUI.race(box, {
+      api: api,
+      hero: me && me.avatar ? AV.sprite(me.avatar, me.number) : "",
+      toast: toast,
+      who: function (n) { return n ? (n === me.number ? "Your own zone" : who(n) + "’s zone") : "The Game Master’s zone, the last"; },
+      leave: function () { loadHall().catch(function () {}).then(function () { go("hall"); }); },
+    });
+    window.DP_RACEVIEW = ui.raceUI; // so a test can ask the run where it stands
+  }
+
   // ----- the maze workshop: Game 2, The Labyrinth -----
   function mazeOn() { return !!(hall && hall.maze && hall.maze.on && !hall.out); }
 
@@ -5361,6 +5401,7 @@
     lastKey = key;
     clearTimers();
     if (ui.mazeUI && id !== "maze") { ui.mazeUI.destroy(); ui.mazeUI = null; }
+    if (ui.raceUI && id !== "race") { ui.raceUI.destroy(); ui.raceUI = null; }
     if (ui.casinoUI) { ui.casinoUI.destroy(); ui.casinoUI = null; }
     mount(id);
   }

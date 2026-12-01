@@ -112,9 +112,11 @@
   // The board as a picture. o.traps: the traps to show (faint: one already sprung). o.fakes: decoys, which look like the
   // way out, gap in the hedge and all when they stand on the edge. o.bad: a square to flash. o.pickOut: mark the
   // squares the way out may be moved to. o.walk: the runner, their trail and their lantern; everything past it is dark.
+  // o.gates: the ways out to draw, and no others: [[row, column], ...]. A runner in the race is told only of the
+  // ones their lantern has found, real or false, and they all look the same.
   function boardSVG(g, o) {
-    const exit = M.out(g), fakes = o.fakes || [];
-    const gates = [exit].concat(fakes.filter((t) => M.mayBeOut(t.r, t.c)).map((t) => [t.r, t.c]));
+    const exit = M.out(g), fakes = o.gates ? o.gates.filter((q) => !M.mayBeOut(q[0], q[1])).map((q) => ({ r: q[0], c: q[1] })) : o.fakes || [];
+    const gates = o.gates ? o.gates.filter((q) => M.mayBeOut(q[0], q[1])) : [exit].concat(fakes.filter((t) => M.mayBeOut(t.r, t.c)).map((t) => [t.r, t.c]));
     let s = defs() + `<defs><g id="mz-hedge">${hedgeShape(g, gates)}</g></defs>`;
     s += `<rect x="${VB.x}" y="${VB.y}" width="${VB.w}" height="${VB.h}" fill="url(#mz-gravel)"/>`;
     let grid = ""; for (let i = 1; i < N; i++) grid += `M${i * CELL} 0V${W}M0 ${i * CELL}H${W}`;
@@ -142,7 +144,7 @@
       const w = o.walk, me = w.me, cx = me.c * CELL + 30, cy = me.r * CELL + 30, reach = w.lit / LIT;
       s += w.trail.map((p) => `<circle cx="${p[1] * CELL + 30}" cy="${p[0] * CELL + 30}" r="4" fill="#f3d98f" opacity=".4"/>`).join("");
       s += `<circle cx="${cx}" cy="${cy}" r="${CELL * 1.6 * reach}" fill="url(#mz-lamp)"/>`;
-      const marked = (r, c) => isOut(r, c, g) || fakes.some((t) => t.r === r && t.c === c);
+      const marked = (r, c) => (o.gates ? o.gates.some((q) => q[0] === r && q[1] === c) : isOut(r, c, g)) || fakes.some((t) => t.r === r && t.c === c);
       for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if ((r !== me.r || c !== me.c) && !marked(r, c) && Math.hypot(r - me.r, c - me.c) <= w.lit && w.can(r, c)) s += `<circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="9" fill="none" stroke="#ffe3a0" stroke-opacity=".55" stroke-width="2"/><circle cx="${c * CELL + 30}" cy="${r * CELL + 30}" r="3" fill="#ffe3a0" opacity=".6"/>`;
       const sw = 42, sh = sw * 124 / 72, tug = w.glue ? (w.glue.left % 2 ? -4 : 4) : 0;
       if (w.glue) s += `<ellipse cx="${cx}" cy="${cy + 22}" rx="27" ry="10" fill="#c9861a"/><ellipse cx="${cx}" cy="${cy + 20}" rx="23" ry="7.5" fill="#efb43b"/><path d="M${cx - 12} ${cy + 20}q${4 + tug} -14 ${6 + tug} -22M${cx + 10} ${cy + 20}q${-2 + tug} -12 ${-5 + tug} -19" stroke="#efb43b" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="${cx - 8}" cy="${cy + 18}" rx="6" ry="2" fill="#fff7d8" opacity=".8"/>`;
@@ -427,8 +429,7 @@
   // ---- a test run, for the GM: one zone or the whole maze in order, walked in the dark as a runner will meet it ----
   // Traps are hidden until they are stepped on, and each one bites once. A decoy looks like the way out.
   // Nothing here is saved or sent anywhere: it is the GM's own look at what the players have built.
-  const STEP = 130, PIT = 20000, FOG = 40000, SPIN = 25000, DECOY = 30000;
-  const GLUE = (root.DP_TRAPS && root.DP_TRAPS.GLUE_TAPS) || 30; // taps to pull free of the glue
+  const STEP = M.RUN.STEP, PIT = M.RUN.PIT, FOG = M.RUN.FOG, SPIN = M.RUN.SPIN, DECOY = M.RUN.DECOY, GLUE = M.RUN.GLUE;
   // ---- between two zones: through the gate ----
   // The picture: a gate in the hedge at night, a lantern either side, the runner in it, the next gate small and
   // far off down the path, and over the arch the number of the zone just finished, wreathed and ticked.
@@ -474,10 +475,10 @@
       '<rect y="196" width="360" height="18" fill="#0a1a10"/><path d="M122 214L138 192h84L238 214Z" fill="url(#tz-path)"/>' + post(110) + post(250) +
       // the runner, in the gate
       (hero ? `<circle class="tz-glow" cx="161" cy="170" r="34" fill="url(#tz-lamp)" opacity=".8"/><ellipse cx="161" cy="200" rx="16" ry="4" fill="#000" opacity=".5"/><g class="tz-hero"><g transform="translate(143 139)">${hero.replace("<svg ", '<svg width="36" height="62" ')}</g></g>` : "") + flies +
-      // the zone just finished: its number in a wreath, ticked
-      `<g class="tz-medal"><circle cx="180" cy="42" r="27" fill="#14100a" stroke="url(#tz-gold)" stroke-width="3.2"/><circle cx="180" cy="42" r="21.5" fill="none" stroke="#e6b94f" stroke-width="1" opacity=".55"/>${leaves}` +
+      // the zone just finished: its number in a wreath, ticked. Before the first zone there is none.
+      (n < 1 ? "" : `<g class="tz-medal"><circle cx="180" cy="42" r="27" fill="#14100a" stroke="url(#tz-gold)" stroke-width="3.2"/><circle cx="180" cy="42" r="21.5" fill="none" stroke="#e6b94f" stroke-width="1" opacity=".55"/>${leaves}` +
       `<text x="180" y="${n > 9 ? 52 : 53}" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="${n > 9 ? 27 : 31}" fill="url(#tz-gold)">${n}</text></g>` +
-      '<g class="tz-tick"><circle cx="203" cy="60" r="11" fill="#2fa36b" stroke="#08150d" stroke-width="2.5"/><path d="M197.5 60.5l4 4 7.5 -8.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg>';
+      '<g class="tz-tick"><circle cx="203" cy="60" r="11" fill="#2fa36b" stroke="#08150d" stroke-width="2.5"/><path d="M197.5 60.5l4 4 7.5 -8.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>') + "</g></svg>";
   }
   // The way through the whole maze: one lamp for each zone. Lit and ticked behind the runner, a ring on the one that
   // comes next, dark ahead, and a diamond for the last zone of all.
@@ -493,6 +494,33 @@
       else s += `<circle cx="${cx}" cy="${y}" r="4.6" fill="#1f2228" stroke="#4a4f58" stroke-width="1.5"/>`;
     }
     return s + "</svg>";
+  }
+
+  const clock = (ms) => { const t = Math.max(0, ms) / 1000; return Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0"); };
+  const trapName = (k) => (root.DP_TRAPS && root.DP_TRAPS.find(k) ? root.DP_TRAPS.find(k).name : k);
+  // The screen at a gate, between two zones. d: n (the zone just done) of total, who (whose zone it was), ms (its
+  // time), totalMs (the time so far), hits (the traps that caught the runner), last (the next zone is the last),
+  // quit (offer to stop here), hero, count (let the two times count up). Buttons: data-rn="next" and "quit".
+  function gateShow(el, d, alive) {
+    const TR = root.DP_TRAPS;
+    const hits = d.hits.length
+      ? '<div class="tz-hits' + (d.hits.length > 2 ? " many" : "") + '"><span>' + (d.hits.length === 1 ? "The trap that caught you" : "The traps that caught you") + '</span><div>' + d.hits.map((k) => '<i title="' + trapName(k) + '">' + (TR ? TR.art(k, 38) : "") + "<small>" + trapName(k) + "</small></i>").join("") + "</div></div>"
+      : '<div class="tz-hits clean"><span>A clean run</span><b>No trap caught you in this zone.</b></div>';
+    el.innerHTML = '<div class="tz">' + passArt(d.n, d.hero) +
+      '<div class="tz-head"><i>' + d.who + "</i><h2>Zone " + d.n + " complete</h2></div>" +
+      '<div class="tz-times"><div class="tz-time"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5M18 7.5l1.6-1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>This zone</span><b id="tz-zone" data-ms="' + d.ms + '">' + clock(d.ms) + "</b></div>" +
+      '<div class="tz-time total"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-8M20 20V7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Total time</span><b id="tz-total" data-ms="' + d.totalMs + '">' + clock(d.totalMs) + "</b></div></div>" + hits +
+      '<div class="tz-way">' + trackSVG(d.n, d.total) + "<p><b>" + d.n + " of " + d.total + "</b> zones done" + (d.last ? " · <em>the last zone is the Game Master’s, and the hardest</em>" : "") + "</p></div>" +
+      '<div class="tz-go"><button type="button" class="btn" data-rn="next">' + (d.last ? "Continue to the last zone" : "Continue to zone " + (d.n + 1)) + "</button>" +
+      (d.quit ? '<button type="button" class="btn ghost" data-rn="quit">Save progress and quit</button>' : "") + "</div>" +
+      '<p class="tz-note">The clock is stopped. It starts again when you continue.</p></div>';
+    // the two times count up to what they are
+    const quiet = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (d.count && !quiet && root.requestAnimationFrame) ["tz-zone", "tz-total"].forEach((id) => {
+      const b = el.querySelector("#" + id), to = Number(b.getAttribute("data-ms")), from = id === "tz-total" ? Math.max(0, to - d.ms) : 0, t0 = Date.now();
+      const tick = () => { if (!alive() || !b.isConnected) return; const k = Math.min(1, (Date.now() - t0) / 800), e = 1 - Math.pow(1 - k, 3); b.textContent = clock(from + (to - from) * e); if (k < 1) root.requestAnimationFrame(tick); };
+      b.textContent = clock(from); root.requestAnimationFrame(tick);
+    });
   }
 
   function run(box, opts) {
@@ -618,27 +646,10 @@
       between = true; pausedAt = now();
       if (runFrom) { banked += pausedAt - runFrom; runFrom = 0; }
       const z = log[log.length - 1], n = zi + 1, total = zones.length, last = zi + 1 === total - 1 && !!zones[total - 1].last;
-      const hits = z.hits.length
-        ? '<div class="tz-hits"><span>' + (z.hits.length === 1 ? "The trap that caught you" : "The traps that caught you") + '</span><div>' + z.hits.map((k) => '<i title="' + name(k) + '">' + (TR ? TR.art(k, 38) : "") + "<small>" + name(k) + "</small></i>").join("") + "</div></div>"
-        : '<div class="tz-hits clean"><span>A clean run</span><b>No trap caught you in this zone.</b></div>';
       $("rn-play").hidden = true;
       const el = $("rn-through");
       el.hidden = false;
-      el.innerHTML = '<div class="tz">' + passArt(n, HERO) +
-        '<div class="tz-head"><i>' + z.who + "</i><h2>Zone " + n + " complete</h2></div>" +
-        '<div class="tz-times"><div class="tz-time"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5M18 7.5l1.6-1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>This zone</span><b id="tz-zone" data-ms="' + z.ms + '">' + fmt(z.ms) + "</b></div>" +
-        '<div class="tz-time total"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-8M20 20V7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Total time</span><b id="tz-total" data-ms="' + elapsed() + '">' + fmt(elapsed()) + "</b></div></div>" + hits +
-        '<div class="tz-way">' + trackSVG(n, total) + "<p><b>" + n + " of " + total + "</b> zones done" + (last ? " · <em>the last zone is the Game Master\u2019s, and the hardest</em>" : "") + "</p></div>" +
-        '<div class="tz-go"><button type="button" class="btn" data-rn="next">' + (last ? "Continue to the last zone" : "Continue to zone " + (n + 1)) + "</button>" +
-        (opts.quit ? '<button type="button" class="btn ghost" data-rn="quit">Save progress and quit</button>' : "") + "</div>" +
-        '<p class="tz-note">The clock is stopped. It starts again when you continue.</p></div>';
-      // the two times count up to what they are
-      const quiet = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (!quiet && root.requestAnimationFrame) ["tz-zone", "tz-total"].forEach((id) => {
-        const b = $(id), to = Number(b.getAttribute("data-ms")), from = id === "tz-total" ? Math.max(0, to - z.ms) : 0, t0 = now();
-        const tick = () => { if (dead || !between || !b.isConnected) return; const k = Math.min(1, (now() - t0) / 800), e = 1 - Math.pow(1 - k, 3); b.textContent = fmt(from + (to - from) * e); if (k < 1) root.requestAnimationFrame(tick); };
-        b.textContent = fmt(from); root.requestAnimationFrame(tick);
-      });
+      gateShow(el, { n: n, total: total, who: z.who, ms: z.ms, totalMs: elapsed(), hits: z.hits, last: last, quit: !!opts.quit, hero: HERO, count: true }, () => !dead && between);
       if (el.scrollIntoView) el.scrollIntoView({ block: "start" });
     }
     // on to the next zone: the clock, and anything a trap was still doing, pick up where they stopped
@@ -722,5 +733,221 @@
     };
   }
 
-  root.DP_MAZEUI = { mount: mount, thumb: thumb, run: run };
+  // ---- the race itself, for a player ----
+  // Nothing of a zone is known to this page but what the server has told it. Every step is asked of the server,
+  // which walks it, springs any trap, keeps the clock, and answers with what the lantern now lights.
+  // opts: api(method, path, body) → a promise of the answer; who(n) → whose zone number n is, in words; hero;
+  // toast; leave() to go back to the estate.
+  function race(box, opts) {
+    const toast = opts.toast || function () {}, HERO = opts.hero || "", TAG = "Game 2 · The Labyrinth";
+    const who = opts.who || ((n) => (n ? "Player " + n + "’s zone" : "The Game Master’s zone"));
+    let v = null, got = 0, dead = false, busy = false, ticking = null, walking = null, pullT = null, fresh = false;
+    let me = null, facing = 1, trailCut = 0, glue = 0, pulls = 0, stuckUntil = 0, fogUntil = 0, spinUntil = 0, wasFog = false, wasSpin = false, wasStuck = false;
+    const $ = (id) => box.querySelector("#" + id);
+    const now = () => Date.now();
+    const spun = () => now() < spinUntil;
+    const grid = () => M.parse(v.g) || M.blank();
+    const total = () => v.totalMs + (v.state === "zone" ? now() - got : 0);
+
+    // what the server says now. In a zone, the timers of whatever a trap is doing are set by this page's own clock.
+    function take(res) {
+      v = res; got = now();
+      if (v.state === "zone") {
+        stuckUntil = v.stuck ? got + v.stuck : 0; fogUntil = v.fog ? got + v.fog : 0; spinUntil = v.spin ? got + v.spin : 0;
+        wasFog = v.fog > 0; wasSpin = v.spin > 0; wasStuck = v.stuck > 0;
+        glue = Math.max(0, v.glue - pulls);
+      }
+    }
+    function fail(err) {
+      busy = false;
+      if (dead) return;
+      toast((err && err.message) || "That did not go through. Try again.");
+      opts.api("GET", "/api/race").then((res) => { if (dead) return; take(res); me = v.me || me; trailCut = 0; paint(); }, function () {});
+    }
+    // the way from where the runner stands to a square, through open squares the lantern lights
+    function pathTo(G, r, c) {
+      const ok = (R, C) => M.open(G, R, C) && Math.hypot(R - me.r, C - me.c) <= v.lit;
+      if (!ok(r, c)) return null;
+      const prev = {}, start = me.r + "," + me.c, seen = new Set([start]), q = [[me.r, me.c]];
+      while (q.length) {
+        const at = q.shift(), R = at[0], C = at[1];
+        if (R === r && C === c) return true;
+        for (const d of DIRS) { const k = (R + d[0]) + "," + (C + d[1]); if (!seen.has(k) && ok(R + d[0], C + d[1])) { seen.add(k); prev[k] = 1; q.push([R + d[0], C + d[1]]); } }
+      }
+      return null;
+    }
+    function draw() {
+      const svg = $("mz-svg");
+      if (!svg || !v || v.state !== "zone") return;
+      const G = grid(), trail = trailCut ? v.trail.slice(0, Math.max(0, v.trail.length - trailCut)) : v.trail;
+      const free = !busy && !glue && now() >= stuckUntil;
+      svg.innerHTML = boardSVG(G, { traps: v.traps, gates: v.gates, walk: { me: me, trail: trail, lit: v.lit, facing: facing, hero: HERO, can: (r, c) => free && !!pathTo(G, r, c), glue: glue ? { left: glue, of: GLUE } : null } });
+      svg.style.transform = spun() ? "rotate(180deg)" : "";
+    }
+    function fx() {
+      const el = $("rn-fx");
+      if (!el) return;
+      const t = now(), chips = [];
+      if (t < stuckUntil) chips.push('<span class="rn-chip bad">In a pitfall: ' + Math.ceil((stuckUntil - t) / 1000) + " s</span>");
+      if (glue > 0) chips.push('<span class="rn-chip bad">Stuck in glue: tap the maze ' + glue + (glue === 1 ? " more time" : " more times") + " to pull free</span>");
+      if (t < fogUntil) chips.push('<span class="rn-chip">Fog: small lantern for ' + Math.ceil((fogUntil - t) / 1000) + " s</span>");
+      if (t < spinUntil) chips.push('<span class="rn-chip">Upside down for ' + Math.ceil((spinUntil - t) / 1000) + " s</span>");
+      const html = chips.join("");
+      if (el.rendered !== html) { el.innerHTML = html; el.rendered = html; }
+    }
+
+    // ---- the screens ----
+    const rule = (icon, head, text) => '<div class="rc-rule"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + "</svg><p><b>" + head + "</b> " + text + "</p></div>";
+    function paint() {
+      if (dead) return;
+      if (!v) { box.innerHTML = '<p class="mz-wait">Finding the maze…</p>'; return; }
+      if (v.out) { box.innerHTML = '<div class="ts-head"><i>' + TAG + "</i><h2>The Labyrinth</h2><p>You are out of the game, so you do not run the maze.</p></div>"; return; }
+      if (!v.state) { box.innerHTML = '<div class="ts-head"><i>' + TAG + "</i><h2>The Labyrinth</h2><p>The race has not begun. The Game Master will say when.</p></div>"; return; }
+      if (v.state === "ready") {
+        box.innerHTML = '<div class="tz" id="rc-ready">' + passArt(0, HERO) + '<div class="tz-head"><i>Game 2</i><h2>The Labyrinth</h2></div><div class="rc-rules">' +
+          rule('<path d="M9 3h6M12 3v3M7 9h10l-1.5 11h-7zM12 12v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', v.total + " zones, in the dark.", "Find the way OUT of each one.") +
+          rule('<circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', "The clock runs inside a zone.", "It does not stop if you leave the page.") +
+          rule('<path d="M5 21V11a7 7 0 0 1 14 0v10M9 21v-9a3 3 0 0 1 6 0v9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>', "It stands still at every gate.", "Rest there, or save your place and come back.") +
+          rule('<path d="M12 3l9 16H3zM12 10v4M12 16.5v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>', "Traps are hidden.", "Each one catches you once." + (v.own ? " Zone " + v.own + " is your own: you see all of it, and your traps do nothing to you." : "")) +
+          '</div><div class="tz-go"><button type="button" class="btn" data-rn="next">Enter zone 1</button><button type="button" class="btn ghost" data-rn="quit">Not now</button></div>' +
+          '<p class="tz-note">The three fastest win 5, 3 and 1 coins. The three slowest are out of the game.<br>The last zone is the Game Master\u2019s, and the hardest.</p></div>';
+        return;
+      }
+      if (v.state === "gate") {
+        box.innerHTML = '<div id="rn-through"></div>';
+        gateShow($("rn-through"), { n: v.i + 1, total: v.total, who: who(v.done.n), ms: v.done.ms, totalMs: v.totalMs, hits: v.done.hits, last: v.last, quit: true, hero: HERO, count: fresh }, () => !dead && v && v.state === "gate");
+        fresh = false;
+        return;
+      }
+      if (v.state === "done") {
+        const hits = v.log.reduce((k, z) => k + z.hits.length, 0);
+        box.innerHTML = '<div class="tz" id="rc-done">' + passArt(v.total, HERO) + '<div class="tz-head"><i>' + TAG + "</i><h2>You are through</h2></div>" +
+          '<div class="tz-times one"><div class="tz-time total"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Your time for the whole maze</span><b id="tz-total">' + clock(v.totalMs) + "</b></div></div>" +
+          '<div class="tz-way">' + trackSVG(v.total, v.total) + "<p><b>All " + v.total + "</b> zones done · " + hits + (hits === 1 ? " trap caught you" : " traps caught you") + "</p></div>" +
+          '<table class="rn-table"><thead><tr><th>Zone</th><th>Time</th><th>Traps that caught you</th></tr></thead><tbody>' + v.log.map((z, i) =>
+            "<tr><td><b>" + (i + 1) + "</b> " + who(z.n) + "</td><td>" + clock(z.ms) + "</td><td>" + (z.hits.length ? z.hits.map(trapName).join(", ") : "None") + "</td></tr>").join("") + "</tbody></table>" +
+          '<p class="tz-note">Your time is kept. The Game Master will announce the result.</p>' +
+          '<div class="tz-go"><button type="button" class="btn" data-rn="quit">Back to the estate</button></div></div>';
+        return;
+      }
+      // in a zone
+      if (!$("rc-play")) {
+        box.innerHTML = '<div id="rc-play"><div class="ts-head"><i>' + TAG + '</i><h2 id="rn-title"></h2><p id="rn-who"></p></div>' +
+          '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="The zone, in the dark"></svg></div>' +
+          '<div class="mz-clock"><span>Your time</span><b id="mz-clock">' + clock(total()) + "</b></div>" +
+          '<div class="rn-fx" id="rn-fx"></div><p class="mz-hint" id="rc-hint"></p></div>';
+        $("mz-svg").addEventListener("pointerdown", tap);
+      }
+      $("rn-title").textContent = "Zone " + (v.i + 1) + " of " + v.total;
+      $("rn-who").textContent = who(v.owner);
+      $("rc-hint").textContent = v.own ? "This is your own zone. You can see all of it, and your traps do nothing to you. Walk to the way OUT." : "Tap a lit square to walk there. Find the way OUT. The clock is running.";
+      draw(); fx();
+    }
+
+    // ---- what the runner does ----
+    function cellAt(e) {
+      const b = $("mz-svg").getBoundingClientRect();
+      let fx_ = (e.clientX - b.left) / b.width, fy = (e.clientY - b.top) / b.height;
+      if (spun()) { fx_ = 1 - fx_; fy = 1 - fy; }
+      const vx = VB.x + fx_ * VB.w, vy = VB.y + fy * VB.h + H / 2;
+      const c = Math.floor(vx / CELL), r = Math.floor(vy / CELL);
+      return r >= 0 && c >= 0 && r < N && c < N ? [r, c] : null;
+    }
+    function tap(e) {
+      if (dead || !v || v.state !== "zone") return;
+      if (glue > 0) return pull();
+      const w = cellAt(e);
+      if (w) walkTo(w[0], w[1]);
+    }
+    function walkTo(r, c) {
+      if (dead || busy || !v || v.state !== "zone") return;
+      if (glue > 0) return pull();
+      if (r === me.r && c === me.c) return;
+      if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
+      const G = grid();
+      if (!pathTo(G, r, c)) return toast(G[r][c] && Math.hypot(r - me.r, c - me.c) <= v.lit ? "That is a hedge." : "You can only walk where your lantern shines.");
+      busy = true;
+      opts.api("POST", "/api/race/step", { r: r, c: c }).then(walked, fail);
+    }
+    // the server has walked it: this page walks it too, square by square, and then shows where that leaves them
+    function walked(res) {
+      if (dead) return;
+      const steps = res.walk || [], on = res.state === "zone";
+      if (on) take(res); // the lantern has shown more; a zone just finished is walked on the picture as it was
+      let j = 0;
+      const next = () => {
+        if (dead) return;
+        if (j < steps.length) {
+          const sq = steps[j];
+          if (sq[1] !== me.c) facing = sq[1] > me.c ? 1 : -1;
+          me = { r: sq[0], c: sq[1] }; trailCut = on ? steps.length - 1 - j : 0; j++;
+          draw();
+          walking = setTimeout(next, STEP);
+          return;
+        }
+        busy = false; trailCut = 0;
+        if (!on) { take(res); fresh = true; }
+        else me = { r: v.me.r, c: v.me.c };
+        if (res.said) toast(res.said);
+        paint();
+        if (!on && box.scrollIntoView) box.scrollIntoView({ block: "start" });
+      };
+      next();
+    }
+    // held in glue: every tap on the maze is one pull. They are counted here at once and told to the server in handfuls.
+    function pull() {
+      if (dead || !v || v.state !== "zone" || glue <= 0) return;
+      glue--; pulls++;
+      draw(); fx();
+      clearTimeout(pullT);
+      if (glue <= 0) tell(); else pullT = setTimeout(tell, 220);
+    }
+    function tell() {
+      clearTimeout(pullT);
+      if (dead || !pulls) return;
+      const n = pulls;
+      pulls = 0;
+      opts.api("POST", "/api/race/pull", { n: n }).then((res) => { if (dead) return; take(res); if (res.said && !glue) toast(res.said); draw(); fx(); }, fail);
+    }
+    function enter() {
+      if (dead || busy) return;
+      busy = true;
+      opts.api("POST", "/api/race/enter", {}).then((res) => {
+        busy = false;
+        if (dead) return;
+        take(res); me = v.me ? { r: v.me.r, c: v.me.c } : null; facing = 1; trailCut = 0; pulls = 0;
+        paint();
+        if (box.scrollIntoView) box.scrollIntoView({ block: "start" });
+      }, fail);
+    }
+
+    box.onclick = (e) => {
+      const b = e.target.closest("[data-rn]");
+      if (!b) return;
+      const what = b.getAttribute("data-rn");
+      if (what === "next") enter();
+      else if (what === "quit") { if (v && v.state === "gate") toast("Your place is saved. Come back to the arena to go on."); if (opts.leave) opts.leave(); }
+    };
+    ticking = setInterval(() => {
+      if (dead || !v || v.state !== "zone") return;
+      const el = $("mz-clock");
+      if (el) el.textContent = clock(total());
+      const t = now(), f = t < fogUntil, sp = t < spinUntil, st = t < stuckUntil;
+      // the fog lifts: ask what the full lantern shows. The world turns back, the pit lets go: draw it again.
+      if (wasFog && !f && !busy) { wasFog = false; opts.api("GET", "/api/race").then((res) => { if (dead || busy || res.state !== "zone") return; take(res); draw(); fx(); }, function () {}); }
+      if (sp !== wasSpin || st !== wasStuck) { wasSpin = sp; wasStuck = st; draw(); }
+      fx();
+    }, 100);
+
+    paint();
+    opts.api("GET", "/api/race").then((res) => { if (dead) return; take(res); me = v.me ? { r: v.me.r, c: v.me.c } : null; paint(); }, (err) => { if (!dead) box.innerHTML = '<p class="mz-wait">' + ((err && err.message) || "The maze could not be reached.") + "</p>"; });
+    return {
+      destroy: function () { dead = true; clearInterval(ticking); clearTimeout(walking); clearTimeout(pullT); box.onclick = null; },
+      // for tests: what this page knows, and a way to send the runner to a square
+      state: function () { return v ? Object.assign({}, v, { at: me, busy: busy, glueNow: glue, ms: v.state ? total() : 0 }) : null; },
+      walkTo: walkTo,
+    };
+  }
+
+  root.DP_MAZEUI = { mount: mount, thumb: thumb, run: run, race: race };
 })(typeof self !== "undefined" ? self : globalThis);

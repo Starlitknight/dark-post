@@ -432,6 +432,10 @@ export class Game extends DurableObject {
       if (path === "/api/maze" && method === "GET") return this.mazeGet(request);
       if (path === "/api/maze" && method === "POST") return this.mazeSave(request);
       if (path === "/api/maze/new" && method === "POST") return this.mazeNew(request);
+      if (path === "/api/race" && method === "GET") return this.raceGet(request);
+      if (path === "/api/race/enter" && method === "POST") return this.raceEnter(request);
+      if (path === "/api/race/step" && method === "POST") return this.raceStep(request);
+      if (path === "/api/race/pull" && method === "POST") return this.racePull(request);
       if (path === "/api/treasury/saw" && method === "POST") return this.treasurySaw(request);
       if (path === "/api/treasury/open" && method === "POST") return this.treasuryOpen(request);
       if (path === "/api/night/stage-seen" && method === "POST") return this.ladderStageSeen(request);
@@ -468,6 +472,8 @@ export class Game extends DurableObject {
         if (path === "/api/host/treasury" && method === "POST") return this.hostTreasury(request);
         if (path === "/api/host/traps" && method === "POST") return this.hostTraps(request);
         if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
+        if (path === "/api/host/race" && method === "POST") return this.hostRace(request);
+        if (path === "/api/host/race/rig" && method === "POST") return this.hostRaceRig(request);
         if (path === "/api/host/casino/rig" && method === "POST") return this.hostCasinoRig(request);
         if (path === "/api/host/maze/zone" && method === "POST") return this.hostZoneSave(request);
         if (path === "/api/host/maze/zone/new" && method === "POST") return this.hostZoneNew();
@@ -749,6 +755,7 @@ export class Game extends DurableObject {
       traps: this.trapsBrief(inv),
       // the maze workshop for Game 2: only whether it is open. A player's zone is fetched by that player alone.
       maze: this.mazeBrief(inv),
+      race: this.raceBrief(inv),
       // the two leaderboards, on the wall of the puzzle room and of the betting room
       boards: this.boards(),
       // the casino in the betting room: whether it is open, and how many plays this player has left today
@@ -2723,6 +2730,7 @@ export class Game extends DurableObject {
       traps: this.hostTrapsView(),
       maze: this.hostMazeView(),
       ready: this.hostReadyView(),
+      race: this.hostRaceView(),
       casino: this.hostCasinoView(),
       ghosts: this.hostLastWordsView(),
       clock: this.hostClockView(),
@@ -3207,12 +3215,14 @@ export class Game extends DurableObject {
     const traps = (Array.isArray(body.t) ? body.t : []).slice(0, 40).map((x) => ({ r: Number(x && x.r), c: Number(x && x.c), k: String((x && x.k) || "") }));
     const wrong = MAZE.check(body.g, traps, GM_TRAPS);
     if (wrong) return json({ error: wrong.replace("You do not have that trap.", "There are only two of each trap.") }, 400);
+    if (this.raceCourse()) return json({ error: "The race course is set. Close the race before anyone starts, and your zone can be changed again." }, 409);
     z.g = MAZE.str(MAZE.parse(body.g)); z.t = traps; z.at = Date.now();
     this.set("maze:0", JSON.stringify(z));
     return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });
   }
   // another hard layout from the stock; traps that still sit on open path stay set
   hostZoneNew() {
+    if (this.raceCourse()) return json({ error: "The race course is set. Close the race before anyone starts, and your zone can be changed again." }, 409);
     const z = this.gmZone();
     if (!z) return json({ error: "The zone could not be made. Try again." }, 500);
     const g = this.mazeDeal(0, z.t || []);
@@ -3227,6 +3237,251 @@ export class Game extends DurableObject {
 
   // Game 2, for the GM: for each player still in the game, the traps they bought, the ones that sit in their zone,
   // whether they reshaped the hedges, the coins they hold, and when they were last here. Only the console is sent this.
+  // ----- Game 2, the race: The Labyrinth, run by the players -----
+  // The GM opens the race, and not before. At that moment the course is frozen: the zone of every player still in
+  // the game, in the order of their numbers, then the GM's own, the last. Traps and mazes are locked with it.
+  //
+  // A runner's own page is told only what their lantern has shown them. The server walks every step, springs every
+  // trap and keeps every clock, so nobody can read a zone, a trap or a way out before they find it, and nobody can
+  // tell the server what their time was.
+  //
+  // The clock runs zone by zone. It starts when a zone is entered and stops when its way out is reached; between
+  // two zones, at the gate, it stands still, and a runner may leave there and come back. Inside a zone there is no
+  // stopping it: leave the page and it runs on.
+  raceOn() { return this.get("race_on", "0") === "1"; }
+  // the time, for the race's clocks. A test may push it on (see hostRaceRig); nothing else can.
+  raceNow() { return Date.now() + (this.raceSkew || 0); }
+  // for tests only: push the race's clock on by so many milliseconds
+  async hostRaceRig(request) {
+    if (this.env.DP_TEST !== "1") return json({ error: "Not found." }, 404);
+    const body = await readJson(request);
+    this.raceSkew = (this.raceSkew || 0) + (Number(body.skew) || 0);
+    return json({ ok: true, skew: this.raceSkew });
+  }
+  raceCourse() { try { const v = JSON.parse(this.get("race_course", "null")); return Array.isArray(v) && v.length ? v : null; } catch (e) { return null; } }
+  raceRun(n) { try { const v = JSON.parse(this.get("race:" + n, "null")); return v && v.state ? v : null; } catch (e) { return null; } }
+  raceKeep(n, run) { this.set("race:" + n, JSON.stringify(run)); }
+  raceRunners() { return this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray().filter((p) => !p.out); }
+
+  // the course, set down once: every zone as it stands now
+  raceFreeze() {
+    const course = [];
+    for (const p of this.raceRunners()) { const z = this.mazeOf(p.number); if (z) course.push({ n: p.number, g: z.g, t: (z.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k })) }); }
+    const gm = this.gmZone();
+    if (gm) course.push({ n: 0, g: gm.g, t: (gm.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k })) });
+    this.set("race_course", JSON.stringify(course));
+    this.set("race_frozen", String(this.raceNow()));
+    return course;
+  }
+
+  // how far the runner's lantern reaches right now. In their own zone they see all of it.
+  raceLit(z, own, now) { return own ? 99 : now < z.fog ? MAZE.RUN.FOG_LIT : MAZE.RUN.LIT; }
+  // the lantern shows every square within its reach of where the runner stands; what it has shown stays known
+  raceSee(z, lit) {
+    const N = MAZE.N, seen = z.seen.split("");
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (Math.hypot(r - z.pos[0], c - z.pos[1]) <= lit) seen[r * N + c] = "1";
+    const next = seen.join(""), more = next !== z.seen;
+    z.seen = next;
+    return more;
+  }
+  raceZoneStart(me, cz, carry, now) {
+    const z = { from: now, pen: 0, pos: [MAZE.ENTRY, 0], trail: [], seen: "0".repeat(MAZE.N * MAZE.N), hit: [], glue: 0, glueAt: 0, pulled: 0, stuck: 0, fog: carry && carry.fog ? now + carry.fog : 0, spin: carry && carry.spin ? now + carry.spin : 0, steps: 0 };
+    this.raceSee(z, this.raceLit(z, cz.n === me, now));
+    return z;
+  }
+
+  // What a runner's page may know. Of the zone they are in: the squares their lantern has shown (the rest is sent
+  // as hedge), the ways out they have found (the real one and any decoy still standing, with nothing to tell them
+  // apart), and the traps that have caught them. In their own zone: everything.
+  raceView(inv) {
+    if (inv.out) return { on: false, out: true };
+    const on = this.raceOn(), course = this.raceCourse(), me = inv.number, run = course ? this.raceRun(me) : null;
+    if (!course || (!on && !run)) return { on: false };
+    const total = course.length, base = { on, total };
+    if (!run) return Object.assign(base, { state: "ready", own: course.findIndex((c) => c.n === me) + 1 });
+    if (run.state === "done") return Object.assign(base, { state: "done", totalMs: run.bank, log: run.log });
+    if (run.state === "gate") return Object.assign(base, { state: "gate", i: run.i, done: run.log[run.log.length - 1], totalMs: run.bank, last: run.i + 1 === total - 1 && course[total - 1].n === 0 });
+    const now = this.raceNow(), cz = course[run.i], z = run.z, G = MAZE.parse(cz.g), N = MAZE.N, own = cz.n === me, lit = this.raceLit(z, own, now);
+    if (this.raceSee(z, lit)) this.raceKeep(me, run); // the fog has lifted since they last asked
+    const seen = (r, c) => own || z.seen[r * N + c] === "1";
+    let g = "";
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) g += seen(r, c) ? String(G[r][c]) : "1";
+    const o = MAZE.out(G), gates = [];
+    if (seen(o[0], o[1])) gates.push([o[0], o[1]]);
+    if (!own) cz.t.forEach((t, k) => { if (t.k === "decoy" && !z.hit.includes(k) && seen(t.r, t.c)) gates.push([t.r, t.c]); });
+    const traps = own ? cz.t.map((t) => ({ r: t.r, c: t.c, k: t.k })) : z.hit.map((k) => ({ r: cz.t[k].r, c: cz.t[k].c, k: cz.t[k].k, faint: true }));
+    const ms = now - z.from + z.pen;
+    return Object.assign(base, {
+      state: "zone", i: run.i, owner: cz.n, own, g, gates, traps, me: { r: z.pos[0], c: z.pos[1] }, trail: z.trail, lit,
+      glue: z.glue, stuck: Math.max(0, z.stuck - now), fog: own ? 0 : Math.max(0, z.fog - now), spin: own ? 0 : Math.max(0, z.spin - now),
+      zoneMs: ms, totalMs: run.bank + ms, steps: z.steps,
+    });
+  }
+  // for the hall: is there a race to run, and where does this player stand in it
+  raceBrief(inv) {
+    if (inv.out) return { on: false };
+    const course = this.raceCourse(), run = course ? this.raceRun(inv.number) : null, on = this.raceOn() && !!course;
+    return { on, state: run ? run.state : on ? "ready" : "", zone: run ? run.log.length + (run.state === "zone" ? 1 : 0) : 0, total: course ? course.length : 0 };
+  }
+
+  raceActor(request) {
+    const inv = this.inHall(request);
+    if (!inv) return { error: json({ error: "You are not in the hall yet." }, 403) };
+    if (inv.out) return { error: json({ error: "You are out of the game." }, 403) };
+    const course = this.raceCourse();
+    if (!course) return { error: json({ error: "The race has not begun. The Game Master will say when." }, 409) };
+    return { inv, me: inv.number, course, run: this.raceRun(inv.number) };
+  }
+
+  raceGet(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    return json(this.raceView(inv));
+  }
+
+  // Into a zone: the first, or the next one from the gate. Its clock starts now.
+  async raceEnter(request) {
+    const a = this.raceActor(request);
+    if (a.error) return a.error;
+    let run = a.run;
+    if (run && run.state === "zone") return json(this.raceView(a.inv)); // already in it
+    if (run && run.state === "done") return json({ error: "You have run the whole maze." }, 409);
+    if (!this.raceOn()) return json({ error: "The race is closed right now. Your place is kept." }, 409);
+    const now = this.raceNow();
+    if (!run) run = { state: "zone", i: 0, bank: 0, log: [], carry: { fog: 0, spin: 0 }, startedAt: now };
+    else { run.i += 1; run.state = "zone"; }
+    run.z = this.raceZoneStart(a.me, a.course[run.i], run.carry, now);
+    run.carry = { fog: 0, spin: 0 };
+    run.at = now;
+    this.raceKeep(a.me, run);
+    return json(this.raceView(a.inv));
+  }
+
+  // A trap goes off, once for this runner. What it does, and what they are told.
+  raceSpring(z, kind, now) {
+    const R = MAZE.RUN;
+    if (kind === "glue") { z.glue = R.GLUE; z.glueAt = now; z.pulled = 0; return "Glue! Stuck fast. Tap " + R.GLUE + " times to pull free."; }
+    if (kind === "pit") { z.stuck = now + R.PIT; return "A pitfall. Stuck for " + R.PIT / 1000 + " seconds."; }
+    if (kind === "fog") { z.fog = now + R.FOG; return "A fog bomb. Your lantern shrinks for " + R.FOG / 1000 + " seconds."; }
+    if (kind === "spin") { z.spin = now + R.SPIN; return "A spinner. Everything is upside down for " + R.SPIN / 1000 + " seconds."; }
+    if (kind === "decoy") { z.pen += R.DECOY; return "A decoy exit. " + R.DECOY / 1000 + " seconds are added to your time."; }
+    if (kind === "door") { z.pos = [MAZE.ENTRY, 0]; z.trail = []; return "A trapdoor. Back to the start of this zone."; }
+    return "";
+  }
+
+  // Walk to a square the lantern lights. The server finds the way, takes each step, and stops at a trap or at the
+  // way out. The answer is the new view, the squares walked (for the page to walk them too), and what was sprung.
+  async raceStep(request) {
+    const a = this.raceActor(request);
+    if (a.error) return a.error;
+    const run = a.run;
+    if (!run || run.state !== "zone") return json({ error: "You are not in a zone." }, 409);
+    const body = await readJson(request), tr = Number(body.r), tc = Number(body.c), N = MAZE.N;
+    if (!Number.isInteger(tr) || !Number.isInteger(tc) || tr < 0 || tc < 0 || tr >= N || tc >= N) return json({ error: "That is not a square." }, 400);
+    const now = this.raceNow(), cz = a.course[run.i], z = run.z, G = MAZE.parse(cz.g), own = cz.n === a.me;
+    if (z.glue > 0) return json({ error: "You are stuck in glue. Tap to pull free." }, 409);
+    if (now < z.stuck) return json({ error: "Stuck in the pitfall for " + Math.ceil((z.stuck - now) / 1000) + " more seconds." }, 409);
+    // the way there, only through open squares the lantern lights from where they stand
+    const lit = this.raceLit(z, own, now), from = z.pos;
+    const ok = (r, c) => MAZE.open(G, r, c) && Math.hypot(r - from[0], c - from[1]) <= lit;
+    let path = null;
+    if (ok(tr, tc) && !(tr === from[0] && tc === from[1])) {
+      const key = (r, c) => r * N + c, prev = new Map(), q = [from], seen = new Set([key(from[0], from[1])]);
+      while (q.length && !path) {
+        const [r, c] = q.shift();
+        if (r === tr && c === tc) { path = []; let k = key(r, c); while (k !== key(from[0], from[1])) { path.unshift([Math.floor(k / N), k % N]); k = prev.get(k); } break; }
+        for (const d of MAZE.DIRS) { const R = r + d[0], C = c + d[1]; if (ok(R, C) && !seen.has(key(R, C))) { seen.add(key(R, C)); prev.set(key(R, C), key(r, c)); q.push([R, C]); } }
+      }
+    }
+    if (!path) return json({ error: tr === from[0] && tc === from[1] ? "You are standing there." : MAZE.open(G, tr, tc) || z.seen[tr * N + tc] !== "1" ? "You can only walk where your lantern shines." : "That is a hedge." }, 400);
+    const walk = [];
+    let said = "", sprung = "";
+    for (const sq of path) {
+      z.trail.push([z.pos[0], z.pos[1]]);
+      if (z.trail.length > 90) z.trail.shift();
+      z.pos = sq; z.steps++; walk.push(sq);
+      this.raceSee(z, this.raceLit(z, own, now));
+      const k = own ? -1 : cz.t.findIndex((t, i) => t.r === sq[0] && t.c === sq[1] && !z.hit.includes(i));
+      if (k >= 0) {
+        z.hit.push(k); sprung = cz.t[k].k;
+        said = this.raceSpring(z, sprung, now);
+        this.raceSee(z, this.raceLit(z, own, now)); // the fog closes in, or the trapdoor has dropped them at the start
+        break;
+      }
+      if (MAZE.isOut(sq[0], sq[1], G)) {
+        // through the gate: the zone's time is written down, and the clock stops
+        const ms = now - z.from + z.pen;
+        run.log.push({ n: cz.n, ms, steps: z.steps, hits: z.hit.map((i) => cz.t[i].k) });
+        run.bank += ms;
+        run.carry = { fog: Math.max(0, z.fog - now), spin: Math.max(0, z.spin - now) };
+        delete run.z;
+        if (run.i + 1 >= a.course.length) { run.state = "done"; run.doneAt = now; } else run.state = "gate";
+        break;
+      }
+    }
+    run.at = now;
+    this.raceKeep(a.me, run);
+    if (run.state === "done") this.broadcast({ t: "news" });
+    return json(Object.assign(this.raceView(a.inv), { walk, said, sprung }));
+  }
+
+  // Pulling free of the glue: so many taps since the last time the page said. No faster than a hand can tap.
+  async racePull(request) {
+    const a = this.raceActor(request);
+    if (a.error) return a.error;
+    const run = a.run;
+    if (!run || run.state !== "zone") return json({ error: "You are not in a zone." }, 409);
+    const z = run.z, now = this.raceNow(), body = await readJson(request);
+    let said = "";
+    if (z.glue > 0) {
+      const asked = Math.max(1, Math.min(60, Math.floor(Number(body.n)) || 1));
+      const may = Math.max(0, Math.floor((now - z.glueAt) / 70) + 1 - z.pulled), take = Math.min(asked, may, z.glue);
+      z.pulled += take; z.glue -= take;
+      if (!z.glue) said = "Free of the glue.";
+      run.at = now;
+      this.raceKeep(a.me, run);
+    }
+    return json(Object.assign(this.raceView(a.inv), { said }));
+  }
+
+  // For the GM: is the race open, the course, and where every runner stands, the fastest first.
+  hostRaceView() {
+    const course = this.raceCourse(), on = this.raceOn(), now = this.raceNow(), total = course ? course.length : 0;
+    const rows = this.raceRunners().map((p) => {
+      const run = course ? this.raceRun(p.number) : null, z = run && run.z;
+      return {
+        n: p.number, state: run ? run.state : "ready", zones: run ? run.log.length : 0,
+        ms: run ? run.bank + (z ? now - z.from + z.pen : 0) : 0, at: run ? run.at || run.startedAt || 0 : 0,
+        hits: run ? run.log.reduce((k, l) => k + l.hits.length, 0) : 0,
+      };
+    });
+    // finished runners by their time; then those further through the maze, the quicker first; then those yet to start
+    const rank = (r) => (r.state === "done" ? 0 : r.state === "ready" ? 2 : 1);
+    rows.sort((x, y) => rank(x) - rank(y) || (rank(x) === 1 ? y.zones - x.zones : 0) || x.ms - y.ms || x.n - y.n);
+    return { on, zones: total, frozen: course ? Number(this.get("race_frozen", "0")) || 0 : 0, started: rows.filter((r) => r.state !== "ready").length, finished: rows.filter((r) => r.state === "done").length, rows, gmTraps: (() => { const z = this.gmZone(); return z ? (z.t || []).length : 0; })() };
+  }
+
+  // The GM opens the race or closes it, or sends one runner back to the start.
+  //   open   the course is frozen if it is not yet, and the traps and the mazes are locked
+  //   close  nobody may enter a zone; a runner inside one may still finish it. If nobody has set off yet the
+  //          course is let go, so the zones can still be changed before the race is opened again.
+  async hostRace(request) {
+    const body = await readJson(request);
+    if (body.on === true) {
+      if (!this.mazeOpen()) return json({ error: "Open the maze workshop first: the race is run through its zones." }, 409);
+      if (!this.raceCourse()) this.raceFreeze();
+      if (!this.raceCourse()) return json({ error: "There is no zone to run yet." }, 409);
+      this.set("race_on", "1"); this.set("traps_locked", "1"); this.set("maze_locked", "1");
+    } else if (body.on === false) {
+      this.set("race_on", "0");
+      const course = this.raceCourse();
+      if (course && !this.raceRunners().some((p) => this.raceRun(p.number))) { this.set("race_course", "null"); this.set("race_frozen", "0"); }
+    }
+    if (Number.isInteger(body.reset) && body.reset > 0) this.set("race:" + body.reset, "null");
+    this.broadcast({ t: "news" });
+    return json(this.hostRaceView());
+  }
+
   hostReadyView() {
     const players = this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
     const online = this.onlineNumbers();

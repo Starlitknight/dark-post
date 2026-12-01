@@ -288,3 +288,13 @@ body.mz-open { overflow: hidden; }
 .g2-test .row .btn { width: auto; min-width: 0; flex: 1 1 220px; }
 .mz-card.gm { border-color: #ff8a7a; box-shadow: 0 0 0 1px #ff8a7a55; }
 .mz-card .link + .link { margin-left: 0; }
+.g2-race .row { display: flex; margin: 4px 0 4px; }
+.g2-race .row .btn { width: auto; flex: 1 1 220px; }
+.g2-rlist { margin-top: 14px; }
+.g2-rrow { display: grid; grid-template-columns: 2.1em 1fr auto; gap: 0 10px; align-items: center; padding: 9px 0; border-top: 1px solid #ffffff14; }
+.g2-rank { font-family: var(--serif); font-size: 22px; color: var(--gold); text-align: center; }
+.g2-rmain b { display: block; font-weight: 600; }
+.g2-rmain span { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: #9a9a9a; }
+.g2-rtime { font-style: normal; font-family: var(--serif); font-size: 22px; color: #f1ead6; font-variant-numeric: tabular-nums; }
+.g2-rrow.done .g2-rtime { color: var(--gold); }
+.g2-rrow.ready .g2-rmain b { color: #b9b9b9; }

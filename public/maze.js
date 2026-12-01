@@ -11,6 +11,10 @@
   var DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
   var DIAG = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
 
+  // The run through a zone, as the page that draws it and the server that referees it both need it: how far the
+  // lantern reaches (and in fog), how long a step takes to walk, and what each trap costs.
+  var RUN = { LIT: 1.9, FOG_LIT: 1, STEP: 130, PIT: 20000, FOG: 40000, SPIN: 25000, DECOY: 30000, GLUE: 30 };
+
   function isIn(r, c) { return r === ENTRY && c === 0; }
   // where the way out of this zone is, as [row, column]. A zone that never moved it has it on the right.
   function out(G) { return (G && G.out) || [EXIT, N - 1]; }
@@ -97,7 +101,7 @@
   //   left, right  keep one hand on the hedge.
   //   wander  takes forks at random: the mean of many runs.
   // A zone that is hard fools all of them.
-  var LIT = 1.9;
+  var LIT = RUN.LIT;
   function explore(G, pick) {
     var known = {}, visited = {}, stack = [], r = ENTRY, c = 0, steps = 0;
     function look(r, c) { for (var R = r - 2; R <= r + 2; R++) for (var C = c - 2; C <= c + 2; C++) if (Math.sqrt((R - r) * (R - r) + (C - c) * (C - c)) <= LIT) known[R + "," + C] = 1; }
@@ -192,5 +196,5 @@
     return "";
   }
 
-  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, isIn: isIn, isOut: isOut, out: out, mayBeOut: mayBeOut, sideOf: sideOf, setOut: setOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check, LIT: LIT, difficulty: difficulty, hardness: hardness };
+  root.MAZE = { N: N, ENTRY: ENTRY, EXIT: EXIT, DIRS: DIRS, RUN: RUN, isIn: isIn, isOut: isOut, out: out, mayBeOut: mayBeOut, sideOf: sideOf, setOut: setOut, open: open, blank: blank, parse: parse, str: str, route: route, ways: ways, deadEnds: deadEnds, grow: grow, generate: generate, check: check, LIT: LIT, difficulty: difficulty, hardness: hardness };
 })(typeof self !== "undefined" ? self : globalThis);
