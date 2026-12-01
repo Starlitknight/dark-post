@@ -1265,7 +1265,7 @@
         ui.mazeTick = setInterval(function () {
           if (!$("maze")) return clearInterval(ui.mazeTick);
           if (!ui.mazeUI || !ui.mazeUI.report || document.hidden) return;
-          api("GET", "/api/maze").then(function (z) { if ($("maze") && z && z.report && JSON.stringify(z.report) !== ui.mazeSeen) { var y = window.scrollY; drawMaze(z); window.scrollTo(0, y); } }, function () {});
+          api("GET", "/api/maze").then(function (z) { if ($("maze") && z && z.report && JSON.stringify(z.report) !== ui.mazeSeen) { var pg = $("maze").closest(".page"), y = window.scrollY, py = pg ? pg.scrollTop : 0; drawMaze(z); window.scrollTo(0, y); if (pg) pg.scrollTop = py; } }, function () {});
         }, 30000);
       },
     },
