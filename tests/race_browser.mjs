@@ -79,10 +79,16 @@ let t = await text("#race");
 ok("the start: seventeen zones, the rules of the clock, and which zone is their own", /The Labyrinth/i.test(t) && /17 zones, in the dark\./.test(t) && /The clock runs inside a zone\. It does not stop if you leave the page\./.test(t) && /It stands still at every gate\./.test(t) && /Zone 6 is your own: you see all of it/.test(t) && /Enter zone 1/i.test(t) && /Not now/i.test(t) && /three fastest win 5, 3 and 1 coins\. The three slowest are out/.test(t) && /The last zone is the Game Master.s, and the hardest/.test(t));
 ok("the way in is on the first screen of a phone, without scrolling", (await page.$eval('#race [data-rn="next"]', (e) => e.getBoundingClientRect().bottom)) < 844);
 await page.screenshot({ path: SH + "/2-start.png" });
+const look0 = (pg, sel) => pg.$eval(sel, (e) => { const c = getComputedStyle(e); return [c.fontFamily, c.fontSize, c.letterSpacing, c.backgroundImage, c.color, c.borderRadius, Math.round(e.getBoundingClientRect().width)].join(" | "); });
+const btnLook = await look0(page, '#race [data-rn="next"]'), ghostLook = await look0(page, '#race [data-rn="quit"]');
+// the bones of a screen: every element outside a picture, with its id and classes. The GM's test run is held against these.
+const bones = (pg, sel) => pg.$eval(sel, (b) => [...b.querySelectorAll("*")].filter((e) => !e.closest("svg")).map((e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className ? "." + e.className.trim().split(/\s+/).join(".") : "")).join(" "));
+const seen = { start: t, startBones: await bones(page, "#race") };
 ok("nothing has started: the server has no run for them yet", (await call("GET", "/api/race", null, me)).state === "ready");
 await page.evaluate(() => document.querySelector('#race [data-rn="next"]').click()); await sleep(900);
 let v = await settle();
 ok("into zone 1: whose zone it is, and the clock running", v.state === "zone" && v.i === 0 && (await text("#rn-title")) === "ZONE 1 OF 17" && /Player 1.s zone/.test(await text("#rn-who")) && /Find the way OUT\. The clock is running\./.test(await text("#rc-hint")));
+Object.assign(seen, { zoneBones: await bones(page, "#race"), title: await text("#rn-title"), who: await text("#rn-who"), hint: await text("#rc-hint"), box: await page.$eval("#mz-svg", (e) => e.getAttribute("viewBox")), g: v.g, lit: v.lit });
 const c0 = await text("#mz-clock"); await sleep(700);
 ok("the clock on the page is ticking", (await text("#mz-clock")) !== c0);
 ok("the page holds only the squares the lantern has lit, and no way out yet", v.g !== Z && v.g.split("").filter((ch) => ch === "0").length <= 6 && v.gates.length === 0 && (await outs()) === 0 && v.traps.length === 0 && !/"k":/.test(JSON.stringify(v)));
@@ -271,6 +277,25 @@ ok("the GM can send a runner back to the start, after being asked", said.length 
 await hp.evaluate(() => document.querySelector('#g2-race [data-race="close"]').click()); await sleep(1500);
 rb = await hp.$eval("#g2-race", (e) => e.innerText.replace(/\s+/g, " "));
 ok("and close the race: places are kept, and it can be opened again", said.length === 3 && /Close the race\?/.test(said[2]) && /The race is closed\. Nobody can go into a zone until you open it again\. 1 of 16 have set off, and their places are kept\./.test(rb) && /Open the race again/i.test(rb) && (await call("GET", "/api/race", null, seat(at(9)))).on === false);
+
+// ---- the GM's test run is the player's race, screen for screen ----
+const htext = (sel) => hp.$eval(sel, (e) => e.innerText.replace(/\s+/g, " ")).catch(() => "");
+await hp.evaluate(() => document.querySelector('#g2-box [data-test="all"]').click()); await sleep(1600);
+const own = / Zone 6 is your own: you see all of it, and your traps do nothing to you\./;
+ok("the player's start named their own zone; the GM has none", own.test(seen.start));
+ok("the GM's start is the player's, word for word, but for the zone of their own", (await htext("#walk-box")) === seen.start.replace(own, "").replace(/^6 /, "")); // the 6 is the number on the player's own figure
+ok("and it is built of the same parts", (await bones(hp, "#walk-box")) === seen.startBones);
+const look = (pg, sel) => pg.$eval(sel, (e) => { const c = getComputedStyle(e); return [c.fontFamily, c.fontSize, c.letterSpacing, c.backgroundImage, c.color, c.borderRadius, Math.round(e.getBoundingClientRect().width)].join(" | "); });
+seen.gmBtn = await look(hp, '#walk-box [data-rn="next"]'); seen.gmGhost = await look(hp, '#walk-box [data-rn="quit"]');
+await hp.screenshot({ path: SH + "/10a-gm-start.png" });
+await hp.evaluate(() => document.querySelector('#walk-box [data-rn="next"]').click()); await sleep(1400);
+const gv = await hp.evaluate(() => window.DP_RACEVIEW.state());
+ok("its buttons look as the player's do: the same face, size, gold and width", seen.gmBtn === btnLook && seen.gmGhost === ghostLook);
+ok("zone 1 on the GM's screen is zone 1 as the player first saw it: the same title, owner, hint and picture", (await htext("#rn-title")) === seen.title && (await htext("#rn-who")) === seen.who && (await htext("#rc-hint")) === seen.hint && (await hp.$eval("#walk-box #mz-svg", (e) => e.getAttribute("viewBox"))) === seen.box);
+ok("the same lantern over the same squares, and nothing more", gv.g === seen.g && gv.lit === seen.lit && gv.traps.length === 0 && gv.gates.length === 0 && !/"k":/.test(JSON.stringify(gv)));
+ok("and the zone screen is built of the same parts", (await bones(hp, "#walk-box")) === seen.zoneBones);
+ok("the GM's run is in no row of the race, and the runner count has not moved", (await call("GET", "/api/host/activity", null, host)).race.started === 1 && (await call("GET", "/api/host/activity", null, host)).race.rows.length === 16 && (await call("GET", "/api/host/activity", null, host)).walk.state === "zone");
+await hp.screenshot({ path: SH + "/10-gm-run.png" });
 ok("no page threw an error", errs.length === 0 && hp.errs.length === 0);
 if (errs.length || hp.errs.length) console.log(errs.concat(hp.errs).join("\n"));
 

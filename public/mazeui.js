@@ -466,9 +466,9 @@
     };
   }
 
-  // ---- a test run, for the GM: one zone or the whole maze in order, walked in the dark as a runner will meet it ----
-  // Traps are hidden until they are stepped on, and each one bites once. A decoy looks like the way out.
-  // Nothing here is saved or sent anywhere: it is the GM's own look at what the players have built.
+  // ---- running a zone in the dark ----
+  // The race below is the only run there is: a player's, and the GM's test of it, which is the same screens asked
+  // of another address. Traps are hidden until stepped on, and each bites once. A decoy looks like the way out.
   const STEP = M.RUN.STEP, PIT = M.RUN.PIT, FOG = M.RUN.FOG, SPIN = M.RUN.SPIN, DECOY = M.RUN.DECOY, GLUE = M.RUN.GLUE;
   // ---- between two zones: through the gate ----
   // The picture: a gate in the hedge at night, a lantern either side, the runner in it, the next gate small and
@@ -617,231 +617,7 @@
     });
   }
 
-  function run(box, opts) {
-    const TR = root.DP_TRAPS, toast = opts.toast || function () {}, zones = opts.zones || [], HERO = opts.hero || "";
-    const TAG = opts.tag || "Test run · only you see this";
-    const name = (k) => (TR && TR.find(k) ? TR.find(k).name : k);
-    const fmt = (ms) => { const t = ms / 1000; return Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0"); };
-    let zi = 0, g = null, traps = [], me = null, trail = [], facing = 1, walking = null, ticking = null, dead = false, done = false, reveal = false;
-    let penalty = 0, glue = 0, stuckUntil = 0, fogUntil = 0, spinUntil = 0, wasFog = false, wasSpin = false;
-    let zoneFrom = 0, zoneSteps = 0, zoneHits = [], log = [];
-    // The clock runs while a zone is being walked and stands still between two of them. `banked` is all the time
-    // run before the stretch now running, `runFrom` when that stretch began (0 while the clock is stopped), and
-    // `pausedAt` when the runner came through a gate and the screen between zones went up.
-    let banked = 0, runFrom = 0, pausedAt = 0, between = false, startAt = 0, fooled = false;
-    const $ = (id) => box.querySelector("#" + id);
-    const now = () => Date.now();
-    const elapsed = () => banked + (runFrom ? now() - runFrom : 0) + penalty;
-    const lit = () => (now() < fogUntil ? 1 : LIT);
-    const spun = () => now() < spinUntil;
-
-    box.innerHTML =
-      '<div id="rn-play"><div class="ts-head"><i>' + TAG + '</i><h2 id="rn-title"></h2><p id="rn-who"></p></div>' +
-      '<div class="mz-board"><svg id="mz-svg" viewBox="' + boxOf(geo(M.blank()).VB) + '" role="img" aria-label="The zone, in the dark"></svg></div>' +
-      '<div class="mz-clock"><span>Time</span><span class="mz-mini" id="mz-mini" hidden></span><b id="mz-clock">0:00.0</b></div>' +
-      '<div class="rn-fx" id="rn-fx"></div>' +
-      '<p class="mz-hint">Tap a lit square to walk there. Find the way OUT. Traps are hidden, as they will be for a runner.</p>' +
-      '<div class="mz-row"><button type="button" class="btn ghost" data-rn="reveal" id="rn-reveal">Show the traps</button><button type="button" class="btn ghost" data-rn="skip" id="rn-skip">Skip this zone</button></div></div>' +
-      '<div id="rn-decoy" hidden></div><div id="rn-through" hidden></div><div id="rn-done" hidden></div>';
-    const svg = $("mz-svg");
-
-    const trapAt = (r, c) => traps.find((t) => t.r === r && t.c === c);
-    // the way from where you stand to a square, only through squares the lantern lights
-    function pathTo(r, c) {
-      const L = lit(), ok = (R, C) => M.open(g, R, C) && Math.hypot(R - me.r, C - me.c) <= L;
-      if (!ok(r, c)) return null;
-      const prev = {}, start = me.r + "," + me.c, seen = new Set([start]), q = [[me.r, me.c]];
-      while (q.length) {
-        const at = q.shift(), R = at[0], C = at[1];
-        if (R === r && C === c) { const p = []; let k = R + "," + C; while (k !== start) { p.unshift(k.split(",").map(Number)); k = prev[k]; } return p; }
-        for (const d of DIRS) { const k = (R + d[0]) + "," + (C + d[1]); if (!seen.has(k) && ok(R + d[0], C + d[1])) { seen.add(k); prev[k] = R + "," + C; q.push([R + d[0], C + d[1]]); } }
-      }
-      return null;
-    }
-    function draw() {
-      const view = windowOf(g, me); // a big zone is seen through a window that follows the runner
-      svg.setAttribute("viewBox", boxOf(view));
-      showMini($("mz-mini"), g, me, spun());
-      svg.innerHTML = boardSVG(g, {
-        view: view,
-        traps: traps.filter((t) => t.hit || reveal).map((t) => ({ r: t.r, c: t.c, k: t.k, faint: t.hit })),
-        fakes: traps.filter((t) => t.k === "decoy" && !t.hit && !reveal),
-        walk: { me: me, trail: trail, lit: lit(), facing: facing, hero: HERO, can: (r, c) => !glue && !!pathTo(r, c), glue: glue ? { left: glue, of: GLUE } : null },
-      });
-      svg.style.transform = spun() ? "rotate(180deg)" : "";
-    }
-    // what is slowing the runner right now
-    function fx() {
-      const t = now(), chips = [];
-      if (t < stuckUntil) chips.push('<span class="rn-chip bad">In a pitfall: ' + Math.ceil((stuckUntil - t) / 1000) + ' s <button type="button" class="link" data-rn="unstick">Skip the wait</button></span>');
-      if (glue > 0) chips.push('<span class="rn-chip bad">Stuck in glue: tap the maze ' + glue + (glue === 1 ? " more time" : " more times") + " to pull free</span>");
-      if (t < fogUntil) chips.push('<span class="rn-chip">Fog: small lantern for ' + Math.ceil((fogUntil - t) / 1000) + " s</span>");
-      if (t < spinUntil) chips.push('<span class="rn-chip">Upside down for ' + Math.ceil((spinUntil - t) / 1000) + " s</span>");
-      const html = chips.join("");
-      if ($("rn-fx").rendered !== html) { $("rn-fx").innerHTML = html; $("rn-fx").rendered = html; }
-    }
-    function load(i) {
-      zi = i;
-      g = M.parse(zones[i].g) || M.blank();
-      traps = (zones[i].t || []).map((t) => ({ r: t.r, c: t.c, k: t.k, hit: false }));
-      me = { r: M.entry(g), c: 0 }; trail = []; facing = 1; glue = 0; zoneFrom = elapsed(); zoneSteps = 0; zoneHits = [];
-      $("rn-title").textContent = zones.length > 1 ? "Zone " + (i + 1) + " of " + zones.length : "One zone";
-      $("rn-who").textContent = zones[i].who;
-      $("rn-skip").hidden = zones.length < 2;
-      draw(); fx();
-    }
-    // a trap goes off, once. True if it stops the runner where they stand.
-    function spring(t) {
-      t.hit = true; zoneHits.push(t.k);
-      if (t.k === "glue") { glue = GLUE; toast("Glue! Stuck fast. Tap " + GLUE + " times to pull free."); return true; }
-      if (t.k === "pit") { stuckUntil = now() + PIT; toast("A pitfall. Stuck for " + PIT / 1000 + " seconds."); return true; }
-      if (t.k === "fog") { fogUntil = now() + FOG; wasFog = true; toast("A fog bomb. The lantern shrinks for " + FOG / 1000 + " seconds."); return true; }
-      if (t.k === "spin") { spinUntil = now() + SPIN; wasSpin = true; toast("A spinner. Everything is upside down for " + SPIN / 1000 + " seconds."); return true; }
-      if (t.k === "decoy") { penalty += DECOY; fooled = true; return true; }
-      if (t.k === "door") { me = { r: M.entry(g), c: 0 }; trail = []; toast("A trapdoor. Back to the start of this zone."); return true; }
-      return false;
-    }
-    // held in glue, every tap on the maze is one pull; the last one frees the runner
-    function pull() {
-      if (done || between || !glue) return;
-      if (!startAt) startAt = runFrom = now();
-      glue--;
-      if (!glue) toast("Free of the glue.");
-      draw(); fx();
-    }
-    function walkTo(r, c) {
-      if (done || between || !me || !$("rn-decoy").hidden) return;
-      if (glue) return pull();
-      if (r === me.r && c === me.c) return;
-      if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
-      const p = pathTo(r, c);
-      if (!p) return toast(g[r][c] ? "That is a hedge." : "You can only walk where the lantern shines.");
-      if (!startAt) startAt = runFrom = now();
-      clearTimeout(walking);
-      const step = () => {
-        if (dead || done || !p.length) return;
-        const at = p.shift(), R = at[0], C = at[1];
-        if (C !== me.c) facing = C > me.c ? 1 : -1;
-        trail.push([me.r, me.c]); me = { r: R, c: C }; zoneSteps++;
-        const t = trapAt(R, C), stop = t && !t.hit ? spring(t) : false;
-        draw(); fx();
-        if (fooled) return decoyed();
-        if (!stop && isOut(me.r, me.c, g)) return zoneDone(false);
-        if (!stop && p.length) walking = setTimeout(step, STEP);
-      };
-      step();
-    }
-    function zoneDone(skipped) {
-      clearTimeout(walking);
-      log.push({ who: zones[zi].who, ms: elapsed() - zoneFrom, steps: zoneSteps, hits: zoneHits.slice(), skipped: skipped });
-      if (zi + 1 >= zones.length) return finish();
-      if (skipped) return load(zi + 1);
-      through();
-    }
-    // Fooled by a decoy: a screen says so, over the zone, until the runner goes back to it. The clock runs on.
-    function decoyed() {
-      fooled = false;
-      $("rn-play").hidden = true;
-      const el = $("rn-decoy");
-      el.hidden = false;
-      decoyShow(el, { by: zones[zi].by || "", hero: HERO, secs: DECOY / 1000 });
-      if (el.scrollIntoView) el.scrollIntoView({ block: "start" });
-    }
-    function undecoy() {
-      const el = $("rn-decoy");
-      if (!el || el.hidden) return;
-      el.hidden = true; el.innerHTML = ""; $("rn-play").hidden = false;
-      draw(); fx();
-    }
-    // Through a gate. The clock stops, and so does whatever a trap was still doing to the runner; the screen says
-    // which zone is done, how long it took, the time so far, and how far through the maze they are. From here they
-    // go on to the next zone, or stop for now and keep their place.
-    function through() {
-      between = true; pausedAt = now();
-      if (runFrom) { banked += pausedAt - runFrom; runFrom = 0; }
-      const z = log[log.length - 1], n = zi + 1, total = zones.length, last = zi + 1 === total - 1 && !!zones[total - 1].last;
-      $("rn-play").hidden = true;
-      const el = $("rn-through");
-      el.hidden = false;
-      gateShow(el, { n: n, total: total, who: z.who, ms: z.ms, totalMs: elapsed(), hits: z.hits, last: last, quit: !!opts.quit, hero: HERO, count: true }, () => !dead && between);
-      if (el.scrollIntoView) el.scrollIntoView({ block: "start" });
-    }
-    // on to the next zone: the clock, and anything a trap was still doing, pick up where they stopped
-    function onward() {
-      if (!between) return;
-      const gone = now() - pausedAt;
-      if (fogUntil > pausedAt) fogUntil += gone;
-      if (spinUntil > pausedAt) spinUntil += gone;
-      between = false; pausedAt = 0; runFrom = now();
-      $("rn-through").hidden = true; $("rn-through").innerHTML = ""; $("rn-play").hidden = false;
-      load(zi + 1);
-      if ($("rn-play").scrollIntoView) $("rn-play").scrollIntoView({ block: "start" });
-    }
-    // where the runner stands in the maze, to be kept and picked up again: the next zone, the time so far, and
-    // what a trap was still doing to them
-    function place() {
-      const at = pausedAt || now();
-      return { next: zi + 1, ms: banked + (runFrom ? at - runFrom : 0), penalty: penalty, log: log.slice(), fog: Math.max(0, fogUntil - at), spin: Math.max(0, spinUntil - at) };
-    }
-    function finish() {
-      done = true; clearInterval(ticking); clearTimeout(walking);
-      const total = elapsed(), sprung = log.reduce((n, z) => n + z.hits.length, 0), skipped = log.filter((z) => z.skipped).length;
-      $("rn-play").hidden = true; $("rn-through").hidden = true;
-      $("rn-done").hidden = false;
-      if (opts.finished) opts.finished();
-      $("rn-done").innerHTML = '<div class="ts-head"><i>' + TAG + "</i><h2>" + (skipped === log.length ? "Nothing walked" : "Through in " + fmt(total)) + "</h2><p>" +
-        (log.length - skipped) + (log.length - skipped === 1 ? " zone walked" : " zones walked") + (skipped ? ", " + skipped + " skipped" : "") + " · " + sprung + (sprung === 1 ? " trap sprung" : " traps sprung") + (penalty ? " · " + Math.round(penalty / 1000) + " seconds of that are penalties" : "") + ". Nothing was saved.</p></div>" +
-        '<table class="rn-table"><thead><tr><th>Zone</th><th>Time</th><th>Steps</th><th>Traps sprung</th></tr></thead><tbody>' + log.map((z, i) =>
-          "<tr><td><b>" + (i + 1) + "</b> " + z.who + "</td><td>" + (z.skipped ? "Skipped" : fmt(z.ms)) + "</td><td>" + (z.skipped ? "" : z.steps) + "</td><td>" + (z.hits.length ? z.hits.map(name).join(", ") : z.skipped ? "" : "None") + "</td></tr>").join("") + "</tbody></table>" +
-        '<div class="mz-row"><button type="button" class="btn" data-rn="again">Run it again</button>' + (opts.close ? '<button type="button" class="btn ghost" data-rn="close">Back to the console</button>' : "") + "</div>";
-    }
-    // from the first zone, or from a place kept earlier (see place()): the clock stands still until the first step
-    function start(from) {
-      const keep = from && from.next > 0 && from.next < zones.length ? from : null;
-      done = false; between = false; pausedAt = 0; runFrom = 0; glue = 0; stuckUntil = 0; wasFog = false; wasSpin = false; reveal = false;
-      log = keep ? keep.log.slice() : []; banked = keep ? keep.ms : 0; penalty = keep ? keep.penalty : 0; startAt = 0;
-      fogUntil = keep && keep.fog ? now() + keep.fog : 0; spinUntil = keep && keep.spin ? now() + keep.spin : 0;
-      $("rn-reveal").textContent = "Show the traps";
-      $("rn-play").hidden = false; $("rn-done").hidden = true; $("rn-through").hidden = true; $("rn-decoy").hidden = true; fooled = false; $("mz-clock").textContent = fmt(elapsed());
-      clearInterval(ticking);
-      ticking = setInterval(() => {
-        if (dead || done) return;
-        const el = $("mz-clock"); if (el) el.textContent = fmt(elapsed());
-        // the fog lifts, the world turns back: the board is drawn again as it is now
-        const f = now() < fogUntil, sp = spun();
-        if (f !== wasFog || sp !== wasSpin) { wasFog = f; wasSpin = sp; draw(); }
-        fx();
-      }, 100);
-      load(keep ? keep.next : 0);
-    }
-
-    function cellAt(e) { return cellOf(svg, e, g.length, spun()); } // upside down, the finger is too
-    svg.addEventListener("pointerdown", (e) => { if (glue) return pull(); const w = cellAt(e); if (w) walkTo(w[0], w[1]); });
-    box.onclick = (e) => {
-      const b = e.target.closest("[data-rn]");
-      if (!b) return;
-      const what = b.getAttribute("data-rn");
-      if (what === "reveal") { reveal = !reveal; b.textContent = reveal ? "Hide the traps" : "Show the traps"; draw(); }
-      else if (what === "skip") { if (!done && !between) zoneDone(true); }
-      else if (what === "next") onward();
-      else if (what === "back") undecoy();
-      else if (what === "quit") { if (between && opts.quit) opts.quit(place()); }
-      else if (what === "unstick") { const left = Math.max(0, stuckUntil - now()); penalty += left; stuckUntil = 0; fx(); toast("Out of the pit. The " + Math.ceil(left / 1000) + " seconds are added to the clock."); }
-      else if (what === "again") start();
-      else if (what === "close") { if (opts.close) opts.close(); }
-    };
-    if (!zones.length) { box.innerHTML = '<p class="mz-wait">There is no zone to walk yet.</p>'; return { destroy: function () {} }; }
-    start(opts.resume);
-    return {
-      destroy: function () { dead = true; clearInterval(ticking); clearTimeout(walking); box.onclick = null; },
-      // for tests: where the runner is, what the clock says, and a way to send them to a square
-      state: function () { return { zone: zi, between: between, decoyed: !$("rn-decoy").hidden, g: M.str(g), me: me, done: done, ms: elapsed(), penalty: penalty, glue: glue, stuck: Math.max(0, stuckUntil - now()), fog: Math.max(0, fogUntil - now()), spin: Math.max(0, spinUntil - now()), hits: traps.filter((t) => t.hit).length, log: log }; },
-      walkTo: walkTo,
-      onward: onward,
-    };
-  }
-
-  // ---- the race itself, for a player ----
+  // ---- the race itself: for a player, and for the GM's test run of it ----
   // Nothing of a zone is known to this page but what the server has told it. Every step is asked of the server,
   // which walks it, springs any trap, keeps the clock, and answers with what the lantern now lights.
   // opts: api(method, path, body) → a promise of the answer; who(n) → whose zone number n is, in words; hero;
@@ -937,8 +713,8 @@
       if (v.state === "done") {
         const hits = v.log.reduce((k, z) => k + z.hits.length, 0);
         box.innerHTML = '<div class="tz" id="rc-done">' + passArt(v.total, HERO) + '<div class="tz-head"><i>' + TAG + "</i><h2>You are through</h2></div>" +
-          '<div class="tz-times one"><div class="tz-time total"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Your time for the whole maze</span><b id="tz-total">' + clock(v.totalMs) + "</b></div></div>" +
-          '<div class="tz-way">' + trackSVG(v.total, v.total) + "<p><b>All " + v.total + "</b> zones done · " + hits + (hits === 1 ? " trap caught you" : " traps caught you") + "</p></div>" +
+          '<div class="tz-times one"><div class="tz-time total"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Your time for ' + (v.total === 1 ? "this zone" : "the whole maze") + '</span><b id="tz-total">' + clock(v.totalMs) + "</b></div></div>" +
+          '<div class="tz-way">' + trackSVG(v.total, v.total) + "<p><b>" + (v.total === 1 ? "The zone is</b>" : "All " + v.total + "</b> zones") + " done · " + hits + (hits === 1 ? " trap caught you" : " traps caught you") + "</p></div>" +
           '<table class="rn-table"><thead><tr><th>Zone</th><th>Time</th><th>Traps that caught you</th></tr></thead><tbody>' + v.log.map((z, i) =>
             "<tr><td><b>" + (i + 1) + "</b> " + who(z.n) + "</td><td>" + clock(z.ms) + "</td><td>" + (z.hits.length ? z.hits.map(trapName).join(", ") : "None") + "</td></tr>").join("") + "</tbody></table>" +
           '<p class="tz-note">Your time is kept. The Game Master will announce the result.</p>' +
@@ -1075,5 +851,5 @@
     };
   }
 
-  root.DP_MAZEUI = { mount: mount, thumb: thumb, run: run, race: race };
+  root.DP_MAZEUI = { mount: mount, thumb: thumb, race: race };
 })(typeof self !== "undefined" ? self : globalThis);

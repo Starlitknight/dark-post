@@ -490,6 +490,11 @@ export class Game extends DurableObject {
         if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
         if (path === "/api/host/race" && method === "POST") return this.hostRace(request);
         if (path === "/api/host/race/rig" && method === "POST") return this.hostRaceRig(request);
+        if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
+        if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
+        if (path === "/api/host/walk/step" && method === "POST") return this.hostWalk(request, "step");
+        if (path === "/api/host/walk/pull" && method === "POST") return this.hostWalk(request, "pull");
+        if (path === "/api/host/walk/reset" && method === "POST") return this.hostWalk(request, "reset");
         if (path === "/api/host/casino/rig" && method === "POST") return this.hostCasinoRig(request);
         if (path === "/api/host/maze/zone" && method === "POST") return this.hostZoneSave(request);
         if (path === "/api/host/maze/zone/new" && method === "POST") return this.hostZoneNew();
@@ -2747,6 +2752,7 @@ export class Game extends DurableObject {
       maze: this.hostMazeView(),
       ready: this.hostReadyView(),
       race: this.hostRaceView(),
+      walk: this.walkBrief(),
       casino: this.hostCasinoView(),
       ghosts: this.hostLastWordsView(),
       clock: this.hostClockView(),
@@ -3269,12 +3275,17 @@ export class Game extends DurableObject {
   raceKeep(n, run) { this.set("race:" + n, JSON.stringify(run)); }
   raceRunners() { return this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray().filter((p) => !p.out); }
 
-  // the course, set down once: every zone as it stands now
-  raceFreeze() {
+  // every zone as it stands now, in the order it is run: the players still in the game by number, then the GM's
+  raceDraft() {
     const course = [];
-    for (const p of this.raceRunners()) { const z = this.mazeOf(p.number); if (z) course.push({ n: p.number, g: z.g, t: (z.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k })) }); }
+    if (this.mazeOpen()) for (const p of this.raceRunners()) { const z = this.mazeOf(p.number); if (z) course.push({ n: p.number, g: z.g, t: (z.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k })) }); }
     const gm = this.gmZone();
     if (gm) course.push({ n: 0, g: gm.g, t: (gm.t || []).map((t) => ({ r: t.r, c: t.c, k: t.k })) });
+    return course;
+  }
+  // the course, set down once
+  raceFreeze() {
+    const course = this.raceDraft();
     this.set("race_course", JSON.stringify(course));
     this.set("race_frozen", String(this.raceNow()));
     return course;
@@ -3302,14 +3313,19 @@ export class Game extends DurableObject {
   // apart), and the traps that have caught them. In their own zone: everything.
   raceView(inv) {
     if (inv.out) return { on: false, out: true };
-    const on = this.raceOn(), course = this.raceCourse(), me = inv.number, run = course ? this.raceRun(me) : null;
+    const course = this.raceCourse(), me = inv.number;
+    return this.raceViewOf({ me, key: me, course, run: course ? this.raceRun(me) : null, on: this.raceOn() });
+  }
+  // The same, for whoever is running: `me` is whose zone counts as their own, `key` is where their run is kept.
+  raceViewOf(a) {
+    const on = a.on, course = a.course, me = a.me, run = a.run;
     if (!course || (!on && !run)) return { on: false };
     const total = course.length, base = { on, total };
     if (!run) return Object.assign(base, { state: "ready", own: course.findIndex((c) => c.n === me) + 1 });
     if (run.state === "done") return Object.assign(base, { state: "done", totalMs: run.bank, log: run.log });
     if (run.state === "gate") return Object.assign(base, { state: "gate", i: run.i, done: run.log[run.log.length - 1], totalMs: run.bank, last: run.i + 1 === total - 1 && course[total - 1].n === 0 });
     const now = this.raceNow(), cz = course[run.i], z = run.z, G = MAZE.parse(cz.g), N = G.length, own = cz.n === me, lit = this.raceLit(z, own, now);
-    if (this.raceSee(z, lit)) this.raceKeep(me, run); // the fog has lifted since they last asked
+    if (this.raceSee(z, lit)) this.raceKeep(a.key, run); // the fog has lifted since they last asked
     const seen = (r, c) => own || z.seen[r * N + c] === "1";
     let g = "";
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) g += seen(r, c) ? String(G[r][c]) : "1";
@@ -3337,7 +3353,7 @@ export class Game extends DurableObject {
     if (inv.out) return { error: json({ error: "You are out of the game." }, 403) };
     const course = this.raceCourse();
     if (!course) return { error: json({ error: "The race has not begun. The Game Master will say when." }, 409) };
-    return { inv, me: inv.number, course, run: this.raceRun(inv.number) };
+    return { inv, me: inv.number, key: inv.number, course, run: this.raceRun(inv.number), on: this.raceOn() };
   }
 
   raceGet(request) {
@@ -3349,19 +3365,22 @@ export class Game extends DurableObject {
   // Into a zone: the first, or the next one from the gate. Its clock starts now.
   async raceEnter(request) {
     const a = this.raceActor(request);
-    if (a.error) return a.error;
+    return a.error || this.raceEnterAs(a);
+  }
+  raceEnterAs(a) {
     let run = a.run;
-    if (run && run.state === "zone") return json(this.raceView(a.inv)); // already in it
+    if (run && run.state === "zone") return json(this.raceViewOf(a)); // already in it
     if (run && run.state === "done") return json({ error: "You have run the whole maze." }, 409);
-    if (!this.raceOn()) return json({ error: "The race is closed right now. Your place is kept." }, 409);
+    if (!a.on) return json({ error: "The race is closed right now. Your place is kept." }, 409);
     const now = this.raceNow();
     if (!run) run = { state: "zone", i: 0, bank: 0, log: [], carry: { fog: 0, spin: 0 }, startedAt: now };
     else { run.i += 1; run.state = "zone"; }
     run.z = this.raceZoneStart(a.me, a.course[run.i], run.carry, now);
     run.carry = { fog: 0, spin: 0 };
     run.at = now;
-    this.raceKeep(a.me, run);
-    return json(this.raceView(a.inv));
+    this.raceKeep(a.key, run);
+    a.run = run;
+    return json(this.raceViewOf(a));
   }
 
   // A trap goes off, once for this runner. What it does, and what they are told.
@@ -3380,10 +3399,12 @@ export class Game extends DurableObject {
   // way out. The answer is the new view, the squares walked (for the page to walk them too), and what was sprung.
   async raceStep(request) {
     const a = this.raceActor(request);
-    if (a.error) return a.error;
+    return a.error || this.raceStepAs(a, await readJson(request));
+  }
+  raceStepAs(a, body) {
     const run = a.run;
     if (!run || run.state !== "zone") return json({ error: "You are not in a zone." }, 409);
-    const body = await readJson(request), tr = Number(body.r), tc = Number(body.c);
+    const tr = Number(body.r), tc = Number(body.c);
     const now = this.raceNow(), cz = a.course[run.i], z = run.z, G = MAZE.parse(cz.g), N = G.length, own = cz.n === a.me;
     if (!Number.isInteger(tr) || !Number.isInteger(tc) || tr < 0 || tc < 0 || tr >= N || tc >= N) return json({ error: "That is not a square." }, 400);
     if (z.glue > 0) return json({ error: "You are stuck in glue. Tap to pull free." }, 409);
@@ -3427,18 +3448,20 @@ export class Game extends DurableObject {
       }
     }
     run.at = now;
-    this.raceKeep(a.me, run);
-    if (run.state === "done") this.broadcast({ t: "news" });
-    return json(Object.assign(this.raceView(a.inv), { walk, said, sprung }));
+    this.raceKeep(a.key, run);
+    if (run.state === "done" && !a.gm) this.broadcast({ t: "news" });
+    return json(Object.assign(this.raceViewOf(a), { walk, said, sprung }));
   }
 
   // Pulling free of the glue: so many taps since the last time the page said. No faster than a hand can tap.
   async racePull(request) {
     const a = this.raceActor(request);
-    if (a.error) return a.error;
+    return a.error || this.racePullAs(a, await readJson(request));
+  }
+  racePullAs(a, body) {
     const run = a.run;
     if (!run || run.state !== "zone") return json({ error: "You are not in a zone." }, 409);
-    const z = run.z, now = this.raceNow(), body = await readJson(request);
+    const z = run.z, now = this.raceNow();
     let said = "";
     if (z.glue > 0) {
       const asked = Math.max(1, Math.min(60, Math.floor(Number(body.n)) || 1));
@@ -3446,9 +3469,52 @@ export class Game extends DurableObject {
       z.pulled += take; z.glue -= take;
       if (!z.glue) said = "Free of the glue.";
       run.at = now;
-      this.raceKeep(a.me, run);
+      this.raceKeep(a.key, run);
     }
-    return json(Object.assign(this.raceView(a.inv), { said }));
+    return json(Object.assign(this.raceViewOf(a), { said }));
+  }
+
+  // ---- The GM's own run of the maze: the player's experience, exactly, before the race is opened or beside it ----
+  // It goes through the very code a runner's does (raceViewOf, raceEnterAs, raceStepAs, racePullAs): the same
+  // course in the same order, the same lantern, the same hidden traps, the same clock kept here on the server.
+  // The GM runs as someone who built none of the zones, so every one is dark and every trap is live, the GM's own
+  // included. It is kept apart from the race: it is in no ranking, it locks nothing, it springs no trap for anyone
+  // else, and no player's page is told of it.
+  //   ?zone=n   one zone alone (a player's number, or 0 for the GM's); without it, the whole course
+  // The course walked is the race's own once that is set down. Before then it is the zones as they stood when the
+  // GM set off, kept until the GM starts again; `stale` says they have changed since.
+  walkActor(request, moving) {
+    const zone = new URL(request.url).searchParams.get("zone"), one = zone !== null && zone !== "", key = one ? "gm1" : "gm";
+    let kept = null;
+    try { kept = JSON.parse(this.get("walk_course:" + key, "null")); } catch (e) { kept = null; }
+    if (!Array.isArray(kept) || !kept.length || (one && kept[0].n !== Number(zone))) kept = null; // nothing begun, or another zone was being tried
+    // the zones as they stand are read only when they are needed: not at every step of a run under way
+    let draft = null;
+    if (!kept || !moving) { const whole = this.raceCourse() || this.raceDraft(); draft = one ? whole.filter((c) => c.n === Number(zone)) : whole; }
+    const course = kept || (draft.length ? draft : null);
+    return { me: "gm", key, gm: true, on: true, course, run: kept ? this.raceRun(key) : null, kept: !!kept, stale: !!kept && !!draft && JSON.stringify(kept) !== JSON.stringify(draft) };
+  }
+  walkView(a) { return Object.assign(this.raceViewOf(a), { stale: a.stale }); }
+  async hostWalk(request, what) {
+    const a = this.walkActor(request, what === "step" || what === "pull");
+    if (what === "reset") { this.set("race:" + a.key, "null"); this.set("walk_course:" + a.key, "null"); return json(this.walkView(this.walkActor(request))); }
+    if (!a.course) return json({ error: "There is no zone to run yet." }, 409);
+    if (what === "view") return json(this.walkView(a));
+    if (what === "enter") {
+      if (!a.kept) { this.set("walk_course:" + a.key, JSON.stringify(a.course)); this.set("race:" + a.key, "null"); a.run = null; a.kept = true; } // setting off: this is the course until the GM starts again
+      return this.raceEnterAs(a);
+    }
+    const body = await readJson(request);
+    return what === "step" ? this.raceStepAs(a, body) : this.racePullAs(a, body);
+  }
+  // for the console: where the GM's run of the whole maze stands
+  walkBrief() {
+    let kept = null;
+    try { kept = JSON.parse(this.get("walk_course:gm", "null")); } catch (e) { kept = null; }
+    const run = Array.isArray(kept) && kept.length ? this.raceRun("gm") : null;
+    if (!run) return { state: "" };
+    const z = run.z, now = this.raceNow(), whole = this.raceCourse() || this.raceDraft();
+    return { state: run.state, zone: run.log.length + (run.state === "zone" ? 1 : 0), total: kept.length, ms: run.bank + (z ? now - z.from + z.pen : 0), stale: JSON.stringify(kept) !== JSON.stringify(whole) };
   }
 
   // For the GM: is the race open, the course, and where every runner stands, the fastest first.

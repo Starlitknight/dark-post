@@ -298,3 +298,18 @@ body.mz-open { overflow: hidden; }
 .g2-rtime { font-style: normal; font-family: var(--serif); font-size: 22px; color: #f1ead6; font-variant-numeric: tabular-nums; }
 .g2-rrow.done .g2-rtime { color: var(--gold); }
 .g2-rrow.ready .g2-rmain b { color: #b9b9b9; }
+
+/* the GM's test run: the player's own screens, under a flag that says whose eyes these are */
+.ts-flag { margin: 0 0 12px; padding: 8px 12px; border: 1px dashed rgba(53, 194, 176, 0.55); border-radius: 10px; font-size: 12.5px; letter-spacing: 0.04em; color: #9fe3d9; background: rgba(53, 194, 176, 0.07); text-align: center; }
+.ts-flag b { letter-spacing: 0.14em; text-transform: uppercase; color: #c9f3ec; }
+.g2-walk { margin: 8px 0; padding: 8px 12px; border-left: 3px solid #35C2B0; background: rgba(53, 194, 176, 0.07); font-size: 14px; }
+.g2-walk.warn { border-left-color: #E0A93B; background: rgba(224, 169, 59, 0.08); }
+/* The test run wears the player page's own look, copied from app.css ("#app ..."): its ground, its text colour, its
+   buttons, the arena's gold on the headings, and the spacing of the race screen. If those change there, change here. */
+.mz-over.as-player { background: #101716; }
+#walk-box { --place: #E0B040; display: flex; flex-direction: column; gap: 10px; padding: 0 1px 26px; color: var(--chalk); }
+#walk-box button { touch-action: manipulation; }
+#walk-box .btn { border: 1px solid #e0be7d; border-radius: 3px; min-height: 50px; font-family: var(--label); font-size: 18px; letter-spacing: .1em; background: linear-gradient(150deg,#f1d69c,#d9b36e 72%,#cba563); color: #161310; box-shadow: inset 0 1px #fff4, 0 4px 13px #0004; }
+#walk-box .btn:hover { filter: brightness(1.07); }
+#walk-box .btn:active { transform: translateY(1px); }
+#walk-box .btn.ghost { background: #141618e8; color: var(--chalk); border-color: #66665e; box-shadow: inset 0 1px #ffffff0a; }

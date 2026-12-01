@@ -837,41 +837,35 @@
     document.body.classList.remove("mz-open");
     refresh().catch(function () {});
   }
-  // A walk of the whole maze can be stopped between two zones and picked up later. The place is kept on this device
-  // only, and only for as long as no zone in the maze has changed since.
-  var TEST_KEY = "dp-gm-test-run";
-  function testKept(sig) {
-    try { var v = JSON.parse(localStorage.getItem(TEST_KEY) || "null"); return v && v.sig === sig && v.place && v.place.next > 0 ? v.place : null; } catch (e) { return null; }
-  }
-  function testKeep(sig, place) { try { if (place) localStorage.setItem(TEST_KEY, JSON.stringify({ sig: sig, place: place })); else localStorage.removeItem(TEST_KEY); } catch (e) {} }
+  // The GM's test run is the player's race itself: the same screens, drawn by the same code (DP_MAZEUI.race), and
+  // walked on the server by the same rules and the same clock. Only the address differs: the GM's run is kept apart
+  // from the race, and no player is told of it.
+  //   which: "all" for the whole maze in order, a player's number for their zone alone, or 0 for the GM's.
   function testTime(ms) { var t = ms / 1000; return Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0"); }
-  // which: "all" for the whole maze in order (every player still in the game by number, then the GM's zone),
-  // a player's number for their zone alone, or 0 for the GM's.
-  function testRun(which, fresh) {
-    if (!g2Last || !window.DP_MAZEUI) return;
-    var mine = g2Last.gm ? [{ who: "Your zone, the last", by: "you", g: g2Last.gm.g, t: g2Last.gm.t, last: true }] : [];
-    var theirs = g2Last.zones.filter(function (z) { return !z.out; }).map(function (z) { return { n: z.n, who: hwho(z.n) + "\u2019s zone", by: "Player " + z.n, g: z.g, t: z.t }; });
-    var zones = which === "all" ? theirs.concat(mine) : which === "0" ? mine : theirs.filter(function (z) { return z.n === Number(which); });
-    if (!zones.length) return toast("There is no zone to walk yet.");
-    var whole = which === "all", sig = whole ? JSON.stringify(zones.map(function (z) { return [z.g, z.t]; })) : "", kept = whole && !fresh ? testKept(sig) : null;
-    if (whole && fresh) testKeep(sig, null);
-    // a walk was stopped part of the way: pick it up, or start again
-    if (kept && fresh !== false) {
-      return mzOpen(function (box) {
-        box.innerHTML = '<div class="ts-head"><i>Test run \u00b7 only you see this</i><h2>Pick up where you stopped?</h2><p>You stopped after zone ' + kept.next + " of " + zones.length + ", with " + testTime(kept.ms + kept.penalty) + ' on the clock.</p></div>' +
-          '<div class="tz-go" style="margin-top:14px"><button type="button" class="btn" data-pick="on">Continue at zone ' + (kept.next + 1) + '</button><button type="button" class="btn ghost" data-pick="new">Start again from zone 1</button></div>';
-        box.onclick = function (e) { var b = e.target.closest("[data-pick]"); if (b) testRun("all", b.getAttribute("data-pick") === "new" ? true : false); };
-        return { destroy: function () { box.onclick = null; } };
+  function testRun(which, again) {
+    if (!g2Last || !window.DP_MAZEUI || !window.DP_MAZEUI.race) return;
+    var one = which !== "all", q = one ? "?zone=" + Number(which) : "";
+    var wapi = function (method, path, body) { return api(method, path.replace("/api/race", "/api/host/walk") + q, body); };
+    var open = function () {
+      mzOpen(function (box) {
+        box.innerHTML = '<p class="ts-flag"><b>Test run</b> · exactly what a player sees · not counted</p><div id="walk-box"></div>';
+        var ui = window.DP_MAZEUI.race(box.querySelector("#walk-box"), {
+          api: wapi, hero: AV.executor("sprite"), toast: toast,
+          who: function (n) { return n ? "Player " + n + "’s zone" : "The Game Master’s zone, the last"; },
+          name: function (n) { return n ? "Player " + n : "the Game Master"; },
+          leave: mzClose,
+        });
+        window.DP_RACEVIEW = ui; // so a test can ask the run where it stands
+        var over = box.closest(".mz-over");
+        if (over) over.classList.add("as-player"); // the player page's ground, for as long as the run is open
+        return { destroy: function () { ui.destroy(); box.innerHTML = ""; if (over) over.classList.remove("as-player"); } };
       });
-    }
-    mzOpen(function (box) {
-      return window.DP_MAZEUI.run(box, {
-        zones: zones, hero: AV.executor("sprite"), toast: toast, close: mzClose, resume: kept,
-        // between two zones the GM may stop: the place is kept here, and the console comes back
-        quit: whole ? function (place) { testKeep(sig, place); mzClose(); toast("Kept on this device. Walk the whole maze again to pick it up at zone " + (place.next + 1) + "."); } : null,
-        finished: function () { if (whole) testKeep(sig, null); },
-      });
-    });
+    };
+    var failed = function (e) { toast((e && e.message) || "That did not go through. Try again."); };
+    // one zone on its own always starts afresh, with the runner at its way in and its clock at nought
+    if (one) return api("POST", "/api/host/walk/reset" + q, {}).then(function () { return api("POST", "/api/host/walk/enter" + q, {}); }).then(open, failed);
+    if (again) return api("POST", "/api/host/walk/reset", {}).then(open, failed);
+    open();
   }
   function gmBuild() {
     if (!g2Last || !g2Last.gm || !window.DP_MAZEUI) return;
@@ -954,6 +948,7 @@
 
     // the race itself: closed until the GM opens it; then where every runner stands, the fastest first
     var r = a.race || { on: false, zones: 0, rows: [], started: 0, finished: 0 }, raceLink = location.origin + "/?go=race";
+    var w = a.walk || { state: "" }; // the GM's own run of the maze
     var raceRow = function (x, i) {
       var what = x.state === "done" ? "Finished" : x.state === "zone" ? "In zone " + (x.zones + 1) + " of " + r.zones + ", its clock running" : x.state === "gate" ? "At the gate after zone " + x.zones + " of " + r.zones : "Not set off yet";
       return '<div class="g2-rrow ' + x.state + '"><b class="g2-rank">' + (x.state === "ready" ? "\u2013" : i + 1) + '</b><div class="g2-rmain"><b>' + esc(hwho(x.n)) + "</b><span>" + what +
@@ -981,9 +976,13 @@
       (m.on ? '<p>The link for every player: <b>' + esc(link) + '</b><br><button type="button" class="link" data-maze="copy">Copy the link</button> · <button type="button" class="link" data-maze="msg">Copy a message to send</button>' +
         (missing.length ? ' · <button type="button" class="link" data-maze="who">Copy who is still missing</button>' : "") + "</p>" : "") + "</div>" +
       // the GM's own tools: build the last zone, and walk the maze before any player does
-      (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Test the maze before the players run it.</b> Walk it in the dark as a runner will: traps hidden until you step on them, and the clock running. After each zone you see what a runner will see: the zone\u2019s time, the total, and the choice to go on or stop. No player is told.</p>' +
-        '<div class="row"><button type="button" class="btn" data-test="all">Walk the whole maze (' + (inMaze + 1) + ' zones)</button><button type="button" class="btn ghost" data-gm="edit">Build your zone</button></div>' +
-        "<p>Your zone is the last one every runner meets. It has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") + " set" : "no traps set yet") + ". To walk one zone on its own, open the list below and press Try it.</p></div>" : "") +
+      (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Run the maze exactly as a player will.</b> The same screens, the same dark, the same hidden traps, and the same clock, kept on the server: it runs inside a zone even if you close this page, and stands still at every gate. Every zone is dark to you, your own included. No player is told, and nothing here counts.</p>' +
+        (w.state && w.state !== "done" ? '<p class="g2-walk"><b>Your run:</b> ' + (w.state === "zone" ? "in zone " + w.zone + " of " + w.total + ", and the clock is running" : w.zone + " of " + w.total + " zones done, resting at a gate") + " \u00b7 " + testTime(w.ms) + "</p>" : "") +
+        (w.state === "done" ? '<p class="g2-walk"><b>Your run:</b> all ' + w.total + " zones done in " + testTime(w.ms) + "</p>" : "") +
+        (w.stale ? '<p class="g2-walk warn">A zone has changed since you set off. Start again to run the maze as it stands now.</p>' : "") +
+        '<div class="row"><button type="button" class="btn" data-test="all">' + (!w.state ? "Run the maze as a player (" + (inMaze + 1) + " zones)" : w.state === "done" ? "See your times" : "Go back to your run") + "</button>" +
+        (w.state ? '<button type="button" class="btn ghost" data-test="again">Start again from zone 1</button>' : "") + '<button type="button" class="btn ghost" data-gm="edit">Build your zone</button></div>' +
+        "<p>Your zone is the last one every runner meets. It has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") + " set" : "no traps set yet") + ". To run one zone on its own, open the list below and press Try it.</p></div>" : "") +
       raceBox +
       (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze" + (gm ? ", and yours" : "") + ")</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "") +
       // every trap bought and returned, latest first
@@ -995,6 +994,7 @@
     box.onclick = function (e) {
       var b = e.target.closest("[data-traps]"), body;
       var tb = e.target.closest("[data-test]");
+      if (tb && tb.getAttribute("data-test") === "again") { if (window.confirm("Start your run again from zone 1? The time so far is thrown away.")) testRun("all", true); return; }
       if (tb) return testRun(tb.getAttribute("data-test"));
       if (e.target.closest("[data-gm]")) return gmBuild();
       if (b) {
