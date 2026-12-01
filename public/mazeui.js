@@ -617,6 +617,38 @@
     });
   }
 
+  // ---- the sounds of the race, made on the spot: no files ----
+  // A footstep, each trap's own noise, the gate, the finish. They start with the runner's first tap (a browser
+  // allows no sound before one), they are quiet, and a phone on silent stays silent. Sound is on unless the runner
+  // turned it off with the button under the maze; that choice is kept on the device.
+  const SND = (() => {
+    let ctx = null;
+    const off = () => { try { return root.localStorage.getItem("dp-sound") === "off"; } catch (e) { return false; } };
+    const ac = () => { const A = root.AudioContext || root.webkitAudioContext; if (!A) return null; if (!ctx) ctx = new A(); if (ctx.state === "suspended" && ctx.resume) ctx.resume(); return ctx; };
+    // one voice: a wave sliding from f0 to f1, swelling and dying away
+    const tone = (c, type, f0, f1, at, len, vol) => { const o = c.createOscillator(), g = c.createGain(), t = c.currentTime + at; o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + len); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + len + 0.03); };
+    // a puff of noise through a filter: gravel, fog, a thud
+    const hiss = (c, freq, at, len, vol) => { const n = Math.floor(c.sampleRate * len), buf = c.createBuffer(1, n, c.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n); const src = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + at; src.buffer = buf; f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol; src.connect(f); f.connect(g); g.connect(c.destination); src.start(t); };
+    const SOUNDS = {
+      step: (c) => hiss(c, 900, 0, 0.07, 0.10),
+      glue: (c) => { tone(c, "sine", 220, 70, 0, 0.32, 0.22); hiss(c, 500, 0.02, 0.2, 0.12); },
+      pull: (c) => tone(c, "triangle", 150, 260, 0, 0.07, 0.10),
+      free: (c) => { tone(c, "sine", 300, 900, 0, 0.16, 0.16); },
+      pit: (c) => { tone(c, "sine", 520, 60, 0, 0.5, 0.22); hiss(c, 300, 0.42, 0.25, 0.3); },
+      fog: (c) => { hiss(c, 1600, 0, 0.9, 0.14); tone(c, "sine", 180, 120, 0, 0.6, 0.06); },
+      spin: (c) => { tone(c, "sawtooth", 300, 1200, 0, 0.3, 0.06); tone(c, "sawtooth", 1200, 300, 0.3, 0.3, 0.06); },
+      door: (c) => { hiss(c, 2500, 0, 0.06, 0.3); tone(c, "square", 140, 45, 0.04, 0.4, 0.12); },
+      decoy: (c) => { tone(c, "square", 330, 311, 0, 0.22, 0.09); tone(c, "square", 247, 233, 0.24, 0.22, 0.09); tone(c, "square", 175, 110, 0.48, 0.5, 0.10); },
+      gate: (c) => { [523.25, 659.25, 783.99].forEach((f, i) => tone(c, "sine", f, f, i * 0.11, 0.5, 0.14)); },
+      done: (c) => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(c, "triangle", f, f, i * 0.14, i === 3 ? 1.1 : 0.3, 0.16)); },
+    };
+    return {
+      off: off,
+      set: (quiet) => { try { root.localStorage.setItem("dp-sound", quiet ? "off" : "on"); } catch (e) {} },
+      play: (name) => { if (off() || !SOUNDS[name]) return; try { const c = ac(); if (c) SOUNDS[name](c); } catch (e) {} },
+    };
+  })();
+
   // ---- the race itself: for a player, and for the GM's test run of it ----
   // Nothing of a zone is known to this page but what the server has told it. Every step is asked of the server,
   // which walks it, springs any trap, keeps the clock, and answers with what the lantern now lights.
@@ -749,7 +781,7 @@
         box.innerHTML = '<div id="rc-play"><div class="ts-head"><i>' + TAG + '</i><h2 id="rn-title"></h2><p id="rn-who"></p></div>' +
           '<div class="mz-board"><svg id="mz-svg" viewBox="' + boxOf(geo(M.blank()).VB) + '" role="img" aria-label="The zone, in the dark"></svg></div>' +
           '<div class="mz-clock"><span>Your time</span><span class="mz-mini" id="mz-mini" hidden></span><b id="mz-clock">' + clock(total()) + "</b></div>" +
-          '<div class="rn-fx" id="rn-fx"></div><p class="mz-hint" id="rc-hint"></p></div>';
+          '<div class="rn-fx" id="rn-fx"></div><p class="mz-hint" id="rc-hint"></p><button type="button" class="link rc-sound" id="rc-sound" data-rn="sound">' + (SND.off() ? "Sound is off. Turn it on" : "Sound is on. Turn it off") + "</button></div>";
         $("mz-svg").addEventListener("pointerdown", tap);
       }
       $("rn-title").textContent = "Zone " + (v.i + 1) + " of " + v.total;
@@ -789,12 +821,15 @@
           if (sq[1] !== me.c) facing = sq[1] > me.c ? 1 : -1;
           me = { r: sq[0], c: sq[1] }; trailCut = on ? steps.length - 1 - j : 0; j++;
           draw();
+          SND.play("step");
           walking = setTimeout(next, STEP);
           return;
         }
         busy = false; trailCut = 0;
         if (!on) { take(res); fresh = true; }
         else me = { r: v.me.r, c: v.me.c };
+        if (res.sprung) SND.play(res.sprung);
+        else if (!on) SND.play(res.state === "done" ? "done" : "gate");
         if (res.sprung === "decoy" && on) return decoyed();
         if (res.said) toast(res.said);
         paint();
@@ -822,6 +857,7 @@
     function pull() {
       if (dead || !v || v.state !== "zone" || glue <= 0) return;
       glue--; pulls++;
+      SND.play(glue > 0 ? "pull" : "free");
       draw(); fx();
       clearTimeout(pullT);
       if (glue <= 0) tell(); else pullT = setTimeout(tell, 220);
@@ -851,6 +887,7 @@
       const what = b.getAttribute("data-rn");
       if (what === "next") enter();
       else if (what === "back") undecoy();
+      else if (what === "sound") { const quiet = !SND.off(); SND.set(quiet); b.textContent = quiet ? "Sound is off. Turn it on" : "Sound is on. Turn it off"; if (!quiet) SND.play("gate"); }
       else if (what === "quit") { if (v && v.state === "gate") toast("Your place is saved. Come back to the arena to go on."); if (opts.leave) opts.leave(); }
     };
     ticking = setInterval(() => {

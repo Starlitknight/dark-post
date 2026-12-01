@@ -38,6 +38,8 @@ const phone = { width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, h
 const page = await (await browser.createBrowserContext()).newPage();
 const errs = []; page.on("pageerror", (e) => errs.push(e.message));
 await page.setViewport(phone);
+// count the sounds the page makes: every puff of noise and every note
+await page.evaluateOnNewDocument(() => { window.__snd = { noise: 0, notes: 0 }; const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const b = A.prototype.createBufferSource, o = A.prototype.createOscillator; A.prototype.createBufferSource = function () { window.__snd.noise++; return b.call(this); }; A.prototype.createOscillator = function () { window.__snd.notes++; return o.call(this); }; });
 await page.setCookie({ name: "dp_seat", value: tokens[at(ME)], url: BASE });
 const open = async (path) => { await page.goto(BASE + path, { waitUntil: "networkidle0" }); await sleep(1600); };
 const text = (sel) => page.$eval(sel, (e) => e.innerText.replace(/\s+/g, " ")).catch(() => "");
@@ -97,11 +99,20 @@ ok("a path at the edge of the light is drawn as a path, not closed off by a hedg
 ok("the page holds only the squares the lantern has lit, and no way out yet", v.g !== Z && v.g === told(Z, 2, 0) && v.gates.length === 0 && (await outs()) === 0 && v.traps.length === 0 && !/"k":/.test(JSON.stringify(v)));
 await board(); await sleep(300);
 await page.screenshot({ path: SH + "/3-zone1.png" });
+// sound: on unless turned off, and a step makes one
+ok("under the maze, a button says the sound is on", (await text("#rc-sound")) === "Sound is on. Turn it off" && (await page.evaluate(() => window.__snd.noise)) === 0);
+await page.evaluate(() => document.getElementById("rc-sound").click()); await sleep(200);
+ok("turned off, it says so, the choice is kept on the phone, and a step is silent", (await text("#rc-sound")) === "Sound is off. Turn it on" && (await page.evaluate(() => localStorage.getItem("dp-sound"))) === "off");
+await page.evaluate(() => document.getElementById("rc-sound").click()); await sleep(300);
+ok("turned on again, it plays a note to say so", (await text("#rc-sound")) === "Sound is on. Turn it off" && (await page.evaluate(() => window.__snd.notes)) === 3);
 v = await tap(4, 4);
 ok("a tap in the dark goes nowhere", v.at.r === 2 && v.at.c === 0 && /lantern/.test(await toastText()));
 v = await tap(2, 1); await sleep(300); v = await settle();
 ok("a tap on a lit square walks there", v.at.r === 2 && v.at.c === 1 && v.steps === 1);
+ok("and the step is heard: one footfall", (await page.evaluate(() => window.__snd.noise)) === 1);
+const heard = await page.evaluate(() => window.__snd.notes);
 v = await tap(2, 2); await sleep(400); v = await settle();
+ok("the glue has a sound of its own", (await page.evaluate(() => window.__snd.notes)) > heard && (await page.evaluate(() => window.__snd.noise)) >= 3);
 ok("glue: held fast, and the board says how many taps", v.glue === 30 && v.glueNow === 30 && /Stuck in glue: tap the maze 30 more times/.test(await text("#rn-fx")) && (await page.$$eval("#mz-svg text", (els) => els.some((e) => e.textContent === "TAP"))));
 await page.screenshot({ path: SH + "/4-glue.png" });
 const mid = await cell(3, 3);

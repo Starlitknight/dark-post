@@ -230,3 +230,5 @@
 .rs-chip { font-style: normal; padding: 4px 10px; border-radius: 12px; font-family: var(--label); font-weight: 700; font-size: 15px; letter-spacing: 0.06em; text-transform: uppercase; }
 .rs-chip.win { background: linear-gradient(150deg, #f1d69c, #cba563); color: #171511; }
 .rs-chip.lost { background: #5a1f18; color: #ffb39f; }
+
+.rc-sound { display: block; margin: 6px auto 0; font-size: 13px; color: #9aa39f; background: none; border: 0; text-decoration: underline; cursor: pointer; min-height: 40px; }
