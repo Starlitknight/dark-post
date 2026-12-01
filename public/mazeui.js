@@ -687,11 +687,34 @@
       if (el.rendered !== html) { el.innerHTML = html; el.rendered = html; }
     }
 
+    // ---- the race is over: the three fastest on their steps, the three who are out, and the whole order ----
+    function resultShow() {
+      const face = opts.face || (() => ""), rows = v.rows, mine = rows.find((r) => r.n === v.you);
+      const name = (n) => (n === v.you ? "You" : "Player " + n);
+      const fig = (n, cls) => '<span class="rs-fig ' + (cls || "") + '">' + (face(n) || '<b class="zr-num">' + n + "</b>") + "</span>";
+      const top = rows.filter((r) => r.prize), gone = rows.filter((r) => r.out);
+      const col = (r) => (r ? '<div class="rs-col p' + r.place + '"><em class="rs-coin">+' + r.prize + "</em>" + fig(r.n) + "<b>" + name(r.n) + "</b><i>" + clock(r.ms) + '</i><div class="rs-step">' + r.place + "</div></div>" : '<div class="rs-col none"></div>');
+      const podium = top.length ? '<div class="rs-podium" id="rs-podium">' + col(top[1]) + col(top[0]) + col(top[2]) + "</div>" : '<p class="zr-note">Nobody ran the whole maze, so no coins were won.</p>';
+      const what = (r) => (r.state === "done" ? clock(r.ms) : r.state === "ready" ? "Did not set off" : "Reached zone " + Math.min(v.total, r.zones + 1) + " of " + v.total);
+      const yours = !mine ? "" : '<div class="rs-you ' + (mine.out ? "bad" : mine.prize ? "good" : "") + '" id="rs-you"><span>Your result</span><b>' +
+        (mine.out ? "You are out of the game" : nth(mine.place).trim() ? "You came " + nth(mine.place).trim() : "You won the race") + "</b><p>" +
+        (mine.out ? "You were among the last three: " + nth(mine.place) + "of " + rows.length + ". " + (mine.state === "done" ? "Your time was " + clock(mine.ms) + "." : what(mine) + ".")
+          : (mine.state === "done" ? "Your time: " + clock(mine.ms) + "." : what(mine) + ".") + (mine.prize ? " You won " + mine.prize + (mine.prize === 1 ? " coin." : " coins.") : " You are through to the next game.")) + "</p></div>";
+      box.innerHTML = '<div class="tz rs" id="rc-result"><div class="tz-head"><i>' + TAG + "</i><h2>The race is over</h2></div>" + podium + yours +
+        (gone.length ? '<h3 class="zr-h bad">Out of the game</h3><div class="rs-gone" id="rs-gone">' + gone.map((r) => '<div class="rs-lost">' + fig(r.n, "dim") + "<b>" + name(r.n) + "</b><i>" + what(r) + "</i></div>").join("") + "</div>" : "") +
+        '<h3 class="zr-h">The whole order</h3><div class="rs-rows" id="rs-rows">' + rows.map((r) =>
+          '<div class="rs-row' + (r.n === v.you ? " me" : "") + (r.out ? " out" : "") + '"><b class="rs-place">' + r.place + "</b>" + fig(r.n, "small") + '<div class="rs-who"><b>' + name(r.n) + "</b><span>" + what(r) + "</span></div>" +
+          (r.prize ? '<em class="rs-chip win">+' + r.prize + "</em>" : r.out ? '<em class="rs-chip lost">Out</em>' : "") + "</div>").join("") + "</div>" +
+        '<div class="tz-go"><button type="button" class="btn" data-rn="quit">Back to the estate</button></div></div>';
+      if (opts.seen) opts.seen(v);
+    }
+
     // ---- the screens ----
     const rule = (icon, head, text) => '<div class="rc-rule"><svg viewBox="0 0 24 24" aria-hidden="true">' + icon + "</svg><p><b>" + head + "</b> " + text + "</p></div>";
     function paint() {
       if (dead) return;
       if (!v) { box.innerHTML = '<p class="mz-wait">Finding the maze…</p>'; return; }
+      if (v.state === "result") { resultShow(); return; }
       if (v.out) { box.innerHTML = '<div class="ts-head"><i>' + TAG + "</i><h2>The Labyrinth</h2><p>You are out of the game, so you do not run the maze.</p></div>"; return; }
       if (!v.state) { box.innerHTML = '<div class="ts-head"><i>' + TAG + "</i><h2>The Labyrinth</h2><p>The race has not begun. The Game Master will say when.</p></div>"; return; }
       if (v.state === "ready") {
@@ -889,7 +912,7 @@
     if (R.table && R.table.length) {
       const top = Math.max.apply(null, R.table.map((z) => z.avg).concat(1));
       versus += '<h3 class="zr-h">Every zone, the hardest first</h3><div class="zr-table" id="zr-table">' + R.table.map((z) => bar(z.n === opts.mine ? "me" : z.n === 0 ? "gm" : "", z.n === opts.mine ? "Your zone" : z.n ? who(z.n) + "’s zone" : "The Game Master’s zone", z.avg, top)).join("") + "</div>";
-    } else if (versus) versus += '<p class="zr-note" id="zr-locked">Every zone, side by side, opens here when you have run the whole maze yourself.</p>';
+    }
     const rows = through ? '<h3 class="zr-h">Who came through, slowest first</h3><div class="zr-rows" id="zr-rows">' + R.rows.map((r) =>
       '<div class="zr-row"><span class="zr-face">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="zr-who"><b>' + who(r.n) + "</b><span>" +
       (r.hits.length ? r.hits.map(icon).join("") : '<em class="zr-clean">No trap caught them</em>') + '</span></div><div class="zr-time"><b>' + clock(r.ms) + '</b><i><em style="width:' + Math.max(4, Math.round(r.ms / worst * 100)) + '%"></em></i></div></div>').join("") + "</div>"

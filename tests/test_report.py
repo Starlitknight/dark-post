@@ -123,7 +123,7 @@ def run_zone(n, expect_own=False):
 check("before the race is opened there is no report: the workshop is the workshop", "report" not in maze(1) and hall(1)["maze"]["report"] is False and hall(1)["maze"]["ran"] == 0 and gm()["race"]["byZone"] == [])
 hostrace({"on": True})
 r1 = rep(1)
-check("once the course is set, a builder is shown their zone as it is run, with nobody through it yet", r1 is not None and r1["i"] == 0 and r1["total"] == 17 and r1["runners"] == 15 and r1["rows"] == [] and r1["inside"] == 0 and r1["g"] == Z and [t["caught"] for t in r1["t"]] == [0, 0, 0, 0] and [t["k"] for t in r1["t"]] == ["glue", "pit", "decoy", "fog"] and r1["rank"] == 0 and r1["table"] is None)
+check("once the course is set, a builder is shown their zone as it is run, with nobody through it yet", r1 is not None and r1["i"] == 0 and r1["total"] == 17 and r1["runners"] == 15 and r1["rows"] == [] and r1["inside"] == 0 and r1["g"] == Z and [t["caught"] for t in r1["t"]] == [0, 0, 0, 0] and [t["k"] for t in r1["t"]] == ["glue", "pit", "decoy", "fog"] and r1["rank"] == 0 and r1["table"] == [])
 check("the hall says there is a report, and that nobody has come through", hall(1)["maze"]["report"] is True and hall(1)["maze"]["ran"] == 0)
 
 # ---- a runner comes through zone 1, by the glue, the pitfall and the decoy ----
@@ -156,7 +156,7 @@ r1, r2 = rep(1), rep(2)
 check("zone 2's builder is shown the runner, the spinner and the trapdoor", b["state"] == "gate" and len(r2["rows"]) == 1 and r2["rows"][0]["n"] == 5 and r2["rows"][0]["hits"] == ["spin", "door"] and [(t["k"], t["caught"]) for t in r2["t"]] == [("door", 1), ("spin", 1)] and r2["g"] == Z + "@04")
 check("zone 1 took longer on average, so it is the harder of the two", r1["rank"] == 1 and r1["of"] == 2 and r2["rank"] == 2 and r2["of"] == 2 and r1["othersAvg"] == r2["avg"] and r2["othersAvg"] == r1["avg"] and r1["avg"] > r2["avg"])
 check("a builder is told of their own zone only: nothing of another zone's hedges, traps or runners", zones[2] not in json.dumps(r1) and "door" not in json.dumps(r1) and "@04" not in json.dumps(r1) and set(r1) == {"i", "total", "runners", "inside", "g", "t", "rows", "avg", "sprung", "rank", "of", "othersAvg", "table"})
-check("and the table of every zone is kept back from a builder who has not run the maze", r1["table"] is None and r2["table"] is None and rep(5)["table"] is None)
+check("every builder is shown the table of the zones run so far, the hardest first: each zone's average and no more", [z["n"] for z in r1["table"]] == [1, 2] and r1["table"] == r2["table"] == rep(5)["table"] and r1["table"][0] == {"n": 1, "runs": 2, "avg": r1["avg"], "sprung": 4} and all(set(z) == {"n", "runs", "avg", "sprung"} for z in r1["table"]))
 
 # ---- a builder's own run through their own zone is no part of its record ----
 enter(1)
@@ -180,7 +180,7 @@ while b["state"] != "done":
 r5 = rep(5)
 check("a runner who has finished is shown every zone that has been run, the hardest first, the GM's among them", r5["table"] is not None and [z["avg"] for z in r5["table"]] == sorted((z["avg"] for z in r5["table"]), reverse=True) and {z["n"] for z in r5["table"]} == set(range(0, 17)) - {5} and all(set(z) == {"n", "runs", "avg", "sprung"} for z in r5["table"]))
 check("nobody else has come through the finisher's own zone, so its report has no row and no rank", r5["rows"] == [] and r5["rank"] == 0 and r5["i"] == 4)
-check("a builder still in the maze is still shown no table", rep(1)["table"] is None and rep(8)["table"] is None)
+check("a builder still in the maze is shown the same table", rep(1)["table"] == r5["table"] and rep(8)["table"] == r5["table"])
 
 # ---- sent back to the start, a runner leaves the reports ----
 hostrace({"reset": 8})

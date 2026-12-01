@@ -321,3 +321,8 @@ body.mz-open { overflow: hidden; }
 .g2-zrow.head span, .g2-zrow.head { font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: #9aa39f; }
 .g2-zrow.head span:first-child { text-align: left; }
 .g2-zrow.own b { color: #7fe0d2; }
+/* the end of the race */
+.g2-end { margin-top: 14px; padding-top: 12px; border-top: 1px solid #2a2a2a; }
+.g2-rrow.gone { opacity: 0.78; }
+.g2-won { font-style: normal; color: #f0cc6a; font-weight: 700; }
+.g2-gone { font-style: normal; color: #ff8a7a; font-weight: 700; }

@@ -950,13 +950,24 @@
     var r = a.race || { on: false, zones: 0, rows: [], started: 0, finished: 0 }, raceLink = location.origin + "/?go=race";
     var w = a.walk || { state: "" }; // the GM's own run of the maze
     var raceRow = function (x, i) {
-      var what = x.state === "done" ? "Finished" : x.state === "zone" ? "In zone " + (x.zones + 1) + " of " + r.zones + ", its clock running" : x.state === "gate" ? "At the gate after zone " + x.zones + " of " + r.zones : "Not set off yet";
+      var what = x.state === "done" ? "Finished" : x.state === "zone" ? (r.ended ? "Stopped in zone " + (x.zones + 1) + " of " + r.zones : "In zone " + (x.zones + 1) + " of " + r.zones + ", its clock running") : x.state === "gate" ? "At the gate after zone " + x.zones + " of " + r.zones : r.ended ? "Never set off" : "Not set off yet";
+      if (r.ended) return '<div class="g2-rrow ' + x.state + (x.out ? " gone" : x.prize ? " won" : "") + '"><b class="g2-rank">' + x.place + '</b><div class="g2-rmain"><b>' + esc(hwho(x.n)) + "</b><span>" + what +
+        (x.prize ? ' \u00b7 <em class="g2-won">won ' + x.prize + (x.prize === 1 ? " coin" : " coins") + "</em>" : "") + (x.out ? ' \u00b7 <em class="g2-gone">out of the game</em>' : "") + "</span></div>" +
+        '<i class="g2-rtime">' + (x.state === "ready" ? "" : testTime(x.ms)) + "</i></div>";
       return '<div class="g2-rrow ' + x.state + '"><b class="g2-rank">' + (x.state === "ready" ? "\u2013" : i + 1) + '</b><div class="g2-rmain"><b>' + esc(hwho(x.n)) + "</b><span>" + what +
         (x.state !== "ready" ? " \u00b7 " + x.hits + (x.hits === 1 ? " trap" : " traps") + " caught them \u00b7 " + esc(g2When(x.at)) + ' \u00b7 <button type="button" class="link quiet" data-race="reset" data-n="' + x.n + '">Send back to the start</button>' : "") + "</span></div>" +
         '<i class="g2-rtime">' + (x.state === "ready" ? "" : testTime(x.ms)) + "</i></div>";
     };
     var zoneRows = (r.byZone || []).filter(function (z) { return z.runs; }).sort(function (x, y) { return y.avg - x.avg || x.n - y.n; });
-    var raceBox = !gm ? "" : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>' + (r.on ? "The race is open." : "The race is closed.") + "</b> " +
+    // every zone's record so far, the hardest (the longest average time through) first. Each builder is shown theirs.
+    var zoneFold = !zoneRows.length ? "" : '<details class="archive" data-k="zonestats"><summary>How each zone is running (' + zoneRows.length + " run so far)</summary>" +
+      '<div class="g2-zstats"><div class="g2-zrow head"><span>Zone</span><span>Ran it</span><span>Average</span><span>Traps</span></div>' + zoneRows.map(function (z) {
+        return '<div class="g2-zrow' + (z.n === 0 ? " own" : "") + '"><b>' + esc(z.n ? hwho(z.n) : "The last zone \u00b7 yours") + "</b><span>" + z.runs + (z.inside ? " (+" + z.inside + " inside)" : "") + "</span><span>" + testTime(z.avg) + "</span><span>" + z.sprung + "</span></div>";
+      }).join("") + "</div></details>";
+    var endedBox = !r.ended ? "" : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>The race is over.</b> It ended ' + esc(g2When(r.ended)) + ". " + r.finished + " of " + r.rows.length + " ran the whole maze. The three fastest have their coins, and the last three are out of the game. Every player can see this order.</p>" +
+      ((r.tied || []).length ? '<p class="g2-walk warn">The race could not tell ' + r.tied.length + " runners apart at the cut (" + esc(r.tied.map(hwho).join(", ")) + "): between them it went by player number. If you judge it otherwise, send home or bring back by hand.</p>" : "") +
+      '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" + zoneFold + "</div>";
+    var raceBox = !gm ? "" : r.ended ? endedBox : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>' + (r.on ? "The race is open." : "The race is closed.") + "</b> " +
       (r.on ? r.started + " of " + r.rows.length + " have set off, and " + r.finished + (r.finished === 1 ? " has" : " have") + " finished."
         : r.zones ? "Nobody can go into a zone until you open it again. " + r.started + " of " + r.rows.length + " have set off, and their places are kept."
         : "No player can run the maze until you open it. Build and test your own zone first.") + "</p><p>" +
@@ -965,11 +976,9 @@
       (r.on ? '<p>The link for every player: <b>' + esc(raceLink) + '</b><br><button type="button" class="link" data-race="copy">Copy the link</button> \u00b7 <button type="button" class="link" data-race="msg">Copy a message to send</button> \u00b7 <button type="button" class="link quiet" data-race="close">Close the race</button></p>'
         : '<div class="row"><button type="button" class="btn" data-race="open">' + (r.zones ? "Open the race again" : "Open the race to players") + "</button></div>") +
       (r.zones ? '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" : "") +
-      // every zone's record so far, the hardest (the longest average time through) first. Each builder is shown their own.
-      (zoneRows.length ? '<details class="archive" data-k="zonestats"><summary>How each zone is running (' + zoneRows.length + " run so far)</summary>" +
-        '<div class="g2-zstats"><div class="g2-zrow head"><span>Zone</span><span>Ran it</span><span>Average</span><span>Traps</span></div>' + zoneRows.map(function (z) {
-          return '<div class="g2-zrow' + (z.n === 0 ? " own" : "") + '"><b>' + esc(z.n ? hwho(z.n) : "The last zone \u00b7 yours") + "</b><span>" + z.runs + (z.inside ? " (+" + z.inside + " inside)" : "") + "</span><span>" + testTime(z.avg) + "</span><span>" + z.sprung + "</span></div>";
-        }).join("") + "</div></details>" : "") + "</div>";
+      // the end: for good. The button says first exactly who is paid and who goes out.
+      (r.zones ? '<div class="g2-end"><p><b>When the running is done, end the race.</b> The three fastest finishers win 5, 3 and 1 coins, the last three in this order are out of the game, and every player is shown the result. It cannot be undone.</p><div class="row"><button type="button" class="btn stop" data-race="end">End the race</button></div></div>' : "") +
+      zoneFold + "</div>";
 
     var missing = by.part.concat(by.none);
     var out = (ready.length ? '<div class="g2-list">' + groups + "</div>" : '<p class="table-empty">No players yet.</p>') +
@@ -1017,6 +1026,17 @@
         if (rw === "open") { if (!window.confirm(r.zones ? "Open the race again? Runners go on from where they stopped." : "Open the race to every player now?\n\nThe course is set from the zones as they stand: " + inMaze + " players\u2019 zones and yours. The traps and the mazes are locked. Players can start running at once.")) return; body = { on: true }; }
         else if (rw === "close") { if (!window.confirm("Close the race? Nobody can go into a zone until you open it again. A runner who is inside a zone can still finish it." + (r.started ? "" : " Nobody has set off yet, so the course is let go and the zones can still be changed."))) return; body = { on: false }; }
         else if (rw === "reset") { if (!window.confirm("Send " + hwho(rn) + " back to the start? Their run so far is wiped: every zone, and their time.")) return; body = { reset: rn }; }
+        else if (rw === "end") {
+          // say exactly what it will do, from what the server says the order is right now
+          var vd = r.verdict || { prizes: {}, out: [], tied: [] }, running = r.rows.filter(function (x) { return x.state === "zone" || x.state === "gate"; }).length, idle = r.rows.filter(function (x) { return x.state === "ready"; }).length;
+          var winners = r.rows.filter(function (x) { return vd.prizes[x.n]; }).map(function (x) { return hwho(x.n) + " +" + vd.prizes[x.n]; });
+          var msg = "End the race now? This cannot be undone.\n\nWin coins: " + (winners.length ? winners.join(", ") : "nobody: no runner has finished") +
+            "\nOut of the game: " + (vd.out.length ? vd.out.map(hwho).join(", ") : "nobody") +
+            (running || idle ? "\n\n" + (running ? running + (running === 1 ? " runner is" : " runners are") + " still in the maze and will be stopped where they stand. " : "") + (idle ? idle + (idle === 1 ? " player has" : " players have") + " not set off. " : "") + "They are placed below everyone who finished, by how far they got." : "") +
+            (vd.tied.length ? "\n\nCareful: the race cannot tell " + vd.tied.length + " of them apart (" + vd.tied.map(hwho).join(", ") + "). Between them it goes by player number, which is no judgement." : "");
+          if (!window.confirm(msg)) return;
+          body = { end: true };
+        }
         else return;
         api("POST", "/api/host/race", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
         return;
