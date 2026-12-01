@@ -62,6 +62,14 @@ const TRAPS = { glue: 3, pit: 4, fog: 5, spin: 5, decoy: 6, door: 8 };
 const MAZE_DEALS = 12; // how many times a player may ask for a different layout for their zone
 // The GM builds the last zone of the maze and buys nothing: two of every trap are there to set.
 const GM_TRAPS = Object.keys(TRAPS).flatMap((k) => [k, k]);
+// The Game Master's zone as designed (tools/gm_zone.js): ten squares by ten where every player's is six, the way out
+// in the corner below the way in, the true way 38 squares long, and all twelve traps set. The GM may change it.
+const GM_ZONE = {
+  g: "0000000010101010100010111011100000101000011010101100111110001001001101001110100011100011100000100000@90",
+  t: [{ r: 5, c: 9, k: "decoy" }, { r: 0, c: 9, k: "decoy" }, { r: 1, c: 1, k: "glue" }, { r: 0, c: 7, k: "pit" }, { r: 4, c: 7, k: "fog" }, { r: 9, c: 8, k: "spin" },
+    { r: 7, c: 0, k: "door" }, { r: 6, c: 5, k: "door" }, { r: 5, c: 0, k: "fog" }, { r: 1, c: 5, k: "pit" }, { r: 3, c: 2, k: "spin" }, { r: 7, c: 5, k: "glue" }],
+};
+const gmDesign = () => ({ g: GM_ZONE.g, first: GM_ZONE.g, t: GM_ZONE.t.map((t) => ({ r: t.r, c: t.c, k: t.k })), made: Date.now(), at: 0, deals: 0 });
 const TRAPS_MAX = 40; // no real limit: coins are the limit. This only stops a runaway list.
 const rewardOf = (p) => PUZZLE_REWARDS[p.type] || PUZZLE_REWARD;
 // A deal: each player stakes this many coins and seals Cooperate (c) or Betray (b).
@@ -247,6 +255,14 @@ export class Game extends DurableObject {
       if (playing && this.mazeOpen() && !this.mazeLocked()) {
         this.sql.exec(`INSERT INTO messages (room, from_n, to_n, parent, body, at) VALUES ('board', ?, NULL, NULL, ?, ?)`, GM, WAY_OUT_NOTE, Date.now());
       }
+    }
+    // Decided once, 1 Dec 2026: the GM asked for his zone to be designed for him, larger and harder than the rest.
+    // The designed zone takes the place of whatever stood there, which is kept aside (maze:0:before) and not thrown
+    // away. If a race course is already set down, nothing is touched: runners may be on it.
+    if (this.get("gm_zone_big", "") === "" && !this.raceCourse()) {
+      this.set("gm_zone_big", "1");
+      const old = this.get("maze:0", "");
+      if (old) { this.set("maze:0:before", old); this.set("maze:0", JSON.stringify(gmDesign())); }
     }
     this.ctx = ctx;
     this.lastPost = new Map();
@@ -3152,7 +3168,7 @@ export class Game extends DurableObject {
     const z = this.mazeOf(inv.number);
     if (!z) return json({ error: "Your zone could not be made. Try again." }, 500);
     const traps = (Array.isArray(body.t) ? body.t : []).slice(0, 40).map((x) => ({ r: Number(x && x.r), c: Number(x && x.c), k: String((x && x.k) || "") }));
-    const wrong = MAZE.check(body.g, traps, this.trapsOf(inv.number));
+    const wrong = MAZE.check(body.g, traps, this.trapsOf(inv.number), MAZE.N); // a player's zone is six squares a side
     if (wrong) return json({ error: wrong }, 400);
     z.g = MAZE.str(MAZE.parse(body.g)); z.t = traps; z.at = Date.now(); // kept in one spelling, the way out included if it was moved
     this.set("maze:" + inv.number, JSON.stringify(z));
@@ -3200,12 +3216,7 @@ export class Game extends DurableObject {
   // every trap to set. No player is ever sent it.
   gmZone() {
     let z = this.mazeRaw(0);
-    if (!z) {
-      const g = this.mazeDeal(0, []);
-      if (!g) return null;
-      z = { g, first: g, t: [], made: Date.now(), at: 0, deals: 0 };
-      this.set("maze:0", JSON.stringify(z));
-    }
+    if (!z) { z = gmDesign(); this.set("maze:0", JSON.stringify(z)); } // it starts as the designed zone
     return z;
   }
   async hostZoneSave(request) {
@@ -3221,16 +3232,11 @@ export class Game extends DurableObject {
     return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });
   }
   // another hard layout from the stock; traps that still sit on open path stay set
+  // the GM asks for the designed zone back: its hedges, its way out and its twelve traps
   hostZoneNew() {
     if (this.raceCourse()) return json({ error: "The race course is set. Close the race before anyone starts, and your zone can be changed again." }, 409);
-    const z = this.gmZone();
-    if (!z) return json({ error: "The zone could not be made. Try again." }, 500);
-    const g = this.mazeDeal(0, z.t || []);
-    const G = MAZE.parse(g);
-    if (!G) return json({ error: "No new layout could be made. Try again." }, 500);
-    // a new layout has its way out on the right again, and no trap may sit on it
-    z.t = (z.t || []).filter((t) => !G[t.r][t.c] && !MAZE.isOut(t.r, t.c, G));
-    z.g = g; z.first = g; z.at = Date.now(); z.deals = (z.deals || 0) + 1;
+    const was = this.gmZone(), z = gmDesign();
+    z.made = was.made || z.made; z.at = Date.now(); z.deals = (was.deals || 0) + 1;
     this.set("maze:0", JSON.stringify(z));
     return json({ g: z.g, t: z.t, owned: GM_TRAPS, locked: false });
   }
@@ -3278,14 +3284,15 @@ export class Game extends DurableObject {
   raceLit(z, own, now) { return own ? 99 : now < z.fog ? MAZE.RUN.FOG_LIT : MAZE.RUN.LIT; }
   // the lantern shows every square within its reach of where the runner stands; what it has shown stays known
   raceSee(z, lit) {
-    const N = MAZE.N, seen = z.seen.split("");
+    const N = Math.round(Math.sqrt(z.seen.length)), seen = z.seen.split(""); // six squares a side, or ten
     for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (Math.hypot(r - z.pos[0], c - z.pos[1]) <= lit) seen[r * N + c] = "1";
     const next = seen.join(""), more = next !== z.seen;
     z.seen = next;
     return more;
   }
   raceZoneStart(me, cz, carry, now) {
-    const z = { from: now, pen: 0, pos: [MAZE.ENTRY, 0], trail: [], seen: "0".repeat(MAZE.N * MAZE.N), hit: [], glue: 0, glueAt: 0, pulled: 0, stuck: 0, fog: carry && carry.fog ? now + carry.fog : 0, spin: carry && carry.spin ? now + carry.spin : 0, steps: 0 };
+    const G = MAZE.parse(cz.g), start = MAZE.entry(G);
+    const z = { from: now, pen: 0, in: start, pos: [start, 0], trail: [], seen: "0".repeat(G.length * G.length), hit: [], glue: 0, glueAt: 0, pulled: 0, stuck: 0, fog: carry && carry.fog ? now + carry.fog : 0, spin: carry && carry.spin ? now + carry.spin : 0, steps: 0 };
     this.raceSee(z, this.raceLit(z, cz.n === me, now));
     return z;
   }
@@ -3301,7 +3308,7 @@ export class Game extends DurableObject {
     if (!run) return Object.assign(base, { state: "ready", own: course.findIndex((c) => c.n === me) + 1 });
     if (run.state === "done") return Object.assign(base, { state: "done", totalMs: run.bank, log: run.log });
     if (run.state === "gate") return Object.assign(base, { state: "gate", i: run.i, done: run.log[run.log.length - 1], totalMs: run.bank, last: run.i + 1 === total - 1 && course[total - 1].n === 0 });
-    const now = this.raceNow(), cz = course[run.i], z = run.z, G = MAZE.parse(cz.g), N = MAZE.N, own = cz.n === me, lit = this.raceLit(z, own, now);
+    const now = this.raceNow(), cz = course[run.i], z = run.z, G = MAZE.parse(cz.g), N = G.length, own = cz.n === me, lit = this.raceLit(z, own, now);
     if (this.raceSee(z, lit)) this.raceKeep(me, run); // the fog has lifted since they last asked
     const seen = (r, c) => own || z.seen[r * N + c] === "1";
     let g = "";
@@ -3365,7 +3372,7 @@ export class Game extends DurableObject {
     if (kind === "fog") { z.fog = now + R.FOG; return "A fog bomb. Your lantern shrinks for " + R.FOG / 1000 + " seconds."; }
     if (kind === "spin") { z.spin = now + R.SPIN; return "A spinner. Everything is upside down for " + R.SPIN / 1000 + " seconds."; }
     if (kind === "decoy") { z.pen += R.DECOY; return "A decoy exit. " + R.DECOY / 1000 + " seconds are added to your time."; }
-    if (kind === "door") { z.pos = [MAZE.ENTRY, 0]; z.trail = []; return "A trapdoor. Back to the start of this zone."; }
+    if (kind === "door") { z.pos = [z.in == null ? MAZE.ENTRY : z.in, 0]; z.trail = []; return "A trapdoor. Back to the start of this zone."; }
     return "";
   }
 
@@ -3376,9 +3383,9 @@ export class Game extends DurableObject {
     if (a.error) return a.error;
     const run = a.run;
     if (!run || run.state !== "zone") return json({ error: "You are not in a zone." }, 409);
-    const body = await readJson(request), tr = Number(body.r), tc = Number(body.c), N = MAZE.N;
+    const body = await readJson(request), tr = Number(body.r), tc = Number(body.c);
+    const now = this.raceNow(), cz = a.course[run.i], z = run.z, G = MAZE.parse(cz.g), N = G.length, own = cz.n === a.me;
     if (!Number.isInteger(tr) || !Number.isInteger(tc) || tr < 0 || tc < 0 || tr >= N || tc >= N) return json({ error: "That is not a square." }, 400);
-    const now = this.raceNow(), cz = a.course[run.i], z = run.z, G = MAZE.parse(cz.g), own = cz.n === a.me;
     if (z.glue > 0) return json({ error: "You are stuck in glue. Tap to pull free." }, 409);
     if (now < z.stuck) return json({ error: "Stuck in the pitfall for " + Math.ceil((z.stuck - now) / 1000) + " more seconds." }, 409);
     // the way there, only through open squares the lantern lights from where they stand

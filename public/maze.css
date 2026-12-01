@@ -59,6 +59,8 @@
 .mz-auto { display: block; margin: 0 auto; padding: 8px 10px; border: 0; background: none; color: #8f8a7c; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .mz-clock { display: flex; justify-content: space-between; align-items: center; font-family: var(--label); font-weight: 700; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: #c9a85a; }
 .mz-clock b { font-size: 28px; color: #f1ead6; letter-spacing: 0.04em; }
+.mz-mini { line-height: 0; transition: transform 0.5s ease; }
+.mz-mini svg { display: block; }
 #mz-walkbox .mz-row { margin-top: 10px; }
 .ts-maze { margin-top: 14px; }
 /* the GM's test run: what is slowing the runner, and the times at the end */

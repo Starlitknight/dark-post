@@ -154,26 +154,34 @@ await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]"
 await (await hp.$("#g2-box details[data-k=zones]")).screenshot({ path: SH + "/3-zones.png" });
 // ---- the GM's own zone: the last of the maze ----
 const act0 = await call("GET", "/api/host/activity", null, host);
-ok("the GM has a zone of their own, with two of every trap to set", !!act0.maze.gm && act0.maze.gm.g.length === 36 && act0.maze.gm.t.length === 0 && act0.maze.gm.supply.length === 12 && act0.maze.zones.every((z) => z.g !== act0.maze.gm.g));
+ok("the GM has a zone of their own: designed, ten squares by ten, with all twelve traps set", !!act0.maze.gm && act0.maze.gm.g.length === 103 && act0.maze.gm.g.endsWith("@90") && act0.maze.gm.t.length === 12 && act0.maze.gm.supply.length === 12 && act0.maze.zones.every((z) => z.g !== act0.maze.gm.g));
 ok("no player is sent it", !JSON.stringify(await call("GET", "/api/hall", null, seat(at(1)))).includes(act0.maze.gm.g) && (await call("GET", "/api/maze", null, seat(at(1)))).g !== act0.maze.gm.g);
-const sq = (r, c) => hp.evaluate((r, c) => { const b = document.querySelector("#mz-mount #mz-svg").getBoundingClientRect(); const VB = { x: -24, y: -38, w: 408, h: 422 }; return { x: b.left + (c * 60 + 30 - VB.x) / VB.w * b.width, y: b.top + (r * 60 + 30 - 7 - VB.y) / VB.h * b.height }; }, r, c);
+const sq = (r, c) => hp.evaluate((r, c) => { const b = document.querySelector("#mz-mount #mz-svg").getBoundingClientRect(); const v = document.querySelector("#mz-mount #mz-svg").viewBox.baseVal, VB = { x: v.x, y: v.y, w: v.width, h: v.height }; return { x: b.left + (c * 60 + 30 - VB.x) / VB.w * b.width, y: b.top + (r * 60 + 30 - 7 - VB.y) / VB.h * b.height }; }, r, c);
 const tapSq = async (r, c) => { const pt = await sq(r, c); await hp.touchscreen.tap(pt.x, pt.y); await sleep(300); };
 const over = () => hp.evaluate(() => { const o = document.getElementById("mz-over"); return !!o && !o.hidden; });
 await hp.evaluate(() => document.querySelector('#g2-box [data-gm="edit"]').click()); await sleep(900);
-ok("Build your zone opens the builder over the console, in words for the GM", (await over()) && (await hp.$eval("#mz-mount .ts-head h2", (e) => e.textContent)) === "Build the last zone" && /sixteenth zone/.test(await hp.$eval("#mz-mount .ts-head p", (e) => e.textContent)));
+ok("Build your zone opens the builder over the console, in words for the GM", (await over()) && (await hp.$eval("#mz-mount .ts-head h2", (e) => e.textContent)) === "Build the last zone" && /ten squares by ten/.test(await hp.$eval("#mz-mount .ts-head p", (e) => e.textContent)));
 await hp.evaluate(() => document.querySelector('#mz-mount [data-mz="trap"]').click()); await sleep(300);
-ok("all six traps are there, two of each, with nothing to buy", (await hp.$$eval("#mz-mount .mz-item", (els) => els.map((e) => e.querySelector("span").textContent).join("|"))) === Array(6).fill("2 to set").join("|") && !(await hp.$("#mz-mount .mz-shop")));
+ok("all six traps are there, every one already set, with nothing to buy", (await hp.$$eval("#mz-mount .mz-item", (els) => els.map((e) => e.querySelector("span").textContent).join("|"))) === Array(6).fill("all set").join("|") && !(await hp.$("#mz-mount .mz-shop")));
+ok("the builder shows the whole of the big zone at once", (await hp.$eval("#mz-mount #mz-svg", (e) => e.getAttribute("viewBox"))) === "-24 -38 648 662" && /10 by 10/.test(await hp.$eval("#mz-mount #mz-svg", (e) => e.getAttribute("aria-label"))) && (await hp.$$('#mz-mount #mz-svg svg[viewBox="0 0 44 44"]')).length === 12);
 const way = await hp.evaluate((g) => window.MAZE.route(window.MAZE.parse(g)), act0.maze.gm.g);
-await hp.evaluate(() => document.querySelector('#mz-mount .mz-item[data-k="pit"]').click()); await sleep(200);
+await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
+const pit0 = act0.maze.gm.t.find((t) => t.k === "pit");
+await tapSq(pit0.r, pit0.c); // a finger on a set trap picks it up
+ok("tapping a trap on the big board picks that one up", (await hp.$eval('#mz-mount .mz-item[data-k="pit"] span', (e) => e.textContent)) === "1 to set" && (await hp.$$('#mz-mount #mz-svg svg[viewBox="0 0 44 44"]')).length === 11);
 await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
 await tapSq(way[2][0], way[2][1]); await sleep(1300);
 let gmNow = (await call("GET", "/api/host/activity", null, host)).maze.gm;
-ok("a trap the GM sets is saved on the server", gmNow.t.length === 1 && gmNow.t[0].k === "pit" && gmNow.t[0].r === way[2][0] && gmNow.t[0].c === way[2][1]);
+ok("a trap the GM moves is saved on the server", gmNow.t.length === 12 && gmNow.t.filter((t) => t.k === "pit").some((t) => t.r === way[2][0] && t.c === way[2][1]) && !gmNow.t.some((t) => t.r === pit0.r && t.c === pit0.c));
 ok("and the GM cannot set more than two of a kind", (await call("POST", "/api/host/maze/zone", { g: gmNow.g, t: [0, 1, 2].map((i) => ({ r: way[i + 1][0], c: way[i + 1][1], k: "door" })) }, host)).http === 400);
 await hp.evaluate(() => window.scrollTo(0, 0)); await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(300);
 await hp.screenshot({ path: SH + "/6-gm-zone.png" });
+ok("the button under the board offers the designed zone back", (await hp.$eval('#mz-mount [data-mz="auto"]', (e) => e.textContent)) === "Put the designed zone back");
+await hp.evaluate(() => document.querySelector('#mz-mount [data-mz="auto"]').click()); await sleep(1500);
+gmNow = (await call("GET", "/api/host/activity", null, host)).maze.gm;
+ok("and it comes back as designed, traps and all", gmNow.g === act0.maze.gm.g && JSON.stringify(gmNow.t) === JSON.stringify(act0.maze.gm.t) && (await hp.$$('#mz-mount #mz-svg svg[viewBox="0 0 44 44"]')).length === 12);
 await hp.evaluate(() => document.getElementById("mz-close").click()); await sleep(1500);
-ok("Back returns to the console, which now counts the trap", !(await over()) && /It has 1 trap set/.test(await hp.$eval("#g2-box .g2-test", (e) => e.innerText)));
+ok("Back returns to the console, which counts the traps", !(await over()) && /It has 12 traps set/.test(await hp.$eval("#g2-box .g2-test", (e) => e.innerText)));
 
 // ---- walking the maze as a test ----
 const act1 = await call("GET", "/api/host/activity", null, host);
@@ -182,7 +190,7 @@ ok("Walk the whole maze opens at zone 1 of 16: Player 1's zone", (await over()) 
 const run = () => hp.evaluate(() => window.DP_MZVIEW.state());
 const shown = () => hp.$$eval('#mz-mount #mz-svg svg[viewBox="0 0 44 44"]', (els) => els.length);
 const z1 = act1.maze.zones.find((z) => z.n === 1);
-ok("the runner starts at the way in, in the dark, with every trap hidden", JSON.stringify((await run()).me) === '{"r":2,"c":0}' && (await shown()) === 0 && (await hp.$$("#mz-mount #mz-svg #mz-lm")).length === 1);
+ok("the runner starts at the way in, in the dark, with every trap hidden", JSON.stringify((await run()).me) === '{"r":2,"c":0}' && (await hp.$eval("#mz-mini", (e) => e.hidden)) && (await hp.$eval("#mz-mount #mz-svg", (e) => e.getAttribute("viewBox"))) === "-24 -38 408 422" && (await shown()) === 0 && (await hp.$$("#mz-mount #mz-svg #mz-lm")).length === 1);
 await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
 await hp.screenshot({ path: SH + "/7-test-run.png" });
 await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="reveal"]').click()); await sleep(300);
@@ -199,7 +207,7 @@ const stepTo = async (tr, tc, stopAtTrap) => {
     const next = await hp.evaluate((g, me, tr, tc) => {
       const G = window.MAZE.parse(g), key = (r, c) => r + "," + c, prev = {}, q = [[me.r, me.c]], seen = new Set([key(me.r, me.c)]);
       while (q.length) { const [r, c] = q.shift(); if (r === tr && c === tc) { let k = key(r, c), last = k; while (prev[k] && prev[k] !== key(me.r, me.c)) { k = prev[k]; } return (prev[k] ? k : last).split(",").map(Number); }
-        for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const R = r + dr, C = c + dc; if (R >= 0 && C >= 0 && R < 6 && C < 6 && !G[R][C] && !seen.has(key(R, C))) { seen.add(key(R, C)); prev[key(R, C)] = key(r, c); q.push([R, C]); } } }
+        for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const R = r + dr, C = c + dc; if (R >= 0 && C >= 0 && R < G.length && C < G.length && !G[R][C] && !seen.has(key(R, C))) { seen.add(key(R, C)); prev[key(R, C)] = key(r, c); q.push([R, C]); } } }
       return null;
     }, st.g, st.me, tr, tc);
     if (!next) return st;
@@ -255,6 +263,20 @@ st = await walkOut(); await sleep(1100);
 tzText = await tz();
 ok("before the last zone the gate says so: the Game Master's, and the hardest", st.between && /Zone 15 complete/i.test(tzText) && /the last zone is the Game Master.s, and the hardest/.test(tzText) && (await hp.$$eval("#rn-through .tz-go button", (els) => els[0].textContent)) === "Continue to the last zone" && (await hp.$$("#rn-through .tz-track path.tz-next")).length === 1);
 await hp.evaluate(() => document.querySelector('#rn-through [data-rn="next"]').click()); await sleep(400);
+// ---- the last zone is the big one: a window on it that follows the runner, and a small map ----
+const box = () => hp.$eval("#mz-mount #mz-svg", (e) => e.getAttribute("viewBox"));
+st = await run();
+ok("the GM's zone is ten squares a side: the runner starts at its way in, and sees six squares of it", st.zone === 15 && JSON.stringify(st.me) === '{"r":4,"c":0}' && st.g.length === 103 && (await box()) === "-24 52 408 422");
+ok("a small map beside the clock shows where they are in it", !(await hp.$eval("#mz-mini", (e) => e.hidden)) && (await hp.$eval("#mz-mini svg circle", (e) => e.getAttribute("cx") + "," + e.getAttribute("cy"))) === "3,27" && (await hp.$eval("#mz-mini svg", (e) => e.getAttribute("aria-label"))) === "Where you are in this zone");
+await hp.evaluate(() => document.querySelector("#mz-mount .mz-board").scrollIntoView({ block: "center" })); await sleep(300);
+await hp.screenshot({ path: SH + "/9b-big-zone-start.png" });
+await tapSq(3, 0); await sleep(500);
+ok("a finger on the picture walks to the square under it", JSON.stringify((await run()).me) === '{"r":3,"c":0}');
+st = await stepTo(0, 5, false);
+ok("the picture follows the runner across the zone, and the small map with it", JSON.stringify(st.me) === '{"r":0,"c":5}' && (await box()) === "126 -38 408 422" && (await hp.$eval("#mz-mini svg circle", (e) => e.getAttribute("cx") + "," + e.getAttribute("cy"))) === "33,3" && st.hits >= 1);
+await tapSq(0, 6); await sleep(500);
+ok("a tap still lands on the right square when the picture has moved", JSON.stringify((await run()).me) === '{"r":0,"c":6}');
+await hp.screenshot({ path: SH + "/9c-big-zone-moved.png" });
 await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="skip"]').click()); await sleep(300);
 st = await run();
 ok("zones can be skipped; after the last one the times are shown, zone by zone, the GM's own last", st.done && st.log.length === 16 && (await hp.$$("#rn-done .rn-table tbody tr")).length === 16 && /^Through in /.test(await hp.$eval("#rn-done h2", (e) => e.textContent)) && /Pitfall/.test(await hp.$eval("#rn-done .rn-table tbody tr", (e) => e.innerText)) && /Your zone, the last/.test(await hp.$eval("#rn-done .rn-table tbody tr:last-child", (e) => e.innerText)));
@@ -294,7 +316,7 @@ ok("the thirtieth frees them", st.glue === 0 && !/glue/i.test(await hp.$eval("#r
 for (const q of [[3, 2], [4, 2], [4, 3], [4, 4], [4, 5]]) await go(q[0], q[1]);
 st = await run();
 const dzText = await hp.$eval("#rn-decoy", (e) => (e.hidden ? "" : e.innerText.replace(/\s+/g, " ")));
-ok("the decoy: a screen says the runner has been decoyed, by whom, and that it cost 5 seconds", st.decoyed && st.penalty === 5000 && !st.done && /A false way out · set by Player 14 YOU HAVE BEEN DECOYED/i.test(dzText) && /Added to your time \+0:05\.0/i.test(dzText) && /Keep looking/i.test(dzText) && (await hp.$eval("#rn-play", (e) => e.hidden)));
+ok("the decoy: a screen says the runner has been decoyed, by whom, and that it cost 30 seconds", st.decoyed && st.penalty === 30000 && !st.done && /A false way out · set by Player 14 YOU HAVE BEEN DECOYED/i.test(dzText) && /Added to your time \+0:30\.0/i.test(dzText) && /Keep looking/i.test(dzText) && (await hp.$eval("#rn-play", (e) => e.hidden)));
 await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(700);
 await hp.screenshot({ path: SH + "/11-decoyed.png" });
 await hp.evaluate(() => document.querySelector('#rn-decoy [data-rn="back"]').click()); await sleep(300);

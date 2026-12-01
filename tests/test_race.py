@@ -65,13 +65,15 @@ def buy(n, kinds):
 
 def way(g):
     """The true way through a zone, square by square, as the GM (who sees every zone) can work it out."""
-    grid, out = g[:36], ((int(g[37]), int(g[38])) if len(g) > 36 else (3, 5))
-    prev, q = {(2, 0): None}, deque([(2, 0)])
+    N = 10 if len(g) >= 100 else 6  # the GM's zone is ten squares a side
+    start = (N // 2 - 1, 0)
+    grid, out = g[:N * N], ((int(g[N * N + 1]), int(g[N * N + 2])) if len(g) > N * N else (start[0] + 1, N - 1))
+    prev, q = {start: None}, deque([start])
     while q:
         r, c = q.popleft()
         if (r, c) == out:
             path = []
-            while (r, c) != (2, 0):
+            while (r, c) != start:
                 path.append((r, c)); r, c = prev[(r, c)]
             return path[::-1]
         for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):
@@ -92,6 +94,10 @@ z5 = call("GET", "/api/maze", cookies=seat(by[5]))[1]
 w5 = way(z5["g"])
 s5 = call("POST", "/api/maze", {"g": z5["g"], "t": [{"r": w5[1][0], "c": w5[1][1], "k": "pit"}]}, seat(by[5]))
 check("three zones are set up with traps on the way", s1[0] == 200 and s2[0] == 200 and s5[0] == 200 and s2[1]["g"] == Z + "@04")
+big = gm()["maze"]["gm"]
+check("the GM's zone starts as the designed one: ten squares by ten, the way out in the corner, twelve traps set", len(big["g"]) == 103 and big["g"].endswith("@90") and len(big["t"]) == 12)
+s3 = call("POST", "/api/maze", {"g": big["g"], "t": []}, seat(by[3]))
+check("a player's zone is still six squares a side: a ten is refused", s3[0] == 400 and len(call("GET", "/api/maze", cookies=seat(by[3]))[1]["g"]) in (36, 39))
 
 # before the GM opens it there is no race
 s, b, _ = race(5)
@@ -110,7 +116,7 @@ check("the GM's own zone cannot change once the course is set", call("POST", "/a
 s, b, _ = hostrace({"on": False})
 check("closed before anyone sets off, the course is let go", b["on"] is False and b["zones"] == 0 and b["frozen"] == 0 and race(5)[1] == {"on": False})
 gz = call("POST", "/api/host/maze/zone/new", {}, host)
-check("so the GM can still change their zone", gz[0] == 200 and len(gz[1]["g"]) == 36)
+check("so the GM can still change their zone: asked for, the designed zone is put back, ten squares by ten with its twelve traps", gz[0] == 200 and len(gz[1]["g"]) == 103 and gz[1]["g"].endswith("@90") and len(gz[1]["t"]) == 12 and sorted(t["k"] for t in gz[1]["t"]) == sorted(["glue", "pit", "fog", "spin", "decoy", "door"] * 2))
 b = hostrace({"on": True})[1]
 zones = {z["n"]: z["g"] for z in gm()["maze"]["zones"]}
 zones[0] = gm()["maze"]["gm"]["g"]
@@ -154,10 +160,10 @@ check("after twenty seconds they walk on", s == 200 and b["me"] == {"r": 4, "c":
 check("two ways out are in the light now, and nothing says which is false", sorted(b["gates"]) == [[3, 5], [5, 4]] and "decoy" not in json.dumps(b))
 before = b["zoneMs"]
 s, b, _ = step(5, 5, 4)
-check("the false one costs five seconds, and is a way out no longer", s == 200 and b["sprung"] == "decoy" and b["state"] == "zone" and before + 5000 <= b["zoneMs"] < before + 7000 and "5 seconds" in b["said"] and b["gates"] == [[3, 5]] and {"r": 5, "c": 4, "k": "decoy", "faint": True} in b["traps"])
+check("the false one costs thirty seconds, and is a way out no longer", s == 200 and b["sprung"] == "decoy" and b["state"] == "zone" and before + 30000 <= b["zoneMs"] < before + 32000 and "30 seconds" in b["said"] and b["gates"] == [[3, 5]] and {"r": 5, "c": 4, "k": "decoy", "faint": True} in b["traps"])
 step(5, 4, 4); step(5, 4, 5)
 s, b, _ = step(5, 3, 5)
-check("the real way out: zone 1 is done, with its time and the traps that caught them", s == 200 and b["state"] == "gate" and b["i"] == 0 and b["done"]["n"] == 1 and b["done"]["hits"] == ["glue", "pit", "decoy"] and b["done"]["steps"] == 10 and b["done"]["ms"] >= 5000 + 20500 + 4000 and b["totalMs"] == b["done"]["ms"] and b["last"] is False)
+check("the real way out: zone 1 is done, with its time and the traps that caught them", s == 200 and b["state"] == "gate" and b["i"] == 0 and b["done"]["n"] == 1 and b["done"]["hits"] == ["glue", "pit", "decoy"] and b["done"]["steps"] == 10 and b["done"]["ms"] >= 30000 + 20500 + 4000 and b["totalMs"] == b["done"]["ms"] and b["last"] is False)
 gate = b["totalMs"]
 later(100000)
 s, b, _ = race(5)
@@ -215,9 +221,26 @@ check("their own trap does not catch them", s == 200 and b["sprung"] == "" and b
 b = run_zone(5)
 check("through their own zone with no trap sprung", b["state"] == "gate" and b["done"]["n"] == 5 and b["done"]["hits"] == [])
 
-# to the end
-while b["state"] == "gate":
-    last = b["last"]; b = enter(5)[1]; b = run_zone(5)
+# to the last zone
+while b["state"] == "gate" and not b["last"]:
+    b = enter(5)[1]; b = run_zone(5)
+last = b["last"]
+
+# the GM's zone: ten squares by ten, and the same rules
+GZ = zones[0][:100]
+s, b, _ = enter(5)
+shown = "".join(GZ[r * 10 + c] if lit(r, c, (4, 0)) else "1" for r in range(10) for c in range(10))
+check("the GM's zone is ten squares a side: the runner starts at its way in, and is told only what the lantern lights", s == 200 and b["owner"] == 0 and b["me"] == {"r": 4, "c": 0} and len(b["g"]) == 100 and b["g"] == shown and b["gates"] == [] and b["traps"] == [])
+check("a far square of it is beyond the lantern, not off the zone", step(5, 9, 9)[0] == 400 and "lantern" in step(5, 9, 9)[1]["error"] and step(5, 10, 0)[0] == 400 and "lantern" not in step(5, 10, 0)[1]["error"])
+s, b, _ = step(5, 5, 0)
+check("a wrong first turn walks into fog", s == 200 and b["sprung"] == "fog" and b["lit"] == 1 and b["fog"] > 30000)
+step(5, 5, 1); step(5, 6, 1); step(5, 7, 1)
+s, b, _ = step(5, 7, 0)
+check("and at its end a trapdoor drops them back at the way in of this zone, row four", s == 200 and b["sprung"] == "door" and b["me"] == {"r": 4, "c": 0} and b["i"] == 16 and b["trail"] == [])
+gway = way(zones[0])
+check("the true way through it is 37 steps long, where a player's zone is a dozen or so", len(gway) == 37 and gway[-1] == (9, 0) and max(len(way(zones[n])) for n in range(1, 17)) < 30)
+b = run_zone(5)
+check("its true way has glue, a pitfall, fog and a spinner on it, which nobody escapes", b["state"] == "done" and b["log"][-1]["hits"] == ["fog", "door", "glue", "pit", "fog", "spin"] and b["log"][-1]["steps"] == 5 + 37)
 check("the last zone is the GM's, and the gate before it said so", last is True and b["state"] == "done" and len(b["log"]) == 17 and b["log"][-1]["n"] == 0 and [l["n"] for l in b["log"][:16]] == list(range(1, 17)))
 check("the whole time is the sum of the zones", b["totalMs"] == sum(l["ms"] for l in b["log"]) and race(5)[1]["state"] == "done" and hall(5)["race"]["state"] == "done")
 check("a finished runner cannot run again", enter(5)[0] == 409 and step(5, 2, 1)[0] == 409)
@@ -229,7 +252,7 @@ check("a zone's time is counted by the server, from going in to coming out", b["
 enter(6)
 r = gm()["race"]
 order = [(x["n"], x["state"], x["zones"]) for x in r["rows"][:4]]
-check("the GM sees every runner: the finished first, then the furthest through, then those yet to start", r["started"] == 3 and r["finished"] == 1 and order[0] == (5, "done", 17) and order[1] == (8, "gate", 1) and order[2] == (6, "zone", 0) and order[3][1] == "ready" and r["rows"][0]["ms"] == b["totalMs"] * 0 + race(5)[1]["totalMs"] and r["rows"][0]["hits"] == 5)
+check("the GM sees every runner: the finished first, then the furthest through, then those yet to start", r["started"] == 3 and r["finished"] == 1 and order[0] == (5, "done", 17) and order[1] == (8, "gate", 1) and order[2] == (6, "zone", 0) and order[3][1] == "ready" and r["rows"][0]["ms"] == b["totalMs"] * 0 + race(5)[1]["totalMs"] and r["rows"][0]["hits"] == 11)
 check("another player is told nothing of anyone's run", hall(9)["race"] == {"on": True, "state": "ready", "zone": 0, "total": 17} and "totalMs" not in json.dumps(hall(9)))
 
 # the GM closes it: nobody goes into a zone, but a zone begun can be finished

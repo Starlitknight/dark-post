@@ -2,7 +2,7 @@
 // The prices here are for show; the server keeps its own list and charges from that.
 (function (root) {
   var GLUE_TAPS = 30; // how many taps it takes to pull free of the glue
-  var DECOY_SECS = 5; // what a decoy exit adds to a runner's time (the run itself goes by MAZE.RUN.DECOY)
+  var DECOY_SECS = 30; // what a decoy exit adds to a runner's time (the run itself goes by MAZE.RUN.DECOY)
   var LIST = [
     { k: "glue", name: "Glue", price: 3, what: "An opponent who steps in it is stuck fast. They must tap " + GLUE_TAPS + " times to pull free." },
     { k: "pit", name: "Pitfall", price: 4, what: "An opponent falls in and is stuck for 20 seconds." },

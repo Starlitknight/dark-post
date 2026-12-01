@@ -884,7 +884,9 @@
         fresh: function () { return api("POST", "/api/host/maze/zone/new", {}); },
         words: {
           title: "Build the last zone",
-          intro: "This is the sixteenth zone, the one every runner meets last. Make it the hardest. Change the hedges as you like, then set your traps: you have two of each, and they cost nothing. No player is shown this.",
+          intro: "This is the last zone, the one every runner meets after all the others. It is ten squares by ten where every player's is six, and it is already designed and trapped. Change anything you like: hedges, the way out, and the traps (two of each, and they cost nothing). No player is shown this.",
+          auto: "Put the designed zone back",
+          dealt: "The designed zone is back, with its twelve traps.",
           saved: "Saved. This is the zone runners will meet last.",
         },
       });

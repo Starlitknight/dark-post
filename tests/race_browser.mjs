@@ -44,7 +44,7 @@ const text = (sel) => page.$eval(sel, (e) => e.innerText.replace(/\s+/g, " ")).c
 const toastText = () => page.evaluate(() => { const t = document.querySelector(".toast"); return t ? t.textContent : ""; });
 const view = () => page.evaluate(() => window.DP_RACEVIEW && window.DP_RACEVIEW.state());
 const settle = async () => { for (let i = 0; i < 40; i++) { const v = await view(); if (v && !v.busy) return v; await sleep(100); } return view(); };
-const cell = (r, c) => page.evaluate((r, c) => { const b = document.getElementById("mz-svg").getBoundingClientRect(); const VB = { x: -24, y: -38, w: 408, h: 422 }; return { x: b.left + (c * 60 + 30 - VB.x) / VB.w * b.width, y: b.top + (r * 60 + 30 - 7 - VB.y) / VB.h * b.height }; }, r, c);
+const cell = (r, c) => page.evaluate((r, c) => { const b = document.getElementById("mz-svg").getBoundingClientRect(); const q = document.getElementById("mz-svg").viewBox.baseVal, VB = { x: q.x, y: q.y, w: q.width, h: q.height }; return { x: b.left + (c * 60 + 30 - VB.x) / VB.w * b.width, y: b.top + (r * 60 + 30 - 7 - VB.y) / VB.h * b.height }; }, r, c);
 const tap = async (r, c) => { const p = await cell(r, c); await page.touchscreen.tap(p.x, p.y); await sleep(120); return settle(); };
 const board = () => page.evaluate(() => document.querySelector(".mz-board").scrollIntoView({ block: "center" }));
 const outs = () => page.$$eval("#mz-svg text", (els) => els.filter((e) => e.textContent === "OUT").length);
@@ -63,7 +63,7 @@ await hp.setViewport(phone);
 await hp.setCookie({ name: "dp_host", value: host.Cookie.split("=")[1], url: BASE });
 await hp.goto(BASE + "/host", { waitUntil: "networkidle0" }); await sleep(2500);
 let rb = await hp.$eval("#g2-race", (e) => e.innerText.replace(/\s+/g, " "));
-ok("the console says the race is closed until the GM opens it, and what opening does", /The race is closed\. No player can run the maze until you open it\. Build and test your own zone first\./.test(rb) && /16 players. zones and yours, which has no traps yet/.test(rb) && /The traps and the mazes are locked with it/.test(rb) && /Open the race to players/i.test(rb));
+ok("the console says the race is closed until the GM opens it, and what opening does", /The race is closed\. No player can run the maze until you open it\. Build and test your own zone first\./.test(rb) && /16 players. zones and yours, which has 12 traps/.test(rb) && /The traps and the mazes are locked with it/.test(rb) && /Open the race to players/i.test(rb));
 await hp.evaluate(() => document.getElementById("g2-race").scrollIntoView({ block: "center" })); await sleep(300);
 await hp.screenshot({ path: SH + "/1-console-closed.png" });
 await hp.evaluate(() => document.querySelector('#g2-race [data-race="open"]').click()); await sleep(1800);
@@ -116,12 +116,12 @@ ok("two ways out are in the light, drawn alike", v.gates.length === 2 && (await 
 await page.screenshot({ path: SH + "/5-two-ways-out.png" });
 v = await tap(5, 4); await sleep(500); v = await settle();
 let dz = await text("#rc-decoy");
-ok("the false one: a screen says they have been decoyed, by whom, and what it cost", v.decoyed === true && v.state === "zone" && /A false way out · set by Player 1 YOU HAVE BEEN DECOYED/i.test(dz) && /Added to your time \+0:05\.0/i.test(dz) && /That was not the way out\. The real one is somewhere else in this zone\./.test(dz) && /Keep looking/i.test(dz) && /The clock is still running\./.test(dz) && (await page.$eval("#rc-play", (e) => e.hidden)));
-ok("its picture: the gate walled up, their own figure before it, and +5 stamped on it", !!(await page.$("#rc-decoy .dz-art .dz-face")) && !!(await page.$("#rc-decoy .dz-art .dz-hero svg")) && /^OUT .*\+5 SECONDS$/.test(await page.$$eval("#rc-decoy .dz-art text", (els) => els.map((e) => e.textContent).join(" "))));
+ok("the false one: a screen says they have been decoyed, by whom, and what it cost", v.decoyed === true && v.state === "zone" && /A false way out · set by Player 1 YOU HAVE BEEN DECOYED/i.test(dz) && /Added to your time \+0:30\.0/i.test(dz) && /That was not the way out\. The real one is somewhere else in this zone\./.test(dz) && /Keep looking/i.test(dz) && /The clock is still running\./.test(dz) && (await page.$eval("#rc-play", (e) => e.hidden)));
+ok("its picture: the gate walled up, their own figure before it, and +30 stamped on it", !!(await page.$("#rc-decoy .dz-art .dz-face")) && !!(await page.$("#rc-decoy .dz-art .dz-hero svg")) && /^OUT .*\+30 SECONDS$/.test(await page.$$eval("#rc-decoy .dz-art text", (els) => els.map((e) => e.textContent).join(" "))));
 await page.evaluate(() => { document.querySelector(".page").scrollTop = 0; }); await sleep(700);
 await page.screenshot({ path: SH + "/5b-decoyed.png" });
 const zc = (await view()).ms; await sleep(600);
-ok("the shop's card for the decoy says the same number as the run uses", await page.evaluate(() => window.DP_TRAPS.find("decoy").what.includes("loses " + window.MAZE.RUN.DECOY / 1000 + " seconds") && window.MAZE.RUN.DECOY === 5000 && window.DP_TRAPS.GLUE_TAPS === window.MAZE.RUN.GLUE));
+ok("the shop's card for the decoy says the same number as the run uses", await page.evaluate(() => window.DP_TRAPS.find("decoy").what.includes("loses " + window.MAZE.RUN.DECOY / 1000 + " seconds") && window.MAZE.RUN.DECOY === 30000 && window.DP_TRAPS.GLUE_TAPS === window.MAZE.RUN.GLUE));
 ok("the clock runs on behind it, and the maze cannot be walked from here", (await view()).ms > zc && (await page.evaluate(() => { window.DP_RACEVIEW.walkTo(4, 4); return window.DP_RACEVIEW.state().at.r; })) === 5);
 await page.evaluate(() => document.querySelector('#rc-decoy [data-rn="back"]').click()); await sleep(400);
 v = await settle();
@@ -132,7 +132,7 @@ await tap(3, 5); await sleep(1900);
 v = await view();
 t = await text("#rn-through");
 ok("through the real one: the gate, with this zone's time, the total and the traps that caught them", v.state === "gate" && /Player 1.s zone ZONE 1 COMPLETE/i.test(t) && /This zone \d+:\d\d\.\d Total time \d+:\d\d\.\d/i.test(t) && /The traps that caught you/i.test(t) && /Glue/.test(t) && /Pitfall/.test(t) && /Decoy exit/.test(t) && /1 of 17 zones done/.test(t) && (await page.$$("#rn-through .tz-hits .trap-art")).length === 3);
-ok("this zone's time has the pit and the decoy in it", v.done.ms > 26000 && (await text("#tz-zone")) === (await text("#tz-total")));
+ok("this zone's time has the pit and the decoy in it", v.done.ms > 51000 && (await text("#tz-zone")) === (await text("#tz-total")));
 ok("the picture shows their own figure in the gate, under the number of the zone", (await page.$eval("#rn-through .tz-art .tz-medal text", (e) => e.textContent)) === "1" && !!(await page.$("#rn-through .tz-art .tz-hero svg")));
 ok("go on, or save and quit", (await page.$$eval("#rn-through .tz-go button", (els) => els.map((e) => e.textContent).join(" | "))) === "Continue to zone 2 | Save progress and quit");
 await page.evaluate(() => { document.querySelector(".page").scrollTop = 0; }); await sleep(300);
@@ -198,17 +198,59 @@ await page2.close();
 // the rest of the maze, walked by its true ways (the GM can see every zone)
 const act = await call("GET", "/api/host/activity", null, host);
 const zoneOf = {}; act.maze.zones.forEach((z) => { zoneOf[z.n] = z.g; }); zoneOf[0] = act.maze.gm.g;
-const way = (g) => { const grid = g.slice(0, 36), out = g.length > 36 ? [Number(g[37]), Number(g[38])] : [3, 5], prev = { "2,0": null }, q = [[2, 0]];
-  while (q.length) { const [r, c] = q.shift(); if (r === out[0] && c === out[1]) { const p = []; let k = r + "," + c; while (k !== "2,0") { p.unshift(k.split(",").map(Number)); k = prev[k]; } return p; }
-    for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const R = r + dr, C = c + dc, k = R + "," + C; if (R >= 0 && C >= 0 && R < 6 && C < 6 && grid[R * 6 + C] === "0" && !(k in prev)) { prev[k] = r + "," + c; q.push([R, C]); } } }
+const way = (g) => { const N = g.length >= 100 ? 10 : 6, s0 = (N / 2 - 1) + ",0", grid = g.slice(0, N * N), out = g.length > N * N ? [Number(g[N * N + 1]), Number(g[N * N + 2])] : [N / 2, N - 1], prev = { [s0]: null }, q = [[N / 2 - 1, 0]];
+  while (q.length) { const [r, c] = q.shift(); if (r === out[0] && c === out[1]) { const p = []; let k = r + "," + c; while (k !== s0) { p.unshift(k.split(",").map(Number)); k = prev[k]; } return p; }
+    for (const [dr, dc] of [[0, 1], [1, 0], [0, -1], [-1, 0]]) { const R = r + dr, C = c + dc, k = R + "," + C; if (R >= 0 && C >= 0 && R < N && C < N && grid[R * N + C] === "0" && !(k in prev)) { prev[k] = r + "," + c; q.push([R, C]); } } }
   return null; };
+// the zone the runner is in, by its true way from where they stand: pulling free of glue, waiting out a pitfall
+const walk = async () => {
+  let v = await call("GET", "/api/race", null, me);
+  const path = way(zoneOf[v.owner]);
+  let k = path.findIndex((p) => p[0] === v.me.r && p[1] === v.me.c) + 1;
+  for (let guard = 0; k < path.length && guard < 400; guard++) {
+    const res = await call("POST", "/api/race/step", { r: path[k][0], c: path[k][1] }, me);
+    if (res.http === 409 && /glue/.test(res.error)) { await later(4000); await call("POST", "/api/race/pull", { n: 60 }, me); continue; }
+    if (res.http === 409 && /pitfall/.test(res.error)) { await later(21000); continue; }
+    if (res.http !== 200) throw new Error("could not walk on: " + JSON.stringify(res).slice(0, 200));
+    v = res; k = res.sprung === "door" ? 0 : k + 1;
+  }
+  return v;
+};
 let seenOwn = null, r = await call("GET", "/api/race", null, me);
-while (r.state !== "done") {
+while (!(r.state === "gate" && r.last)) {
   if (r.state === "gate") r = await call("POST", "/api/race/enter", {}, me);
   if (r.own) seenOwn = { g: r.g, lit: r.lit, i: r.i };
-  for (const [a, b] of way(zoneOf[r.owner])) r = await call("POST", "/api/race/step", { r: a, c: b }, me);
+  r = await walk();
 }
 ok("their own zone was shown whole, and came sixth", seenOwn && seenOwn.i === 5 && seenOwn.lit === 99 && seenOwn.g === zoneOf[ME].slice(0, 36));
+
+// ---- the last zone, the Game Master's: ten squares by ten, on a phone ----
+await open("/?go=race&notype=1");
+t = await text("#rn-through");
+ok("the gate before it says the last zone is the Game Master's, and the hardest", /Zone 16 complete/i.test(t) && /the last zone is the Game Master.s, and the hardest/.test(t) && (await page.$eval('#rn-through [data-rn="next"]', (e) => e.textContent)) === "Continue to the last zone");
+await page.evaluate(() => document.querySelector('#rn-through [data-rn="next"]').click()); await sleep(1100);
+const box = () => page.$eval("#mz-svg", (e) => e.getAttribute("viewBox"));
+const dot = () => page.$eval("#mz-mini svg circle", (e) => e.getAttribute("cx") + "," + e.getAttribute("cy")).catch(() => "");
+v = await view();
+ok("the last zone is ten squares a side: the runner is told a hundred squares, and stands at its way in", v.state === "zone" && v.i === 16 && v.owner === 0 && v.g.length === 100 && v.me.r === 4 && v.me.c === 0 && /Zone 17 of 17/i.test(await text("#rn-title")) && /Game Master/i.test(await text("#rn-who")));
+// the spinner of zone 2 is still turning: the clock stood still at every gate since. The small map turns with the picture.
+ok("a spinner still turning is carried into it: the picture is upside down, and the small map with it", v.spin > 0 && (await page.$eval("#mz-svg", (e) => e.style.transform)) === "rotate(180deg)" && (await page.$eval("#mz-mini", (e) => e.style.transform)) === "rotate(180deg)");
+await later(30000); await open("/?go=race&notype=1");
+v = await view();
+ok("when it stops, both are the right way up again", v.spin === 0 && (await page.$eval("#mz-svg", (e) => e.style.transform)) === "" && (await page.$eval("#mz-mini", (e) => e.style.transform)) === "");
+ok("the picture shows six squares of it, as large as in any zone, around the runner", (await box()) === "-24 52 408 422" && (await page.$eval("#mz-svg", (e) => Math.round(e.getBoundingClientRect().width))) > 330);
+ok("a small map beside the clock shows where they are, and the hint says the zone is bigger", !(await page.$eval("#mz-mini", (e) => e.hidden)) && (await dot()) === "3,27" && /A bigger zone/.test(await text("#rc-hint")));
+ok("the small map gives away no hedge, no path and no way out", (await page.$$eval("#mz-mini svg *", (els) => els.map((e) => e.tagName).join(","))) === "rect,rect,path,circle" && !/OUT/.test(await page.$eval("#mz-mini", (e) => e.textContent)));
+await board(); await sleep(300);
+await page.screenshot({ path: SH + "/7b-big-zone.png" });
+v = await tap(3, 0);
+ok("a tap on a lit square walks there", v.me.r === 3 && v.me.c === 0);
+v = await tap(3, 1); v = await tap(2, 1);
+ok("as they walk, the picture moves with them and the small map follows", v.me.r === 2 && v.me.c === 1 && (await box()) === "-24 -38 408 422" && (await dot()) === "9,15");
+ok("a square of the zone that is off the picture cannot be reached by a stray touch", (await call("POST", "/api/race/step", { r: 9, c: 9 }, me)).http === 400);
+await page.screenshot({ path: SH + "/7c-big-zone-moved.png" });
+r = await walk();
+ok("the true way through it, glue and pitfall and all, ends the race", r.state === "done" && r.log.length === 17 && r.log[16].n === 0 && r.log[16].steps === 37 && ["glue", "pit", "fog", "spin"].every((k) => r.log[16].hits.includes(k)));
 await open("/?go=race&notype=1");
 t = await text("#race");
 ok("through: the whole time, every zone with its time, the GM's last, and word that the GM will announce the result", /YOU ARE THROUGH/i.test(t) && /Your time for the whole maze \d+:\d\d\.\d/i.test(t) && /All 17 zones done/.test(t) && (await page.$$("#rc-done .rn-table tbody tr")).length === 17 && /Your own zone/.test(await text("#rc-done .rn-table tbody tr:nth-child(6)")) && /The Game Master.s zone, the last/.test(await text("#rc-done .rn-table tbody tr:last-child")) && /The Game Master will announce the result/.test(t) && !(await page.$('#race [data-rn="next"]')));
@@ -221,7 +263,7 @@ await call("POST", "/api/race/enter", {}, seat(at(3)));
 await hp.reload({ waitUntil: "networkidle0" }); await sleep(2500);
 rb = await hp.$eval("#g2-race", (e) => e.innerText.replace(/\s+/g, " "));
 const rows = await hp.$$eval("#g2-race .g2-rrow", (els) => els.map((e) => e.className.replace("g2-rrow ", "") + " | " + e.innerText.replace(/\s+/g, " ")));
-ok("the console: two have set off, one has finished; the finisher first with their time, then the one in a zone, then the rest", /The race is open\. 2 of 16 have set off, and 1 has finished\./.test(rb) && rows.length === 16 && /^done \| 1 Player 6 · \w+ Finished · 5 traps caught them · .* · Send back to the start \d+:\d\d\.\d$/.test(rows[0]) && /^zone \| 2 Player 3 · \w+ In zone 1 of 17, its clock running/.test(rows[1]) && /^ready \| – Player 1 · \w+ Not set off yet$/.test(rows[2]));
+ok("the console: two have set off, one has finished; the finisher first with their time, then the one in a zone, then the rest", /The race is open\. 2 of 16 have set off, and 1 has finished\./.test(rb) && rows.length === 16 && /^done \| 1 Player 6 · \w+ Finished · 9 traps caught them · .* · Send back to the start \d+:\d\d\.\d$/.test(rows[0]) && /^zone \| 2 Player 3 · \w+ In zone 1 of 17, its clock running/.test(rows[1]) && /^ready \| – Player 1 · \w+ Not set off yet$/.test(rows[2]));
 await hp.evaluate(() => document.getElementById("g2-race").scrollIntoView({ block: "start" })); await sleep(300);
 await hp.screenshot({ path: SH + "/9-console-open.png" });
 await hp.evaluate(() => document.querySelector('#g2-race [data-race="reset"][data-n="3"]').click()); await sleep(1500);
