@@ -964,8 +964,40 @@
     // the race itself, as it stands: everyone, in order
     const S = R.standings || [];
     // gold, silver and bronze for the first three in the order (not for anyone who has not set off)
-    const medal = (k) => { const c = [["#f6dd9a", "#b98d3a", "#5a4210"], ["#eef0f3", "#8d949c", "#3a3f45"], ["#e8b487", "#8a5a34", "#40260f"]][k - 1];
-      return `<svg class="zr-medal m${k}" viewBox="0 0 30 36" role="img" aria-label="${["Gold", "Silver", "Bronze"][k - 1]} medal, place ${k}"><path d="M8 1h6l3 11h-5zM22 1h-6l-3 11h5z" fill="${k === 1 ? "#c0392b" : k === 2 ? "#2f6fb0" : "#2f8a57"}"/><circle cx="15" cy="22" r="12" fill="${c[1]}"/><circle cx="15" cy="22" r="9.5" fill="${c[0]}"/><text x="15" y="27" text-anchor="middle" font-family="var(--label, sans-serif)" font-weight="700" font-size="14" fill="${c[2]}">${k}</text></svg>`; };
+    // Struck medals: a striped silk ribbon through a gilt clasp, a milled rim, a recessed field with a laurel and
+    // the place number in relief, a sheen across the face, and a slow glint for the gold.
+    const medal = (k) => {
+      const M = [
+        { hi: "#fff4c4", mid: "#f1c84b", lo: "#a8761a", deep: "#5e3d06", rib: ["#b3202a", "#f3d27a", "#7d1219"] },
+        { hi: "#ffffff", mid: "#d5dae1", lo: "#8b939e", deep: "#3c424b", rib: ["#1f4f8f", "#e9edf2", "#163a6b"] },
+        { hi: "#ffd9b5", mid: "#d08a52", lo: "#87502a", deep: "#3f2210", rib: ["#1f6b45", "#e6b88c", "#144a2f"] },
+      ][k - 1], id = "zm" + k;
+      const notches = Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2; return `<line x1="${(22 + 15.2 * Math.cos(a)).toFixed(2)}" y1="${(34 + 15.2 * Math.sin(a)).toFixed(2)}" x2="${(22 + 16.6 * Math.cos(a)).toFixed(2)}" y2="${(34 + 16.6 * Math.sin(a)).toFixed(2)}"/>`; }).join("");
+      const leaf = (x, y, r) => `<ellipse cx="${x}" cy="${y}" rx="1.25" ry="2.4" transform="rotate(${r} ${x} ${y})"/>`;
+      const laurel = [leaf(12.6, 38, -30), leaf(12.2, 33.6, -10), leaf(13.4, 29.4, 12), leaf(31.4, 38, 30), leaf(31.8, 33.6, 10), leaf(30.6, 29.4, -12)].join("");
+      return `<svg class="zr-medal m${k}" viewBox="0 0 44 52" role="img" aria-label="${["Gold", "Silver", "Bronze"][k - 1]} medal, place ${k}"><defs>` +
+        `<linearGradient id="${id}r" x1="0" x2="1"><stop offset="0" stop-color="${M.rib[2]}"/><stop offset=".3" stop-color="${M.rib[0]}"/><stop offset=".42" stop-color="${M.rib[1]}"/><stop offset=".58" stop-color="${M.rib[1]}"/><stop offset=".7" stop-color="${M.rib[0]}"/><stop offset="1" stop-color="${M.rib[2]}"/></linearGradient>` +
+        `<linearGradient id="${id}m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${M.hi}"/><stop offset=".35" stop-color="${M.mid}"/><stop offset=".7" stop-color="${M.lo}"/><stop offset="1" stop-color="${M.mid}"/></linearGradient>` +
+        `<linearGradient id="${id}f" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${M.hi}"/><stop offset=".45" stop-color="${M.mid}"/><stop offset="1" stop-color="${M.lo}"/></linearGradient>` +
+        `<linearGradient id="${id}s" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".75"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+        `<clipPath id="${id}c"><circle cx="22" cy="34" r="13"/></clipPath></defs>` +
+        // the ribbon, folded in a V behind the clasp
+        `<path d="M10 1h10l5 15h-10z" fill="url(#${id}r)"/><path d="M34 1H24l-5 15h10z" fill="url(#${id}r)"/><path d="M15 16h14l-2-4H17z" fill="#000" opacity=".25"/>` +
+        // the clasp
+        `<rect x="15.5" y="14" width="13" height="5" rx="1.6" fill="url(#${id}m)" stroke="${M.deep}" stroke-width=".6"/><rect x="17" y="15.2" width="10" height="1" rx=".5" fill="${M.hi}" opacity=".8"/>` +
+        // the disc: shadow, milled rim, recessed field
+        `<circle cx="22.6" cy="35" r="16.8" fill="#000" opacity=".35"/><circle cx="22" cy="34" r="16.6" fill="url(#${id}m)"/>` +
+        `<g stroke="${M.deep}" stroke-width=".7" opacity=".55">${notches}</g>` +
+        `<circle cx="22" cy="34" r="14.2" fill="${M.deep}" opacity=".55"/><circle cx="22" cy="34" r="13.4" fill="url(#${id}f)"/>` +
+        `<circle cx="22" cy="34" r="13.4" fill="none" stroke="${M.hi}" stroke-width=".6" opacity=".7"/>` +
+        // laurel and the number, struck in relief: a dark cut below, a light edge above
+        `<g fill="${M.deep}" opacity=".55">${laurel}</g>` +
+        `<text x="22" y="41" text-anchor="middle" font-family="var(--label, sans-serif)" font-weight="700" font-size="18" fill="${M.hi}" opacity=".9">${k}</text>` +
+        `<text x="22" y="40" text-anchor="middle" font-family="var(--label, sans-serif)" font-weight="700" font-size="18" fill="${M.deep}">${k}</text>` +
+        // the sheen, and for the gold a glint that crosses the face now and then
+        `<g clip-path="url(#${id}c)"><path d="M6 22 L38 22 L38 27 Q22 31 6 27z" fill="#fff" opacity=".22"/>` +
+        (k === 1 ? `<rect class="zr-glint" x="-14" y="18" width="9" height="34" fill="url(#${id}s)" transform="skewX(-20)"/>` : "") + `</g></svg>`;
+    };
     const how = (r) => (r.state === "done" ? "Finished · " + clock(r.ms) : r.state === "ready" ? (R.over ? "Did not set off" : "Not set off yet") : (r.state === "zone" && !R.over ? "In zone " : "Reached zone ") + Math.min(R.total, r.zones + 1) + " of " + R.total + " · " + clock(r.ms));
     const live = S.length ? '<h3 class="zr-h">' + (R.over ? "The final order" : 'The race right now <em class="zr-live">Live</em>') + '</h3><div class="rs-rows" id="zr-live">' + S.map((r) =>
       '<div class="rs-row' + (r.n === opts.mine ? " me" : "") + '"><b class="rs-place">' + (r.state === "ready" && !R.over ? "–" : r.state !== "ready" && r.place <= 3 ? medal(r.place) : r.place) + '</b><span class="rs-fig small">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="rs-who"><b>' + (r.n === opts.mine ? "You" : who(r.n)) + "</b><span>" + how(r) + "</span></div></div>").join("") + "</div>" : "";
