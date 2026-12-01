@@ -162,6 +162,28 @@ await page.evaluate(() => window.DP_RACEVIEW.walkTo(0, 4)); await sleep(1900);
 v = await view(); t = await text("#rn-through");
 ok("zone 2 complete: the total is the two zones together", v.state === "gate" && /ZONE 2 COMPLETE/i.test(t) && /Spinner/.test(t) && /Trapdoor/.test(t) && v.totalMs === total1 + v.done.ms && /2 of 17 zones done/.test(t));
 
+// the same player on a second phone: the run is the player's, not the phone's
+const page2 = await (await browser.createBrowserContext()).newPage();
+page2.on("pageerror", (e) => errs.push(e.message));
+await page2.setViewport(phone);
+await page2.setCookie({ name: "dp_seat", value: tokens[at(ME)], url: BASE });
+await page2.goto(BASE + "/?go=race&notype=1", { waitUntil: "networkidle0" }); await sleep(1600);
+const view2 = () => page2.evaluate(() => window.DP_RACEVIEW.state());
+let v2 = await view2();
+ok("a second phone opens at the same gate, with the same time", v2.state === "gate" && v2.i === 1 && v2.totalMs === v.totalMs);
+await page2.evaluate(() => document.querySelector('#rn-through [data-rn="next"]').click()); await sleep(900);
+const way3 = await call("GET", "/api/race", null, me);
+// a square next to the way in that is open, from what the lantern shows
+const near = [[2, 1], [1, 0], [3, 0]].find((q) => way3.g[q[0] * 6 + q[1]] === "0");
+await page2.evaluate((r, c) => window.DP_RACEVIEW.walkTo(r, c), near[0], near[1]); await sleep(700);
+v2 = await view2();
+ok("it goes on into zone 3 and takes a step there", v2.state === "zone" && v2.i === 2 && v2.at.r === near[0] && v2.at.c === near[1] && v2.steps === 1);
+ok("the first phone still shows the gate", (await view()).state === "gate");
+await page.evaluate(() => document.querySelector('#rn-through [data-rn="next"]').click()); await sleep(1100);
+v = await settle();
+ok("and at its next tap it is in zone 3 too, standing where the other phone left the runner: one run, not two", v.state === "zone" && v.i === 2 && v.at.r === near[0] && v.at.c === near[1] && v.steps === 1 && (await call("GET", "/api/race", null, me)).steps === 1);
+await page2.close();
+
 // the rest of the maze, walked by its true ways (the GM can see every zone)
 const act = await call("GET", "/api/host/activity", null, host);
 const zoneOf = {}; act.maze.zones.forEach((z) => { zoneOf[z.n] = z.g; }); zoneOf[0] = act.maze.gm.g;

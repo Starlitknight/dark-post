@@ -756,6 +756,10 @@
         stuckUntil = v.stuck ? got + v.stuck : 0; fogUntil = v.fog ? got + v.fog : 0; spinUntil = v.spin ? got + v.spin : 0;
         wasFog = v.fog > 0; wasSpin = v.spin > 0; wasStuck = v.stuck > 0;
         glue = Math.max(0, v.glue - pulls);
+        // Where the runner stands is the server's to say. (While a walk is being shown the figure is still on its
+        // way there.) This matters when the same player has the game open on two phones: the one left behind
+        // catches up with the other at its next tap.
+        if (!busy) me = { r: v.me.r, c: v.me.c };
       }
     }
     function fail(err) {
