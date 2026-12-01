@@ -3294,9 +3294,14 @@ export class Game extends DurableObject {
   // how far the runner's lantern reaches right now. In their own zone they see all of it.
   raceLit(z, own, now) { return own ? 99 : now < z.fog ? MAZE.RUN.FOG_LIT : MAZE.RUN.LIT; }
   // the lantern shows every square within its reach of where the runner stands; what it has shown stays known
+  // The lantern lights a round patch of ground, and the picture shows that patch: so part of a square is in the
+  // light before its middle is. A square is seen as soon as any of it is in the patch. What the picture shows at the
+  // edge of the light is then what is there, and never a hedge standing in for a path the runner has not reached.
+  // (Walking is another matter: a runner may walk only to a square whose middle the lantern reaches.)
   raceSee(z, lit) {
     const N = Math.round(Math.sqrt(z.seen.length)), seen = z.seen.split(""); // six squares a side, or ten
-    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (Math.hypot(r - z.pos[0], c - z.pos[1]) <= lit) seen[r * N + c] = "1";
+    const near = (r, c) => Math.hypot(Math.max(0, Math.abs(r - z.pos[0]) - 0.5), Math.max(0, Math.abs(c - z.pos[1]) - 0.5)); // from the runner to the nearest part of the square
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (near(r, c) < lit) seen[r * N + c] = "1";
     const next = seen.join(""), more = next !== z.seen;
     z.seen = next;
     return more;

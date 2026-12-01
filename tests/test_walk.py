@@ -90,7 +90,8 @@ wenter = lambda q="": call("POST", "/api/host/walk/enter" + q, {}, host)
 wstep = lambda r, c, q="": call("POST", "/api/host/walk/step" + q, {"r": r, "c": c}, host)
 wpull = lambda k, q="": call("POST", "/api/host/walk/pull" + q, {"n": k}, host)
 wreset = lambda q="": call("POST", "/api/host/walk/reset" + q, {}, host)
-lit = lambda r, c, me: ((r - me[0]) ** 2 + (c - me[1]) ** 2) ** 0.5 <= 1.9
+# a square is told as it is once any part of it is in the lantern's round patch of light
+lit = lambda r, c, me, reach=1.9: (max(0, abs(r - me[0]) - 0.5) ** 2 + max(0, abs(c - me[1]) - 0.5) ** 2) ** 0.5 < reach
 
 # zones known square by square for players 1 and 2, with traps on the way, as in the race's own test
 Z = "100001" + "101101" + "000100" + "110110" + "100000" + "101101"

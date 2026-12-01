@@ -91,7 +91,10 @@ ok("into zone 1: whose zone it is, and the clock running", v.state === "zone" &&
 Object.assign(seen, { zoneBones: await bones(page, "#race"), title: await text("#rn-title"), who: await text("#rn-who"), hint: await text("#rc-hint"), box: await page.$eval("#mz-svg", (e) => e.getAttribute("viewBox")), g: v.g, lit: v.lit });
 const c0 = await text("#mz-clock"); await sleep(700);
 ok("the clock on the page is ticking", (await text("#mz-clock")) !== c0);
-ok("the page holds only the squares the lantern has lit, and no way out yet", v.g !== Z && v.g.split("").filter((ch) => ch === "0").length <= 6 && v.gates.length === 0 && (await outs()) === 0 && v.traps.length === 0 && !/"k":/.test(JSON.stringify(v)));
+// what the server tells of a zone from a square: a square is told as it is once any part of it is in the lantern's round patch of light
+const told = (g, r0, c0) => g.slice(0, 36).split("").map((ch, i) => (Math.hypot(Math.max(0, Math.abs(Math.floor(i / 6) - r0) - 0.5), Math.max(0, Math.abs(i % 6 - c0) - 0.5)) < 1.9 ? ch : "1")).join("");
+ok("a path at the edge of the light is drawn as a path, not closed off by a hedge: two squares ahead is open ground", Z[2 * 6 + 2] === "0" && v.g[2 * 6 + 2] === "0" && Z[2 * 6 + 4] === "0" && v.g[2 * 6 + 4] === "1");
+ok("the page holds only the squares the lantern has lit, and no way out yet", v.g !== Z && v.g === told(Z, 2, 0) && v.gates.length === 0 && (await outs()) === 0 && v.traps.length === 0 && !/"k":/.test(JSON.stringify(v)));
 await board(); await sleep(300);
 await page.screenshot({ path: SH + "/3-zone1.png" });
 v = await tap(4, 4);

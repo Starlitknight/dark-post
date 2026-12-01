@@ -126,9 +126,15 @@ check("opened again, the course is set from the zones as they are now", b["on"] 
 s, b, _ = race(5)
 check("a player sees the race is open: ready, seventeen zones, and which one is their own", s == 200 and b["state"] == "ready" and b["total"] == 17 and b["own"] == 5 and hall(5)["race"] == {"on": True, "state": "ready", "zone": 0, "total": 17})
 s, b, _ = enter(5)
-lit = lambda r, c, me: ((r - me[0]) ** 2 + (c - me[1]) ** 2) ** 0.5 <= 1.9
+# a square is told as it is once any part of it is in the lantern's round patch of light
+lit = lambda r, c, me, reach=1.9: (max(0, abs(r - me[0]) - 0.5) ** 2 + max(0, abs(c - me[1]) - 0.5) ** 2) ** 0.5 < reach
 shown = "".join(Z[r * N + c] if lit(r, c, (2, 0)) else "1" for r in range(N) for c in range(N))
 check("into zone 1: the clock starts, and the page is told only the squares the lantern lights", s == 200 and b["state"] == "zone" and b["i"] == 0 and b["owner"] == 1 and b["own"] is False and b["me"] == {"r": 2, "c": 0} and b["lit"] == 1.9 and b["g"] == shown and b["g"] != Z)
+sq = lambda r, c: b["g"][r * N + c]
+check("a path the light only touches is told as a path: two squares ahead, where the picture shows the edge of the light", Z[2 * N + 2] == "0" and sq(2, 2) == "0" and sq(2, 1) == "0")
+check("so is a hedge the light only touches: the picture never shows a hedge where there is a path", Z[1 * N + 2] == "1" and sq(1, 2) == "1" and Z[2 * N + 3] == "1" and all(b["g"][i] == Z[i] for i in range(N * N) if lit(i // N, i % N, (2, 0))))
+check("a path the light does not reach is still kept back, straight ahead and on the slant", Z[2 * N + 4] == "0" and sq(2, 4) == "1" and Z[4 * N + 2] == "0" and sq(4, 2) == "1")
+check("seeing a square is not reaching it: the runner may walk only where the lantern reaches a square's middle", step(5, 2, 2)[0] == 400 and "lantern" in step(5, 2, 2)[1]["error"] and race(5)[1]["me"] == {"r": 2, "c": 0})
 check("no way out and no trap is told before it is found", b["gates"] == [] and b["traps"] == [] and "decoy" not in json.dumps(b) and '"k"' not in json.dumps(b) and b["glue"] == 0 and b["stuck"] == 0)
 check("a square beyond the lantern cannot be walked to, though it is open", step(5, 4, 4)[0] == 400 and "lantern" in step(5, 4, 4)[1]["error"])
 check("nor a hedge", step(5, 1, 0)[0] == 400 and "hedge" in step(5, 1, 0)[1]["error"])
