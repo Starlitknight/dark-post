@@ -294,7 +294,7 @@ ok("the thirtieth frees them", st.glue === 0 && !/glue/i.test(await hp.$eval("#r
 for (const q of [[3, 2], [4, 2], [4, 3], [4, 4], [4, 5]]) await go(q[0], q[1]);
 st = await run();
 const dzText = await hp.$eval("#rn-decoy", (e) => (e.hidden ? "" : e.innerText.replace(/\s+/g, " ")));
-ok("the decoy: a screen says the runner has been decoyed, by whom, and that it cost 30 seconds", st.decoyed && st.penalty === 30000 && !st.done && /A false way out · set by Player 14 YOU HAVE BEEN DECOYED/i.test(dzText) && /Added to your time \+0:30\.0/i.test(dzText) && /Keep looking/i.test(dzText) && (await hp.$eval("#rn-play", (e) => e.hidden)));
+ok("the decoy: a screen says the runner has been decoyed, by whom, and that it cost 5 seconds", st.decoyed && st.penalty === 5000 && !st.done && /A false way out · set by Player 14 YOU HAVE BEEN DECOYED/i.test(dzText) && /Added to your time \+0:05\.0/i.test(dzText) && /Keep looking/i.test(dzText) && (await hp.$eval("#rn-play", (e) => e.hidden)));
 await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(700);
 await hp.screenshot({ path: SH + "/11-decoyed.png" });
 await hp.evaluate(() => document.querySelector('#rn-decoy [data-rn="back"]').click()); await sleep(300);

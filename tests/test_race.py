@@ -154,10 +154,10 @@ check("after twenty seconds they walk on", s == 200 and b["me"] == {"r": 4, "c":
 check("two ways out are in the light now, and nothing says which is false", sorted(b["gates"]) == [[3, 5], [5, 4]] and "decoy" not in json.dumps(b))
 before = b["zoneMs"]
 s, b, _ = step(5, 5, 4)
-check("the false one costs thirty seconds, and is a way out no longer", s == 200 and b["sprung"] == "decoy" and b["state"] == "zone" and b["zoneMs"] >= before + 30000 and b["gates"] == [[3, 5]] and {"r": 5, "c": 4, "k": "decoy", "faint": True} in b["traps"])
+check("the false one costs five seconds, and is a way out no longer", s == 200 and b["sprung"] == "decoy" and b["state"] == "zone" and before + 5000 <= b["zoneMs"] < before + 7000 and "5 seconds" in b["said"] and b["gates"] == [[3, 5]] and {"r": 5, "c": 4, "k": "decoy", "faint": True} in b["traps"])
 step(5, 4, 4); step(5, 4, 5)
 s, b, _ = step(5, 3, 5)
-check("the real way out: zone 1 is done, with its time and the traps that caught them", s == 200 and b["state"] == "gate" and b["i"] == 0 and b["done"]["n"] == 1 and b["done"]["hits"] == ["glue", "pit", "decoy"] and b["done"]["steps"] == 10 and b["done"]["ms"] >= 30000 + 20500 + 4000 and b["totalMs"] == b["done"]["ms"] and b["last"] is False)
+check("the real way out: zone 1 is done, with its time and the traps that caught them", s == 200 and b["state"] == "gate" and b["i"] == 0 and b["done"]["n"] == 1 and b["done"]["hits"] == ["glue", "pit", "decoy"] and b["done"]["steps"] == 10 and b["done"]["ms"] >= 5000 + 20500 + 4000 and b["totalMs"] == b["done"]["ms"] and b["last"] is False)
 gate = b["totalMs"]
 later(100000)
 s, b, _ = race(5)

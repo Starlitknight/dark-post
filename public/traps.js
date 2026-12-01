@@ -2,12 +2,13 @@
 // The prices here are for show; the server keeps its own list and charges from that.
 (function (root) {
   var GLUE_TAPS = 30; // how many taps it takes to pull free of the glue
+  var DECOY_SECS = 5; // what a decoy exit adds to a runner's time (the run itself goes by MAZE.RUN.DECOY)
   var LIST = [
     { k: "glue", name: "Glue", price: 3, what: "An opponent who steps in it is stuck fast. They must tap " + GLUE_TAPS + " times to pull free." },
     { k: "pit", name: "Pitfall", price: 4, what: "An opponent falls in and is stuck for 20 seconds." },
     { k: "fog", name: "Fog bomb", price: 5, what: "Shrinks an opponent’s lantern to 1 square for 40 seconds." },
     { k: "spin", name: "Spinner", price: 5, what: "Flips an opponent’s view upside down for 25 seconds." },
-    { k: "decoy", name: "Decoy exit", price: 6, what: "Looks like the way out. Set on the outer edge, it cannot be told from the real one. An opponent who takes it loses 30 seconds." },
+    { k: "decoy", name: "Decoy exit", price: 6, what: "Looks like the way out. Set on the outer edge, it cannot be told from the real one. An opponent who takes it loses " + DECOY_SECS + " seconds." },
     { k: "door", name: "Trapdoor", price: 8, what: "Drops an opponent back to the start of your zone." },
   ];
   var GLOW = { glue: "#f2b53a", pit: "#8d95a6", fog: "#a08ad8", spin: "#b48cff", decoy: "#ffd36a", door: "#c98a4a" };
@@ -76,5 +77,5 @@
   }
   function find(k) { for (var i = 0; i < LIST.length; i++) if (LIST[i].k === k) return LIST[i]; return null; }
 
-  root.DP_TRAPS = { LIST: LIST, art: art, find: find, GLUE_TAPS: GLUE_TAPS };
+  root.DP_TRAPS = { LIST: LIST, art: art, find: find, GLUE_TAPS: GLUE_TAPS, DECOY_SECS: DECOY_SECS };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -483,7 +483,7 @@
   // ---- fooled by a decoy ----
   // The picture: the same gate at night, but there is no way through it. The arch is hedge from side to side, with
   // a grinning face in it; the OUT sign hangs by one nail; the lanterns burn red; and the runner stands before it.
-  function decoyArt(hero) {
+  function decoyArt(hero, secs) {
     let stars = "";
     [[26, 20, 1], [70, 36, 0.8], [118, 16, 0.9], [244, 22, 0.8], [330, 30, 1], [300, 58, 0.6], [48, 54, 0.6]].forEach((q, i) => { stars += `<circle class="tz-star" style="animation-delay:${(i * 0.41 % 2.2).toFixed(2)}s" cx="${q[0]}" cy="${q[1]}" r="${q[2]}" fill="#ffd9c9"/>`; });
     const top = "M0 78H98Q112 78 120 64Q142 30 180 30Q218 30 240 64Q248 78 262 78H360";
@@ -521,12 +521,12 @@
         '<g class="dz-bang"><circle cx="206" cy="146" r="10" fill="#ffd36a" stroke="#2a2108" stroke-width="2"/><path d="M206 140v7" stroke="#2a2108" stroke-width="3" stroke-linecap="round"/><circle cx="206" cy="151.5" r="1.7" fill="#2a2108"/></g>' : "") +
       // what it cost
       '<g class="dz-stamp"><g transform="rotate(12 296 146)"><circle cx="296" cy="146" r="32" fill="#2a0806" fill-opacity=".85" stroke="#ff5a3d" stroke-width="3.5"/><circle cx="296" cy="146" r="26" fill="none" stroke="#ff5a3d" stroke-width="1.2" stroke-dasharray="3 4"/>' +
-      '<text x="296" y="151" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="25" fill="#ffb39f">+30</text><text x="296" y="164" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="8.5" letter-spacing="2" fill="#ff8a70">SECONDS</text></g></g>' +
+      '<text x="296" y="151" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="25" fill="#ffb39f">+' + secs + '</text><text x="296" y="164" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="8.5" letter-spacing="2" fill="#ff8a70">SECONDS</text></g></g>' +
       "</g></svg>";
   }
   // The screen when a decoy has fooled the runner. d: by (who set it, in words), hero, secs. Button: data-rn="back".
   function decoyShow(el, d) {
-    el.innerHTML = '<div class="tz dz">' + decoyArt(d.hero) +
+    el.innerHTML = '<div class="tz dz">' + decoyArt(d.hero, d.secs) +
       '<div class="tz-head"><i>A false way out' + (d.by ? " · set by " + d.by : "") + "</i><h2>You have been decoyed</h2></div>" +
       '<div class="tz-times one"><div class="tz-time bad"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Added to your time</span><b>+' + clock(d.secs * 1000) + "</b></div></div>" +
       '<p class="dz-say">That was not the way out. The real one is somewhere else in this zone.</p>' +

@@ -13,7 +13,7 @@
 
   // The run through a zone, as the page that draws it and the server that referees it both need it: how far the
   // lantern reaches (and in fog), how long a step takes to walk, and what each trap costs.
-  var RUN = { LIT: 1.9, FOG_LIT: 1, STEP: 130, PIT: 20000, FOG: 40000, SPIN: 25000, DECOY: 30000, GLUE: 30 };
+  var RUN = { LIT: 1.9, FOG_LIT: 1, STEP: 130, PIT: 20000, FOG: 40000, SPIN: 25000, DECOY: 5000, GLUE: 30 };
 
   function isIn(r, c) { return r === ENTRY && c === 0; }
   // where the way out of this zone is, as [row, column]. A zone that never moved it has it on the right.
