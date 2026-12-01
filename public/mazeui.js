@@ -480,6 +480,60 @@
       `<text x="180" y="${n > 9 ? 52 : 53}" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="${n > 9 ? 27 : 31}" fill="url(#tz-gold)">${n}</text></g>` +
       '<g class="tz-tick"><circle cx="203" cy="60" r="11" fill="#2fa36b" stroke="#08150d" stroke-width="2.5"/><path d="M197.5 60.5l4 4 7.5 -8.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g>') + "</g></svg>";
   }
+  // ---- fooled by a decoy ----
+  // The picture: the same gate at night, but there is no way through it. The arch is hedge from side to side, with
+  // a grinning face in it; the OUT sign hangs by one nail; the lanterns burn red; and the runner stands before it.
+  function decoyArt(hero) {
+    let stars = "";
+    [[26, 20, 1], [70, 36, 0.8], [118, 16, 0.9], [244, 22, 0.8], [330, 30, 1], [300, 58, 0.6], [48, 54, 0.6]].forEach((q, i) => { stars += `<circle class="tz-star" style="animation-delay:${(i * 0.41 % 2.2).toFixed(2)}s" cx="${q[0]}" cy="${q[1]}" r="${q[2]}" fill="#ffd9c9"/>`; });
+    const top = "M0 78H98Q112 78 120 64Q142 30 180 30Q218 30 240 64Q248 78 262 78H360";
+    const wall = top + "V214H0Z", gap = "M134 214V120Q134 76 180 76Q226 76 226 120V214Z";
+    const trees = "M0 78V58q10 -16 22 -4q8 -20 24 -8q10 -14 24 0q12 -10 22 6q10 -6 16 8V78ZM360 78V60q-12 -18 -26 -6q-10 -16 -26 -4q-12 -12 -24 4q-10 -8 -18 6V78Z";
+    const post = (x) => `<circle class="tz-glow" cx="${x}" cy="112" r="50" fill="url(#dz-lamp)"/><rect x="${x - 2.5}" y="122" width="5" height="70" fill="#2a1d0c"/><rect x="${x - 6}" y="188" width="12" height="5" rx="2" fill="#2a1d0c"/>` +
+      `<path d="M${x - 9} 104h18l-3 -7h-12z" fill="#3a2a14"/><rect x="${x - 7.5}" y="104" width="15" height="19" rx="3" fill="#ff8a5c" stroke="#3a2a14" stroke-width="2"/><path d="M${x} 104v19" stroke="#3a2a14" stroke-width="1.6"/><ellipse cx="${x}" cy="198" rx="38" ry="7" fill="url(#dz-lamp)" opacity=".5"/>`;
+    return '<svg class="tz-art dz-art" viewBox="0 0 360 210" role="img" aria-label="A false way out: the gate is a wall of hedge with a grinning face"><defs>' +
+      '<linearGradient id="dz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#170a1c"/><stop offset=".62" stop-color="#2b1226"/><stop offset="1" stop-color="#120a10"/></linearGradient>' +
+      '<radialGradient id="dz-moon"><stop offset="0" stop-color="#ffb199" stop-opacity=".8"/><stop offset=".3" stop-color="#ff7a5c" stop-opacity=".22"/><stop offset="1" stop-color="#ff7a5c" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="dz-lamp"><stop offset="0" stop-color="#ffb08a" stop-opacity=".95"/><stop offset=".3" stop-color="#ff5a3d" stop-opacity=".36"/><stop offset="1" stop-color="#ff5a3d" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="dz-hedge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6b44"/><stop offset=".45" stop-color="#1c4129"/><stop offset="1" stop-color="#0b1a10"/></linearGradient>' +
+      '<linearGradient id="dz-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#143320"/><stop offset="1" stop-color="#081109"/></linearGradient>' +
+      '<radialGradient id="dz-eye"><stop offset="0" stop-color="#fff0e8"/><stop offset=".35" stop-color="#ff5a3d"/><stop offset="1" stop-color="#ff5a3d" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="dz-low" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></linearGradient>' +
+      '<linearGradient id="dz-path" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a6a54"/><stop offset="1" stop-color="#2a221c"/></linearGradient>' +
+      '<pattern id="dz-leaf" width="15" height="13" patternUnits="userSpaceOnUse"><path d="M2 9q3 -6 7 -3M9 12q2 -5 6 -4M1 3q3 -3 5 -1" stroke="#4c9a60" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".45"/><circle cx="12" cy="4" r="1.1" fill="#62b877" opacity=".4"/></pattern>' +
+      '<clipPath id="dz-clip"><rect width="360" height="210" rx="18"/></clipPath></defs>' +
+      '<g clip-path="url(#dz-clip)"><rect width="360" height="210" fill="url(#dz-sky)"/>' + stars +
+      '<circle cx="304" cy="34" r="62" fill="url(#dz-moon)"/><circle cx="304" cy="34" r="12" fill="#ffb199"/>' + `<path d="${trees}" fill="#120a12"/>` +
+      // the wall, whole: no way through. The arch is only a frame on it, and something in the leaves is smiling.
+      `<path d="${wall}" fill="url(#dz-hedge)"/><path d="${wall}" fill="url(#dz-leaf)"/>` +
+      `<path d="${gap}" fill="url(#dz-fill)"/><path d="${gap}" fill="url(#dz-leaf)" opacity=".8"/>` +
+      `<path d="${top}" fill="none" stroke="#7fd197" stroke-width="2.4" opacity=".5"/>` +
+      '<path d="M134 214V120Q134 76 180 76Q226 76 226 120V214" fill="none" stroke="#08150d" stroke-width="7"/><path d="M130 214V120Q130 72 180 72Q230 72 230 120V214" fill="none" stroke="#ff6a4d" stroke-width="1.8" opacity=".85"/>' +
+      '<g class="dz-face" transform="translate(0 -22)"><circle cx="164" cy="128" r="13" fill="url(#dz-eye)"/><circle cx="196" cy="128" r="13" fill="url(#dz-eye)"/>' +
+      '<path d="M156 121l14 5M204 121l-14 5" stroke="#0b1a10" stroke-width="4" stroke-linecap="round"/><circle cx="164" cy="129" r="2.2" fill="#2a0806"/><circle cx="196" cy="129" r="2.2" fill="#2a0806"/>' +
+      '<path d="M154 150q26 22 52 0q-26 9 -52 0z" fill="#ff5a3d"/><path d="M164 154v5M173 156v6M180 157v6M187 156v6M196 154v5" stroke="#2a0806" stroke-width="1.6"/></g>' +
+      '<rect y="150" width="360" height="64" fill="url(#dz-low)"/><rect y="196" width="360" height="18" fill="#0a1a10"/><path d="M122 214L138 192h84L238 214Z" fill="url(#dz-path)"/>' + post(110) + post(250) +
+      // the sign, hanging by one nail, struck through
+      '<g class="dz-sign"><g transform="rotate(-11 152 30)"><path d="M152 30v12" stroke="#c9a052" stroke-width="2"/><rect x="140" y="40" width="82" height="28" rx="4" fill="#2a2108" stroke="#c9a052" stroke-width="2.2"/>' +
+      '<text x="181" y="61" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="21" letter-spacing="5" fill="#ffe08a">OUT</text><path d="M146 60L216 47" stroke="#ff4d3d" stroke-width="4.5" stroke-linecap="round"/></g><circle cx="152" cy="30" r="3.2" fill="#e6b94f"/></g>' +
+      // the runner, pulled up short
+      (hero ? `<ellipse cx="180" cy="201" rx="16" ry="4" fill="#000" opacity=".5"/><g class="dz-hero"><g transform="translate(162 140)">${hero.replace("<svg ", '<svg width="36" height="62" ')}</g></g>` +
+        '<g class="dz-bang"><circle cx="206" cy="146" r="10" fill="#ffd36a" stroke="#2a2108" stroke-width="2"/><path d="M206 140v7" stroke="#2a2108" stroke-width="3" stroke-linecap="round"/><circle cx="206" cy="151.5" r="1.7" fill="#2a2108"/></g>' : "") +
+      // what it cost
+      '<g class="dz-stamp"><g transform="rotate(12 296 146)"><circle cx="296" cy="146" r="32" fill="#2a0806" fill-opacity=".85" stroke="#ff5a3d" stroke-width="3.5"/><circle cx="296" cy="146" r="26" fill="none" stroke="#ff5a3d" stroke-width="1.2" stroke-dasharray="3 4"/>' +
+      '<text x="296" y="151" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="25" fill="#ffb39f">+30</text><text x="296" y="164" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="8.5" letter-spacing="2" fill="#ff8a70">SECONDS</text></g></g>' +
+      "</g></svg>";
+  }
+  // The screen when a decoy has fooled the runner. d: by (who set it, in words), hero, secs. Button: data-rn="back".
+  function decoyShow(el, d) {
+    el.innerHTML = '<div class="tz dz">' + decoyArt(d.hero) +
+      '<div class="tz-head"><i>A false way out' + (d.by ? " · set by " + d.by : "") + "</i><h2>You have been decoyed</h2></div>" +
+      '<div class="tz-times one"><div class="tz-time bad"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Added to your time</span><b>+' + clock(d.secs * 1000) + "</b></div></div>" +
+      '<p class="dz-say">That was not the way out. The real one is somewhere else in this zone.</p>' +
+      '<div class="tz-go"><button type="button" class="btn" data-rn="back">Keep looking</button></div>' +
+      '<p class="tz-note">The clock is still running.</p></div>';
+  }
+
   // The way through the whole maze: one lamp for each zone. Lit and ticked behind the runner, a ring on the one that
   // comes next, dark ahead, and a diamond for the last zone of all.
   function trackSVG(done, total) {
@@ -534,7 +588,7 @@
     // The clock runs while a zone is being walked and stands still between two of them. `banked` is all the time
     // run before the stretch now running, `runFrom` when that stretch began (0 while the clock is stopped), and
     // `pausedAt` when the runner came through a gate and the screen between zones went up.
-    let banked = 0, runFrom = 0, pausedAt = 0, between = false, startAt = 0;
+    let banked = 0, runFrom = 0, pausedAt = 0, between = false, startAt = 0, fooled = false;
     const $ = (id) => box.querySelector("#" + id);
     const now = () => Date.now();
     const elapsed = () => banked + (runFrom ? now() - runFrom : 0) + penalty;
@@ -548,7 +602,7 @@
       '<div class="rn-fx" id="rn-fx"></div>' +
       '<p class="mz-hint">Tap a lit square to walk there. Find the way OUT. Traps are hidden, as they will be for a runner.</p>' +
       '<div class="mz-row"><button type="button" class="btn ghost" data-rn="reveal" id="rn-reveal">Show the traps</button><button type="button" class="btn ghost" data-rn="skip" id="rn-skip">Skip this zone</button></div></div>' +
-      '<div id="rn-through" hidden></div><div id="rn-done" hidden></div>';
+      '<div id="rn-decoy" hidden></div><div id="rn-through" hidden></div><div id="rn-done" hidden></div>';
     const svg = $("mz-svg");
 
     const trapAt = (r, c) => traps.find((t) => t.r === r && t.c === c);
@@ -599,7 +653,7 @@
       if (t.k === "pit") { stuckUntil = now() + PIT; toast("A pitfall. Stuck for " + PIT / 1000 + " seconds."); return true; }
       if (t.k === "fog") { fogUntil = now() + FOG; wasFog = true; toast("A fog bomb. The lantern shrinks for " + FOG / 1000 + " seconds."); return true; }
       if (t.k === "spin") { spinUntil = now() + SPIN; wasSpin = true; toast("A spinner. Everything is upside down for " + SPIN / 1000 + " seconds."); return true; }
-      if (t.k === "decoy") { penalty += DECOY; toast("A decoy exit. " + DECOY / 1000 + " seconds lost."); return true; }
+      if (t.k === "decoy") { penalty += DECOY; fooled = true; return true; }
       if (t.k === "door") { me = { r: ENTRY, c: 0 }; trail = []; toast("A trapdoor. Back to the start of this zone."); return true; }
       return false;
     }
@@ -612,7 +666,7 @@
       draw(); fx();
     }
     function walkTo(r, c) {
-      if (done || between || !me) return;
+      if (done || between || !me || !$("rn-decoy").hidden) return;
       if (glue) return pull();
       if (r === me.r && c === me.c) return;
       if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
@@ -627,6 +681,7 @@
         trail.push([me.r, me.c]); me = { r: R, c: C }; zoneSteps++;
         const t = trapAt(R, C), stop = t && !t.hit ? spring(t) : false;
         draw(); fx();
+        if (fooled) return decoyed();
         if (!stop && isOut(me.r, me.c, g)) return zoneDone(false);
         if (!stop && p.length) walking = setTimeout(step, STEP);
       };
@@ -638,6 +693,21 @@
       if (zi + 1 >= zones.length) return finish();
       if (skipped) return load(zi + 1);
       through();
+    }
+    // Fooled by a decoy: a screen says so, over the zone, until the runner goes back to it. The clock runs on.
+    function decoyed() {
+      fooled = false;
+      $("rn-play").hidden = true;
+      const el = $("rn-decoy");
+      el.hidden = false;
+      decoyShow(el, { by: zones[zi].by || "", hero: HERO, secs: DECOY / 1000 });
+      if (el.scrollIntoView) el.scrollIntoView({ block: "start" });
+    }
+    function undecoy() {
+      const el = $("rn-decoy");
+      if (!el || el.hidden) return;
+      el.hidden = true; el.innerHTML = ""; $("rn-play").hidden = false;
+      draw(); fx();
     }
     // Through a gate. The clock stops, and so does whatever a trap was still doing to the runner; the screen says
     // which zone is done, how long it took, the time so far, and how far through the maze they are. From here they
@@ -688,7 +758,7 @@
       log = keep ? keep.log.slice() : []; banked = keep ? keep.ms : 0; penalty = keep ? keep.penalty : 0; startAt = 0;
       fogUntil = keep && keep.fog ? now() + keep.fog : 0; spinUntil = keep && keep.spin ? now() + keep.spin : 0;
       $("rn-reveal").textContent = "Show the traps";
-      $("rn-play").hidden = false; $("rn-done").hidden = true; $("rn-through").hidden = true; $("mz-clock").textContent = fmt(elapsed());
+      $("rn-play").hidden = false; $("rn-done").hidden = true; $("rn-through").hidden = true; $("rn-decoy").hidden = true; fooled = false; $("mz-clock").textContent = fmt(elapsed());
       clearInterval(ticking);
       ticking = setInterval(() => {
         if (dead || done) return;
@@ -717,6 +787,7 @@
       if (what === "reveal") { reveal = !reveal; b.textContent = reveal ? "Hide the traps" : "Show the traps"; draw(); }
       else if (what === "skip") { if (!done && !between) zoneDone(true); }
       else if (what === "next") onward();
+      else if (what === "back") undecoy();
       else if (what === "quit") { if (between && opts.quit) opts.quit(place()); }
       else if (what === "unstick") { const left = Math.max(0, stuckUntil - now()); penalty += left; stuckUntil = 0; fx(); toast("Out of the pit. The " + Math.ceil(left / 1000) + " seconds are added to the clock."); }
       else if (what === "again") start();
@@ -727,7 +798,7 @@
     return {
       destroy: function () { dead = true; clearInterval(ticking); clearTimeout(walking); box.onclick = null; },
       // for tests: where the runner is, what the clock says, and a way to send them to a square
-      state: function () { return { zone: zi, between: between, g: M.str(g), me: me, done: done, ms: elapsed(), penalty: penalty, glue: glue, stuck: Math.max(0, stuckUntil - now()), fog: Math.max(0, fogUntil - now()), spin: Math.max(0, spinUntil - now()), hits: traps.filter((t) => t.hit).length, log: log }; },
+      state: function () { return { zone: zi, between: between, decoyed: !$("rn-decoy").hidden, g: M.str(g), me: me, done: done, ms: elapsed(), penalty: penalty, glue: glue, stuck: Math.max(0, stuckUntil - now()), fog: Math.max(0, fogUntil - now()), spin: Math.max(0, spinUntil - now()), hits: traps.filter((t) => t.hit).length, log: log }; },
       walkTo: walkTo,
       onward: onward,
     };
@@ -741,7 +812,7 @@
   function race(box, opts) {
     const toast = opts.toast || function () {}, HERO = opts.hero || "", TAG = "Game 2 · The Labyrinth";
     const who = opts.who || ((n) => (n ? "Player " + n + "’s zone" : "The Game Master’s zone"));
-    let v = null, got = 0, dead = false, busy = false, ticking = null, walking = null, pullT = null, fresh = false;
+    let v = null, got = 0, dead = false, busy = false, ticking = null, walking = null, pullT = null, fresh = false, fooledNow = false;
     let me = null, facing = 1, trailCut = 0, glue = 0, pulls = 0, stuckUntil = 0, fogUntil = 0, spinUntil = 0, wasFog = false, wasSpin = false, wasStuck = false;
     const $ = (id) => box.querySelector("#" + id);
     const now = () => Date.now();
@@ -864,7 +935,7 @@
       if (w) walkTo(w[0], w[1]);
     }
     function walkTo(r, c) {
-      if (dead || busy || !v || v.state !== "zone") return;
+      if (dead || busy || fooledNow || !v || v.state !== "zone") return;
       if (glue > 0) return pull();
       if (r === me.r && c === me.c) return;
       if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
@@ -892,11 +963,28 @@
         busy = false; trailCut = 0;
         if (!on) { take(res); fresh = true; }
         else me = { r: v.me.r, c: v.me.c };
+        if (res.sprung === "decoy" && on) return decoyed();
         if (res.said) toast(res.said);
         paint();
         if (!on && box.scrollIntoView) box.scrollIntoView({ block: "start" });
       };
       next();
+    }
+    // Fooled by a decoy: a screen says so, over the zone, until the runner goes back to it. The clock runs on.
+    function decoyed() {
+      paint();
+      let el = $("rc-decoy");
+      if (!el) { el = document.createElement("div"); el.id = "rc-decoy"; box.appendChild(el); }
+      $("rc-play").hidden = true; el.hidden = false; fooledNow = true;
+      decoyShow(el, { by: opts.name ? opts.name(v.owner) : v.owner ? "Player " + v.owner : "the Game Master", hero: HERO, secs: M.RUN.DECOY / 1000 });
+      if (box.scrollIntoView) box.scrollIntoView({ block: "start" });
+    }
+    function undecoy() {
+      const el = $("rc-decoy");
+      fooledNow = false;
+      if (el) el.remove();
+      if ($("rc-play")) $("rc-play").hidden = false;
+      draw(); fx();
     }
     // held in glue: every tap on the maze is one pull. They are counted here at once and told to the server in handfuls.
     function pull() {
@@ -930,6 +1018,7 @@
       if (!b) return;
       const what = b.getAttribute("data-rn");
       if (what === "next") enter();
+      else if (what === "back") undecoy();
       else if (what === "quit") { if (v && v.state === "gate") toast("Your place is saved. Come back to the arena to go on."); if (opts.leave) opts.leave(); }
     };
     ticking = setInterval(() => {
@@ -948,7 +1037,7 @@
     return {
       destroy: function () { dead = true; clearInterval(ticking); clearTimeout(walking); clearTimeout(pullT); box.onclick = null; },
       // for tests: what this page knows, and a way to send the runner to a square
-      state: function () { return v ? Object.assign({}, v, { at: me, busy: busy, glueNow: glue, ms: v.state ? total() : 0 }) : null; },
+      state: function () { return v ? Object.assign({}, v, { at: me, busy: busy, glueNow: glue, decoyed: fooledNow, ms: v.state ? total() : 0 }) : null; },
       walkTo: walkTo,
     };
   }

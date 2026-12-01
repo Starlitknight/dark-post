@@ -5142,6 +5142,7 @@
       hero: me && me.avatar ? AV.sprite(me.avatar, me.number) : "",
       toast: toast,
       who: function (n) { return n ? (n === me.number ? "Your own zone" : who(n) + "’s zone") : "The Game Master’s zone, the last"; },
+      name: function (n) { return n ? who(n) : "the Game Master"; },
       leave: function () { loadHall().catch(function () {}).then(function () { go("hall"); }); },
     });
     window.DP_RACEVIEW = ui.raceUI; // so a test can ask the run where it stands

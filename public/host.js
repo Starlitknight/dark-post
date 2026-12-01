@@ -849,8 +849,8 @@
   // a player's number for their zone alone, or 0 for the GM's.
   function testRun(which, fresh) {
     if (!g2Last || !window.DP_MAZEUI) return;
-    var mine = g2Last.gm ? [{ who: "Your zone, the last", g: g2Last.gm.g, t: g2Last.gm.t, last: true }] : [];
-    var theirs = g2Last.zones.filter(function (z) { return !z.out; }).map(function (z) { return { n: z.n, who: hwho(z.n) + "\u2019s zone", g: z.g, t: z.t }; });
+    var mine = g2Last.gm ? [{ who: "Your zone, the last", by: "you", g: g2Last.gm.g, t: g2Last.gm.t, last: true }] : [];
+    var theirs = g2Last.zones.filter(function (z) { return !z.out; }).map(function (z) { return { n: z.n, who: hwho(z.n) + "\u2019s zone", by: "Player " + z.n, g: z.g, t: z.t }; });
     var zones = which === "all" ? theirs.concat(mine) : which === "0" ? mine : theirs.filter(function (z) { return z.n === Number(which); });
     if (!zones.length) return toast("There is no zone to walk yet.");
     var whole = which === "all", sig = whole ? JSON.stringify(zones.map(function (z) { return [z.g, z.t]; })) : "", kept = whole && !fresh ? testKept(sig) : null;
