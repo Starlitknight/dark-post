@@ -110,7 +110,26 @@ ok("those who still have traps in hand come first, then those with none, then th
 ok("a player who placed everything reads as set, with the traps named", row(1).cls === "done" && /All 3 traps placed: /.test(row(1).text) && /Hedges changed/.test(row(1).text) && /Traps set/i.test(row(1).text));
 ok("a player with traps still in hand reads as not placed, with what is left", row(2).cls === "part" && /1 of 3 placed\. Still in hand: /.test(row(2).text) && row(7).cls === "part" && /0 of 2 placed/.test(row(7).text));
 ok("a player with no traps shows the coins they hold, and whether they can afford one", row(3).cls === "none" && /No traps bought\. Holds 7 coins\./.test(row(3).text) && /Holds 0 coins, not enough for any trap/.test(row(10).text) && /Holds 1 coin, not enough/.test(row(15).text));
-ok("who is in the estate right now is marked", row(1).on && row(7).on && row(10).on && !row(3).on && /Online now/.test(row(7).text) && /Last online /.test(row(3).text));
+ok("who is in the estate right now is marked", row(1).on && row(7).on && row(10).on && !row(3).on && /Online now/.test(row(7).text) && /Last active /.test(row(3).text));
+// what changed, and when: the row says when the zone was last saved and the last thing done at the shop
+ok("a row says when the zone was last saved and what was last done at the shop", /Zone last saved today \d+:\d\d [AP]M · Shop: bought Fog bomb, today \d+:\d\d [AP]M/.test(row(1).text) && /Zone never changed · Shop: bought Spinner, today/.test(row(7).text) && /Zone never changed$/.test(row(3).text.trim()));
+ok("the shop log is folded away until the GM wants it", await hp.$eval("#g2-box details[data-k=shoplog]", (d) => !d.open));
+await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=shoplog]").open = true; }); await sleep(200);
+await hp.evaluate(() => document.querySelector("#g2-box details[data-k=shoplog]").scrollIntoView({ block: "start" })); await sleep(200);
+await hp.screenshot({ path: SH + "/2c-shop-log.png" });
+const shopLog = await hp.$$eval("#g2-box details[data-k=shoplog] .g2-logrow", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+ok("the shop's whole log is one tap away, latest first: who bought what, and when", (await hp.$eval("#g2-box details[data-k=shoplog] summary", (e) => e.innerText)) === "Trap shop log (latest 18)" && shopLog.length === 18 && /^today \d+:\d\d [AP]M Player 16 · .* bought Pitfall \(\u22124\)$/.test(shopLog[0]) && /Player 1 · .* bought Glue \(\u22123\)$/.test(shopLog[17]));
+await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=shoplog]").open = false; }); await sleep(150);
+// a player sent straight to the workshop never walks a step: saving a zone, or returning a trap, still counts as being here
+const before16 = (await call("GET", "/api/host/activity", null, host)).ready.find((p) => p.n === 16);
+await sleep(1100);
+const back16 = await call("POST", "/api/traps/return", { i: 0 }, seat(at(16)));
+const z16 = await call("GET", "/api/maze", null, seat(at(16)));
+const after16 = (await call("GET", "/api/host/activity", null, host)).ready.find((p) => p.n === 16);
+ok("returning a trap takes it out of the zone, and the console says who did it and when", back16.http === 200 && z16.t.length === 2 && before16.set.length === 3 && after16.set.length === 2 && after16.bought.length === 2 && after16.shop.back === true && after16.shop.kind === "glue" && after16.shop.at > before16.shop.at && after16.seen >= after16.shop.at && after16.seen > before16.seen);
+await buy(16, ["glue"]); await place(16, 3, false);
+const again16 = (await call("GET", "/api/host/activity", null, host)).ready.find((p) => p.n === 16);
+ok("and back as it was: three traps placed, the zone saved later than before", again16.set.length === 3 && again16.at > before16.at && again16.seen >= again16.at);
 const ctl = await hp.$eval("#g2-box .g2-ctl", (e) => e.innerText.replace(/\s+/g, " "));
 ok("the shop, the workshop, the locks and the link are in the same panel", /The shop is open/.test(ctl) && /The workshop is open/.test(ctl) && /Lock the traps in/.test(ctl) && /Lock the mazes/.test(ctl) && ctl.includes("/?go=maze") && /Copy who is still missing/.test(ctl));
 ok("every zone is one tap away: fifteen in the maze, the GM's own, and the one left by the player who is out", (await hp.$eval("#g2-box details[data-k=zones] summary", (e) => e.innerText)) === "See every zone (15 in the maze, and yours)" && (await hp.$$("#g2-box .mz-card")).length === 17 && (await hp.$$("#g2-box .mz-card.out")).length === 1 && (await hp.$$("#g2-box .mz-card.gm")).length === 1);

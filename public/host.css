@@ -260,6 +260,13 @@ details.archive[open] > summary { border-bottom: 1px solid #333; margin-bottom: 
 .g2-row.none .g2-chip { box-shadow: inset 0 0 0 1.5px #e58a7a; color: #e58a7a; }
 .g2-did { margin-top: 4px; font-size: 14.5px; line-height: 1.45; color: #ece7da; }
 .g2-meta { margin-top: 3px; font-size: 12.5px; line-height: 1.45; color: #9a9a9a; }
+.g2-when { margin-top: 1px; color: #c9b98a; }
+.g2-log { margin-top: 8px; }
+.g2-logrow { display: grid; grid-template-columns: 9.2em 1fr; gap: 0 10px; padding: 7px 0; border-top: 1px solid #ffffff14; font-size: 13.5px; line-height: 1.35; }
+.g2-logrow span { grid-row: span 2; color: #9a9a9a; }
+.g2-logrow b { font-weight: 600; }
+.g2-logrow i { font-style: normal; color: #cfcfcf; }
+.g2-logrow.back i { color: #e9a08c; }
 .g2-ctl { margin-top: 22px; }
 .g2-ctl p:last-child { margin-bottom: 0; }
 .g2-ctl b { overflow-wrap: anywhere; }

@@ -250,6 +250,7 @@ export class Game extends DurableObject {
     }
     this.ctx = ctx;
     this.lastPost = new Map();
+    this.lastTouch = new Map(); // when each player's last-active time was last written down
   }
 
   // Woken at a stage's closing time, so it closes on time even when nobody has the game open.
@@ -539,8 +540,21 @@ export class Game extends DurableObject {
     const inv = this.seat(request);
     if (!inv || inv.status !== "accepted" || !inv.avatar || !inv.entered_at) return null;
     if (this.phase() !== "revealed" && inv.bag == null) return null;
+    this.touch(inv.number);
     return inv;
   }
+
+  // When a player last did anything at all, for the GM. A player sent straight to the workshop by its link never
+  // walks a step, so the place they last stood says nothing about when they were last here. Written down at most
+  // once a minute for each player.
+  touch(n) {
+    const now = Date.now();
+    if (now - (this.lastTouch.get(n) || 0) < 60000) return;
+    this.lastTouch.set(n, now);
+    this.set("active:" + n, String(now));
+  }
+  // every trap bought and every trap returned, oldest first: { n, kind, price (negative when returned), at }
+  trapLog() { try { const v = JSON.parse(this.get("trap_log", "[]")); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 
   // What players are allowed to see once the bags are open.
   publicReveal() {
@@ -2993,6 +3007,8 @@ export class Game extends DurableObject {
       locked: this.trapsLocked(),
       prices: TRAPS,
       owned: players.map((p) => ({ n: p.number, traps: this.trapsOf(p.number) })).filter((p) => p.traps.length),
+      // the shop's log, latest first: who bought or returned what, and when
+      log: this.trapLog().slice(-60).reverse().map((e) => ({ n: e.n, kind: e.kind, back: e.price < 0, coins: Math.abs(e.price), at: e.at })),
     };
   }
 
@@ -3215,11 +3231,17 @@ export class Game extends DurableObject {
     const players = this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
     const online = this.onlineNumbers();
     const seen = new Map(this.sql.exec(`SELECT number, at FROM places`).toArray().map((r) => [r.number, r.at]));
+    // the last thing each player did at the trap shop
+    const shop = new Map();
+    for (const e of this.trapLog()) if (e && e.n) shop.set(e.n, { kind: e.kind, back: e.price < 0, at: e.at });
     return players.filter((p) => !p.out).map((p) => {
       const bought = this.trapsOf(p.number), z = this.mazeRaw(p.number), left = bought.slice();
       // a trap that went back to the shop no longer counts as set
       const set = ((z && z.t) || []).filter((x) => { const i = left.indexOf(x.k); if (i < 0) return false; left.splice(i, 1); return true; }).map((x) => x.k);
-      return { n: p.number, bought, set, changed: !!(z && z.g !== z.first), at: (z && z.at) || 0, coins: this.balance(p) || 0, online: online.includes(p.number), seen: seen.get(p.number) || 0 };
+      const at = (z && z.at) || 0, did = shop.get(p.number) || null;
+      // last active: the latest of a step walked, a zone saved, a trap bought or returned, or anything asked from their seat
+      const active = Math.max(seen.get(p.number) || 0, at, did ? did.at : 0, Number(this.get("active:" + p.number, "0")) || 0);
+      return { n: p.number, bought, set, changed: !!(z && z.g !== z.first), at, shop: did, coins: this.balance(p) || 0, online: online.includes(p.number), seen: active };
     });
   }
 

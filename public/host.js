@@ -885,15 +885,26 @@
         '<div class="none"><b>' + by.none.length + "</b><span>No traps bought</span></div>";
     }
 
+    // a time the GM can read at a glance, in Eastern time: "today 7:42 PM", "yesterday 11:05 PM", "Nov 27, 3:10 PM"
+    var g2When = function (at) {
+      var day = function (x) { return new Date(x).toLocaleDateString("en-US", { timeZone: "America/New_York" }); };
+      var time = new Date(at).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+      if (day(at) === day(Date.now())) return "today " + time;
+      if (day(at) === day(Date.now() - 864e5)) return "yesterday " + time;
+      return new Date(at).toLocaleDateString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric" }) + ", " + time;
+    };
     var row = function (p) {
       var st = g2State(p), inHand = p.bought.slice();
       p.set.forEach(function (k) { var i = inHand.indexOf(k); if (i >= 0) inHand.splice(i, 1); });
       var did = st === "none" ? "No traps bought. Holds " + p.coins + (p.coins === 1 ? " coin" : " coins") + (p.coins < cheapest ? ", not enough for any trap" : "") + "."
         : st === "done" ? (p.set.length === 1 ? "Their 1 trap is placed: " : "All " + p.set.length + " traps placed: ") + trapNames(p.set) + "."
         : p.set.length + " of " + p.bought.length + " placed. Still in hand: " + trapNames(inHand) + ".";
-      var meta = [p.changed ? "Hedges changed" : "Hedges as dealt", p.online ? "Online now" : p.seen ? "Last online " + ago(p.seen) : "Never walked in"];
+      var meta = [p.changed ? "Hedges changed" : "Hedges as dealt", p.online ? "Online now" : p.seen ? "Last active " + ago(p.seen) : "Never been in"];
+      // when their zone was last saved, and the last thing they did at the shop: what changed, and when
+      var when = [p.at ? "Zone last saved " + g2When(p.at) : "Zone never changed"];
+      if (p.shop) when.push("Shop: " + (p.shop.back ? "returned " : "bought ") + trapNames([p.shop.kind]) + ", " + g2When(p.shop.at));
       return '<div class="g2-row ' + st + '"><span class="g2-face' + (p.online ? " on" : "") + '">' + hface(p.n) + '</span><div class="g2-main"><div class="g2-top"><b>' + esc(hwho(p.n)) + '</b><span class="g2-chip">' + G2_GROUPS.filter(function (g) { return g[0] === st; })[0][2] + "</span></div>" +
-        '<div class="g2-did">' + esc(did) + '</div><div class="g2-meta">' + esc(meta.join(" · ")) + "</div></div></div>";
+        '<div class="g2-did">' + esc(did) + '</div><div class="g2-meta">' + esc(meta.join(" · ")) + '</div><div class="g2-meta g2-when">' + esc(when.join(" · ")) + "</div></div></div>";
     };
     var groups = G2_GROUPS.map(function (g) {
       return by[g[0]].length ? '<h3 class="g2-h ' + g[0] + '">' + g[1] + " (" + by[g[0]].length + ")</h3>" + by[g[0]].map(row).join("") : "";
@@ -927,7 +938,11 @@
       (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Test the maze before the players run it.</b> Walk it in the dark as a runner will: traps hidden until you step on them, and the clock running. Nothing is saved, and no player is told.</p>' +
         '<div class="row"><button type="button" class="btn" data-test="all">Walk the whole maze (' + (inMaze + 1) + ' zones)</button><button type="button" class="btn ghost" data-gm="edit">Build your zone</button></div>' +
         "<p>Your zone is the last one every runner meets. It has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") + " set" : "no traps set yet") + ". To walk one zone on its own, open the list below and press Try it.</p></div>" : "") +
-      (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze" + (gm ? ", and yours" : "") + ")</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "");
+      (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze" + (gm ? ", and yours" : "") + ")</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "") +
+      // every trap bought and returned, latest first
+      ((t.log || []).length ? '<details class="archive" data-k="shoplog"><summary>Trap shop log (latest ' + t.log.length + ")</summary>" + '<div class="g2-log">' + t.log.map(function (e) {
+        return '<div class="g2-logrow' + (e.back ? " back" : "") + '"><span>' + esc(g2When(e.at)) + "</span><b>" + esc(hwho(e.n)) + "</b><i>" + (e.back ? "returned " : "bought ") + esc(trapNames([e.kind])) + " (" + (e.back ? "+" : "\u2212") + e.coins + ")</i></div>";
+      }).join("") + "</div></details>" : "");
     setKeepingOpen(box, out);
 
     box.onclick = function (e) {
