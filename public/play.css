@@ -533,6 +533,9 @@ body, body.desk { transition:none; }
 
 /* messages: a button of its own beside the bell */
 #app .msg-btn.has { border-color:#f3d98f; color:#f3d98f; }
+#app .zone-btn { color:#9be3b4; }
+#app .zone-btn.has { border-color:#9be3b4; }
+#app .zone-btn[hidden] { display:none; }
 #app .msg-btn.ring svg { transform-origin:50% 50%; animation:bell-ring .8s ease-in-out 2; }
 @media (max-width:480px) {
   #app .hud-bottom { gap:6px; }

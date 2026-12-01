@@ -895,6 +895,7 @@
           '<button type="button" class="btn hud-action" id="hud-action" data-act="use" hidden></button>' +
           '<button type="button" class="bell-btn" id="bell-btn" data-act="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" disabled>' + BELL + '<span id="bell-n"></span></button>' +
           '<button type="button" class="bell-btn msg-btn" id="msg-btn" data-act="go" data-scene="whispers" aria-label="Messages from other players">' + MSG_ICON + '<span id="msg-n"></span></button>' +
+          '<button type="button" class="bell-btn zone-btn" id="zone-btn" data-act="go" data-scene="maze" aria-label="Your zone in the race: who has run it, and what your traps did" hidden>' + ZONE_ICON + '<span id="zone-n"></span></button>' +
           '<button type="button" class="menu-btn" id="menu-btn" data-act="menu" aria-haspopup="dialog" aria-expanded="false" disabled>Menu<span id="menu-n"></span></button>' +
           "</div>" +
           '<div class="menu" id="menu" hidden></div>' +
@@ -2399,8 +2400,20 @@
   // Messages from other players have a button of their own beside the bell, with the number unread.
   // A new one also pops up once, and a tap on the pop-up opens the messages.
   var MSG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.2h15a1.6 1.6 0 0 1 1.6 1.6v9a1.6 1.6 0 0 1-1.6 1.6H12l-4.6 3.6v-3.6H4.5a1.6 1.6 0 0 1-1.6-1.6v-9a1.6 1.6 0 0 1 1.6-1.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.5 9.6h9M7.5 13h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  // Once the race course is set, a player's own zone has a button beside the bell too: a small hedge maze, with the
+  // number of runners who have come through since they last looked. It opens the report of their zone.
+  var ZONE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3.5h17v17h-17zM3.5 9h8M8 9v6.5M12.5 3.5v5.5M16.5 9v4M12 13h8.500M12 13v7.5M8 20.500v-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function drawZoneBtn() {
+    var btn = $("zone-btn");
+    if (!btn || !hall) return;
+    var on = !!(hall.maze && hall.maze.report), n = on ? Math.max(0, (hall.maze.ran || 0) - zoneSeen()) : 0;
+    btn.hidden = !on;
+    $("zone-n").innerHTML = n ? '<span class="badge" aria-label="' + (n === 1 ? "one more runner has" : n + " more runners have") + ' come through your zone">' + n + "</span>" : "";
+    btn.classList.toggle("has", n > 0);
+  }
   var msgSeen = null;
   function drawMsg() {
+    drawZoneBtn();
     var btn = $("msg-btn");
     if (!hall || !hall.unread) return;
     var n = hall.unread.whispers || 0;
