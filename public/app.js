@@ -895,7 +895,7 @@
           '<button type="button" class="btn hud-action" id="hud-action" data-act="use" hidden></button>' +
           '<button type="button" class="bell-btn" id="bell-btn" data-act="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" disabled>' + BELL + '<span id="bell-n"></span></button>' +
           '<button type="button" class="bell-btn msg-btn" id="msg-btn" data-act="go" data-scene="whispers" aria-label="Messages from other players">' + MSG_ICON + '<span id="msg-n"></span></button>' +
-          '<button type="button" class="bell-btn zone-btn" id="zone-btn" data-act="go" data-scene="maze" aria-label="Your zone in the race: who has run it, and what your traps did" hidden>' + ZONE_ICON + '<span id="zone-n"></span></button>' +
+          '<button type="button" class="bell-btn zone-btn" id="zone-btn" data-act="go" data-scene="maze" aria-label="Your zone in the race: the live standings, who has run your zone, and what your traps did" hidden>' + ZONE_ICON + '<span id="zone-n"></span></button>' +
           '<button type="button" class="menu-btn" id="menu-btn" data-act="menu" aria-haspopup="dialog" aria-expanded="false" disabled>Menu<span id="menu-n"></span></button>' +
           "</div>" +
           '<div class="menu" id="menu" hidden></div>' +

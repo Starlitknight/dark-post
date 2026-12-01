@@ -155,8 +155,11 @@ b = run_zone(5)
 r1, r2 = rep(1), rep(2)
 check("zone 2's builder is shown the runner, the spinner and the trapdoor", b["state"] == "gate" and len(r2["rows"]) == 1 and r2["rows"][0]["n"] == 5 and r2["rows"][0]["hits"] == ["spin", "door"] and [(t["k"], t["caught"]) for t in r2["t"]] == [("door", 1), ("spin", 1)] and r2["g"] == Z + "@04")
 check("zone 1 took longer on average, so it is the harder of the two", r1["rank"] == 1 and r1["of"] == 2 and r2["rank"] == 2 and r2["of"] == 2 and r1["othersAvg"] == r2["avg"] and r2["othersAvg"] == r1["avg"] and r1["avg"] > r2["avg"])
-check("a builder is told of their own zone only: nothing of another zone's hedges, traps or runners", zones[2] not in json.dumps(r1) and "door" not in json.dumps(r1) and "@04" not in json.dumps(r1) and set(r1) == {"i", "total", "runners", "inside", "g", "t", "rows", "avg", "sprung", "rank", "of", "othersAvg", "table"})
+check("a builder is told of their own zone only: nothing of another zone's hedges, traps or runners", zones[2] not in json.dumps(r1) and "door" not in json.dumps(r1) and "@04" not in json.dumps(r1) and set(r1) == {"i", "total", "runners", "inside", "g", "t", "rows", "avg", "sprung", "rank", "of", "othersAvg", "table", "over", "standings"})
 check("every builder is shown the table of the zones run so far, the hardest first: each zone's average and no more", [z["n"] for z in r1["table"]] == [1, 2] and r1["table"] == r2["table"] == rep(5)["table"] and r1["table"][0] == {"n": 1, "runs": 2, "avg": r1["avg"], "sprung": 4} and all(set(z) == {"n", "runs", "avg", "sprung"} for z in r1["table"]))
+
+st = rep(3)["standings"]
+check("every builder is shown the race as it stands: all sixteen in order, the furthest through first, with their clocks", len(st) == 16 and [x["place"] for x in st] == list(range(1, 17)) and st[0]["n"] == 5 and st[0]["zones"] == 2 and st[1]["n"] == 8 and st[1]["zones"] == 1 and st[2]["state"] == "ready" and rep(3)["over"] is False and all(set(x) == {"n", "place", "state", "zones", "ms"} for x in st) and [x["n"] for x in st] == [x["n"] for x in gm()["race"]["rows"]])
 
 # ---- a builder's own run through their own zone is no part of its record ----
 enter(1)

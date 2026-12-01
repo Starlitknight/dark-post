@@ -232,3 +232,4 @@
 .rs-chip.lost { background: #5a1f18; color: #ffb39f; }
 
 .rc-sound { display: block; margin: 6px auto 0; font-size: 13px; color: #9aa39f; background: none; border: 0; text-decoration: underline; cursor: pointer; min-height: 40px; }
+.zr-live { font-style: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9px; background: #d8442f; color: #fff; font-size: 12px; letter-spacing: 0.12em; vertical-align: middle; }

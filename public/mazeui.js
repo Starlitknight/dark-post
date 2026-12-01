@@ -954,7 +954,12 @@
       '<div class="zr-row"><span class="zr-face">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="zr-who"><b>' + who(r.n) + "</b><span>" +
       (r.hits.length ? r.hits.map(icon).join("") : '<em class="zr-clean">No trap caught them</em>') + '</span></div><div class="zr-time"><b>' + clock(r.ms) + '</b><i><em style="width:' + Math.max(4, Math.round(r.ms / worst * 100)) + '%"></em></i></div></div>').join("") + "</div>"
       : '<p class="zr-note">When a runner finds the way out of your zone, they are listed here with their time and the traps that caught them.</p>';
-    box.innerHTML = '<div class="zr" id="zr">' + head + board + tiles + versus + rows + "</div>";
+    // the race itself, as it stands: everyone, in order
+    const S = R.standings || [];
+    const how = (r) => (r.state === "done" ? "Finished · " + clock(r.ms) : r.state === "ready" ? (R.over ? "Did not set off" : "Not set off yet") : (r.state === "zone" && !R.over ? "In zone " : "Reached zone ") + Math.min(R.total, r.zones + 1) + " of " + R.total + " · " + clock(r.ms));
+    const live = S.length ? '<h3 class="zr-h">' + (R.over ? "The final order" : 'The race right now <em class="zr-live">Live</em>') + '</h3><div class="rs-rows" id="zr-live">' + S.map((r) =>
+      '<div class="rs-row' + (r.n === opts.mine ? " me" : "") + '"><b class="rs-place">' + (r.state === "ready" && !R.over ? "–" : r.place) + '</b><span class="rs-fig small">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="rs-who"><b>' + (r.n === opts.mine ? "You" : who(r.n)) + "</b><span>" + how(r) + "</span></div></div>").join("") + "</div>" : "";
+    box.innerHTML = '<div class="zr" id="zr">' + head + live + '<h3 class="zr-h">Your zone</h3>' + board + tiles + versus + rows + "</div>";
     return { destroy: function () { box.innerHTML = ""; }, report: true };
   }
 

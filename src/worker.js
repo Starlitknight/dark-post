@@ -3582,6 +3582,9 @@ export class Game extends DurableObject {
       avg: mine.avg, sprung: mine.sprung,
       rank: mine.runs.length ? ranked.findIndex((z) => z.n === inv.number) + 1 : 0, of: ranked.length,
       othersAvg: others.length ? Math.round(others.reduce((s, z) => s + z.avg, 0) / others.length) : 0,
+      // the race as it stands this minute, for everyone to follow: the GM asked for live standings. After the end, the order written down.
+      over: !!this.raceResult(),
+      standings: (this.raceResult() ? this.raceResult().rows : this.raceOrder(this.raceNow())).map((r, k) => ({ n: r.n, place: k + 1, state: r.state, zones: r.zones, ms: r.ms })),
       table: all.zones.filter((z) => z.runs.length).sort((a, b) => b.avg - a.avg || a.n - b.n).map((z) => ({ n: z.n, runs: z.runs.length, avg: z.avg, sprung: z.sprung })),
     };
   }
