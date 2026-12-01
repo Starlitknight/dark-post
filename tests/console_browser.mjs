@@ -190,9 +190,10 @@ ok("the GM alone can ask to see the traps", (await shown()) === z1.t.length && z
 await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="reveal"]').click()); await sleep(300);
 // one square at a time towards a target, the way a finger would: only ever to the next open square
 const stepTo = async (tr, tc, stopAtTrap) => {
+  const zone0 = (await run()).zone;
   for (let i = 0; i < 300; i++) {
     const st = await run();
-    if (st.done || st.zone !== 0) return st;
+    if (st.done || st.between || st.zone !== zone0) return st;
     if (st.stuck > 0) { if (stopAtTrap) return st; await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="unstick"]').click()); await sleep(200); continue; }
     if (st.me.r === tr && st.me.c === tc) return st;
     const next = await hp.evaluate((g, me, tr, tc) => {
@@ -216,13 +217,51 @@ await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="unstick"]').
 st = await run();
 ok("the GM can skip the wait, and the seconds go on the clock", st.stuck === 0 && st.penalty > 15000 && st.ms > 15000);
 st = await stepTo(3, 5, false);
-ok("reaching the way out moves on to zone 2 of 16, with the clock still running", st.zone === 1 && st.log.length === 1 && st.log[0].steps > 0 && st.log[0].hits.includes("pit") && (await hp.$eval("#rn-title", (e) => e.textContent)) === "Zone 2 of 16");
-for (let i = 0; i < 15; i++) { await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="skip"]').click()); await sleep(120); }
+// through the gate: the screen between two zones
+const tz = () => hp.$eval("#rn-through", (e) => (e.hidden ? "" : e.innerText.replace(/\s+/g, " ")));
+const walkOut = async () => { const s0 = await run(); const o = await hp.evaluate((g) => window.MAZE.out(window.MAZE.parse(g)), s0.g); return stepTo(o[0], o[1], false); };
+await sleep(1100);
+let tzText = await tz();
+ok("reaching the way out stops at the gate: the zone is complete, with its time and the total", st.between && st.zone === 0 && st.log.length === 1 && st.log[0].steps > 0 && st.log[0].hits.includes("pit") && /Player 1 .* zone Zone 1 complete/i.test(tzText) && /This zone \d+:\d\d\.\d Total time \d+:\d\d\.\d/i.test(tzText) && (await hp.$eval("#rn-play", (e) => e.hidden)));
+ok("after the first zone the two times are the same", (await hp.$eval("#tz-zone", (e) => e.textContent)) === (await hp.$eval("#tz-total", (e) => e.textContent)));
+ok("it shows the traps that caught the runner, each with its picture", /The traps? that caught you/i.test(tzText) && /Pitfall/.test(tzText) && (await hp.$$("#rn-through .tz-hits .trap-art")).length === st.log[0].hits.length);
+ok("the picture has the zone's number over the gate, and below it one lamp for each zone: 1 lit, the next one ringed", (await hp.$eval("#rn-through .tz-art .tz-medal text", (e) => e.textContent)) === "1" && (await hp.$eval("#rn-through .tz-track", (e) => e.getAttribute("aria-label"))) === "1 of 16 zones done" && (await hp.$$("#rn-through .tz-track .tz-next")).length === 1 && /1 of 16 zones done/.test(tzText));
+ok("two things to do: go on, or stop and keep the place", (await hp.$$eval("#rn-through .tz-go button", (els) => els.map((e) => e.textContent).join(" | "))) === "Continue to zone 2 | Save progress and quit");
+const held = (await run()).ms; await sleep(1300);
+ok("the clock stands still at the gate, and the maze cannot be walked from here", (await run()).ms === held && /The clock is stopped/.test(tzText) && (await hp.evaluate(() => { window.DP_MZVIEW.walkTo(2, 1); return window.DP_MZVIEW.state().between; })));
+await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(300);
+await hp.screenshot({ path: SH + "/9a-through.png" });
+await hp.evaluate(() => document.querySelector('#rn-through [data-rn="next"]').click()); await sleep(500);
+st = await run();
+ok("continue: zone 2 of 16, and the clock runs again", !st.between && st.zone === 1 && st.ms > held && (await hp.$eval("#rn-title", (e) => e.textContent)) === "Zone 2 of 16" && (await hp.$eval("#rn-through", (e) => e.hidden)) && !(await hp.$eval("#rn-play", (e) => e.hidden)));
+// stop after the second zone, and pick it up again
+st = await walkOut(); await sleep(1100);
+tzText = await tz();
+ok("zone 2 complete: the total is now more than the zone", st.between && st.log.length === 2 && /Zone 2 complete/i.test(tzText) && /2 of 16 zones done/.test(tzText) && st.ms > st.log[1].ms && st.ms >= st.log[0].ms + st.log[1].ms);
+await hp.evaluate(() => document.querySelector('#rn-through [data-rn="quit"]').click()); await sleep(1500);
+const keptPlace = await hp.evaluate(() => JSON.parse(localStorage.getItem("dp-gm-test-run") || "null"));
+ok("save progress and quit: back at the console, the place kept on this device", !(await over()) && keptPlace && keptPlace.place.next === 2 && keptPlace.place.log.length === 2 && keptPlace.place.ms + keptPlace.place.penalty === st.ms);
+await hp.evaluate(() => document.querySelector('#g2-box [data-test="all"]').click()); await sleep(900);
+const pick = await hp.$eval("#mz-mount", (e) => e.innerText.replace(/\s+/g, " "));
+ok("walking the whole maze again offers to pick it up", /Pick up where you stopped\?/i.test(pick) && /after zone 2 of 16/.test(pick) && /Continue at zone 3/i.test(pick) && /Start again from zone 1/i.test(pick));
+await hp.evaluate(() => document.querySelector('#mz-mount [data-pick="on"]').click()); await sleep(900);
+st = await run();
+ok("continue at zone 3: the two zones walked and the time so far are as they were left", st.zone === 2 && !st.between && st.log.length === 2 && st.ms === keptPlace.place.ms + keptPlace.place.penalty && (await hp.$eval("#rn-title", (e) => e.textContent)) === "Zone 3 of 16");
+// on to the last zone but one, to see what the gate says before the GM's own
+for (let i = 0; i < 12; i++) { await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="skip"]').click()); await sleep(120); }
+st = await run();
+ok("a skipped zone has no gate: straight on to the next", st.zone === 14 && !st.between && st.log.length === 14);
+st = await walkOut(); await sleep(1100);
+tzText = await tz();
+ok("before the last zone the gate says so: the Game Master's, and the hardest", st.between && /Zone 15 complete/i.test(tzText) && /the last zone is the Game Master.s, and the hardest/.test(tzText) && (await hp.$$eval("#rn-through .tz-go button", (els) => els[0].textContent)) === "Continue to the last zone" && (await hp.$$("#rn-through .tz-track path.tz-next")).length === 1);
+await hp.evaluate(() => document.querySelector('#rn-through [data-rn="next"]').click()); await sleep(400);
+await hp.evaluate(() => document.querySelector('#mz-mount [data-rn="skip"]').click()); await sleep(300);
 st = await run();
 ok("zones can be skipped; after the last one the times are shown, zone by zone, the GM's own last", st.done && st.log.length === 16 && (await hp.$$("#rn-done .rn-table tbody tr")).length === 16 && /^Through in /.test(await hp.$eval("#rn-done h2", (e) => e.textContent)) && /Pitfall/.test(await hp.$eval("#rn-done .rn-table tbody tr", (e) => e.innerText)) && /Your zone, the last/.test(await hp.$eval("#rn-done .rn-table tbody tr:last-child", (e) => e.innerText)));
 await hp.evaluate(() => { document.getElementById("mz-over").scrollTop = 0; }); await sleep(200);
 await hp.screenshot({ path: SH + "/9-test-times.png" });
 await hp.evaluate(() => document.querySelector('#rn-done [data-rn="close"]').click()); await sleep(1500);
+ok("a walk that reached the end leaves no place to pick up", (await hp.evaluate(() => localStorage.getItem("dp-gm-test-run"))) === null);
 ok("nothing about the test is saved: the zones are as they were", !(await over()) && JSON.stringify((await call("GET", "/api/host/activity", null, host)).maze.zones) === JSON.stringify(act1.maze.zones));
 await hp.evaluate(() => { document.querySelector("#g2-box details[data-k=zones]").open = true; }); await sleep(200);
 await hp.evaluate(() => document.querySelector('#g2-box .mz-card [data-test="7"]').click()); await sleep(900);

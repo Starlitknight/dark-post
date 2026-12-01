@@ -837,15 +837,41 @@
     document.body.classList.remove("mz-open");
     refresh().catch(function () {});
   }
+  // A walk of the whole maze can be stopped between two zones and picked up later. The place is kept on this device
+  // only, and only for as long as no zone in the maze has changed since.
+  var TEST_KEY = "dp-gm-test-run";
+  function testKept(sig) {
+    try { var v = JSON.parse(localStorage.getItem(TEST_KEY) || "null"); return v && v.sig === sig && v.place && v.place.next > 0 ? v.place : null; } catch (e) { return null; }
+  }
+  function testKeep(sig, place) { try { if (place) localStorage.setItem(TEST_KEY, JSON.stringify({ sig: sig, place: place })); else localStorage.removeItem(TEST_KEY); } catch (e) {} }
+  function testTime(ms) { var t = ms / 1000; return Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0"); }
   // which: "all" for the whole maze in order (every player still in the game by number, then the GM's zone),
   // a player's number for their zone alone, or 0 for the GM's.
-  function testRun(which) {
+  function testRun(which, fresh) {
     if (!g2Last || !window.DP_MAZEUI) return;
-    var mine = g2Last.gm ? [{ who: "Your zone, the last", g: g2Last.gm.g, t: g2Last.gm.t }] : [];
+    var mine = g2Last.gm ? [{ who: "Your zone, the last", g: g2Last.gm.g, t: g2Last.gm.t, last: true }] : [];
     var theirs = g2Last.zones.filter(function (z) { return !z.out; }).map(function (z) { return { n: z.n, who: hwho(z.n) + "\u2019s zone", g: z.g, t: z.t }; });
     var zones = which === "all" ? theirs.concat(mine) : which === "0" ? mine : theirs.filter(function (z) { return z.n === Number(which); });
     if (!zones.length) return toast("There is no zone to walk yet.");
-    mzOpen(function (box) { return window.DP_MAZEUI.run(box, { zones: zones, hero: AV.executor("sprite"), toast: toast, close: mzClose }); });
+    var whole = which === "all", sig = whole ? JSON.stringify(zones.map(function (z) { return [z.g, z.t]; })) : "", kept = whole && !fresh ? testKept(sig) : null;
+    if (whole && fresh) testKeep(sig, null);
+    // a walk was stopped part of the way: pick it up, or start again
+    if (kept && fresh !== false) {
+      return mzOpen(function (box) {
+        box.innerHTML = '<div class="ts-head"><i>Test run \u00b7 only you see this</i><h2>Pick up where you stopped?</h2><p>You stopped after zone ' + kept.next + " of " + zones.length + ", with " + testTime(kept.ms + kept.penalty) + ' on the clock.</p></div>' +
+          '<div class="tz-go" style="margin-top:14px"><button type="button" class="btn" data-pick="on">Continue at zone ' + (kept.next + 1) + '</button><button type="button" class="btn ghost" data-pick="new">Start again from zone 1</button></div>';
+        box.onclick = function (e) { var b = e.target.closest("[data-pick]"); if (b) testRun("all", b.getAttribute("data-pick") === "new" ? true : false); };
+        return { destroy: function () { box.onclick = null; } };
+      });
+    }
+    mzOpen(function (box) {
+      return window.DP_MAZEUI.run(box, {
+        zones: zones, hero: AV.executor("sprite"), toast: toast, close: mzClose, resume: kept,
+        // between two zones the GM may stop: the place is kept here, and the console comes back
+        quit: whole ? function (place) { testKeep(sig, place); mzClose(); toast("Kept on this device. Walk the whole maze again to pick it up at zone " + (place.next + 1) + "."); } : null,
+        finished: function () { if (whole) testKeep(sig, null); },
+      });
+    });
   }
   function gmBuild() {
     if (!g2Last || !g2Last.gm || !window.DP_MAZEUI) return;
@@ -935,7 +961,7 @@
       (m.on ? '<p>The link for every player: <b>' + esc(link) + '</b><br><button type="button" class="link" data-maze="copy">Copy the link</button> · <button type="button" class="link" data-maze="msg">Copy a message to send</button>' +
         (missing.length ? ' · <button type="button" class="link" data-maze="who">Copy who is still missing</button>' : "") + "</p>" : "") + "</div>" +
       // the GM's own tools: build the last zone, and walk the maze before any player does
-      (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Test the maze before the players run it.</b> Walk it in the dark as a runner will: traps hidden until you step on them, and the clock running. Nothing is saved, and no player is told.</p>' +
+      (gm ? '<div class="night-box g2-ctl g2-test"><p><b>Test the maze before the players run it.</b> Walk it in the dark as a runner will: traps hidden until you step on them, and the clock running. After each zone you see what a runner will see: the zone\u2019s time, the total, and the choice to go on or stop. No player is told.</p>' +
         '<div class="row"><button type="button" class="btn" data-test="all">Walk the whole maze (' + (inMaze + 1) + ' zones)</button><button type="button" class="btn ghost" data-gm="edit">Build your zone</button></div>' +
         "<p>Your zone is the last one every runner meets. It has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") + " set" : "no traps set yet") + ". To walk one zone on its own, open the list below and press Try it.</p></div>" : "") +
       (zones ? '<details class="archive" data-k="zones"><summary>See every zone (' + inMaze + " in the maze" + (gm ? ", and yours" : "") + ")</summary>" + '<div class="mz-cards">' + zones + "</div></details>" : "") +

@@ -429,27 +429,98 @@
   // Nothing here is saved or sent anywhere: it is the GM's own look at what the players have built.
   const STEP = 130, PIT = 20000, FOG = 40000, SPIN = 25000, DECOY = 30000;
   const GLUE = (root.DP_TRAPS && root.DP_TRAPS.GLUE_TAPS) || 30; // taps to pull free of the glue
+  // ---- between two zones: through the gate ----
+  // The picture: a gate in the hedge at night, a lantern either side, the runner in it, the next gate small and
+  // far off down the path, and over the arch the number of the zone just finished, wreathed and ticked.
+  function passArt(n, hero) {
+    let stars = "", leaves = "", flies = "";
+    const S = [[22, 18, 1.1], [58, 34, 0.8], [96, 14, 1], [128, 26, 0.7], [236, 16, 0.9], [262, 30, 0.7], [318, 20, 1.1], [344, 40, 0.8], [40, 48, 0.6], [300, 54, 0.6], [78, 22, 0.6], [330, 8, 0.7]];
+    S.forEach((q, i) => { stars += `<circle class="tz-star" style="animation-delay:${(i * 0.37 % 2.2).toFixed(2)}s" cx="${q[0]}" cy="${q[1]}" r="${q[2]}" fill="#fff6d8"/>`; });
+    // a wreath: leaves up both sides of the medal, from the foot towards the top, each leaning out a little
+    for (let side = -1; side <= 1; side += 2) for (let i = 0; i < 7; i++) {
+      const a = (168 - i * 20) * Math.PI / 180, x = 180 + side * 34 * Math.sin(a), y = 42 - 34 * Math.cos(a);
+      const turn = Math.atan2(-Math.sin(a), -side * Math.cos(a)) * 180 / Math.PI + side * 24;
+      leaves += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="6.4" ry="2.6" fill="url(#tz-gold)" stroke="#6b4f16" stroke-width=".6" transform="rotate(${turn.toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`;
+    }
+    [[150, 150, 0], [214, 132, 0.7], [96, 96, 1.3], [270, 104, 0.4], [60, 140, 1.8], [306, 150, 1.1]].forEach((q) => { flies += `<circle class="tz-fly" style="animation-delay:${q[2]}s" cx="${q[0]}" cy="${q[1]}" r="1.7" fill="#ffe9a8"/>`; });
+    const top = "M0 78H98Q112 78 120 64Q142 30 180 30Q218 30 240 64Q248 78 262 78H360";
+    const wall = top + "V214H0Z", gap = "M134 214V120Q134 76 180 76Q226 76 226 120V214Z";
+    const trees = "M0 78V58q10 -16 22 -4q8 -20 24 -8q10 -14 24 0q12 -10 22 6q10 -6 16 8V78ZM360 78V60q-12 -18 -26 -6q-10 -16 -26 -4q-12 -12 -24 4q-10 -8 -18 6V78Z";
+    const post = (x) => `<circle class="tz-glow" cx="${x}" cy="112" r="50" fill="url(#tz-lamp)"/><rect x="${x - 2.5}" y="122" width="5" height="70" fill="#2a1d0c"/><rect x="${x - 6}" y="188" width="12" height="5" rx="2" fill="#2a1d0c"/>` +
+      `<path d="M${x - 9} 104h18l-3 -7h-12z" fill="#3a2a14"/><rect x="${x - 7.5}" y="104" width="15" height="19" rx="3" fill="#ffd98a" stroke="#3a2a14" stroke-width="2"/><path d="M${x} 104v19" stroke="#3a2a14" stroke-width="1.6"/><ellipse cx="${x}" cy="198" rx="38" ry="7" fill="url(#tz-lamp)" opacity=".55"/>`;
+    return `<svg class="tz-art" viewBox="0 0 360 210" role="img" aria-label="Through the gate of zone ${n}"><defs>` +
+      '<linearGradient id="tz-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0f2a"/><stop offset=".62" stop-color="#14203f"/><stop offset="1" stop-color="#0b1118"/></linearGradient>' +
+      '<radialGradient id="tz-moon"><stop offset="0" stop-color="#fff6d8" stop-opacity=".85"/><stop offset=".3" stop-color="#ffe9a8" stop-opacity=".25"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>' +
+      '<radialGradient id="tz-lamp"><stop offset="0" stop-color="#ffe2a0" stop-opacity=".95"/><stop offset=".3" stop-color="#ffb84a" stop-opacity=".38"/><stop offset="1" stop-color="#ffb84a" stop-opacity="0"/></radialGradient>' +
+      '<linearGradient id="tz-hedge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#357a48"/><stop offset=".45" stop-color="#1f4d2f"/><stop offset="1" stop-color="#0d2114"/></linearGradient>' +
+      '<linearGradient id="tz-path" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8a7c5c"/><stop offset="1" stop-color="#2a251c"/></linearGradient>' +
+      '<linearGradient id="tz-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3c4"/><stop offset=".5" stop-color="#e6b94f"/><stop offset="1" stop-color="#9a7424"/></linearGradient>' +
+      '<linearGradient id="tz-low" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".55"/></linearGradient>' +
+      '<radialGradient id="tz-thru" cx=".5" cy=".62" r=".6"><stop offset="0" stop-color="#ffe9a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/></radialGradient>' +
+      '<pattern id="tz-leaf" width="15" height="13" patternUnits="userSpaceOnUse"><path d="M2 9q3 -6 7 -3M9 12q2 -5 6 -4M1 3q3 -3 5 -1" stroke="#4c9a60" stroke-width="1.5" fill="none" stroke-linecap="round" opacity=".5"/><circle cx="12" cy="4" r="1.1" fill="#62b877" opacity=".45"/></pattern>' +
+      '<clipPath id="tz-clip"><rect width="360" height="210" rx="18"/></clipPath><clipPath id="tz-arch"><path d="' + gap + '"/></clipPath></defs>' +
+      '<g clip-path="url(#tz-clip)"><rect width="360" height="210" fill="url(#tz-sky)"/>' + stars +
+      '<circle cx="304" cy="34" r="62" fill="url(#tz-moon)"/><circle cx="304" cy="34" r="12" fill="#fff6d8"/><circle cx="300" cy="31" r="2.2" fill="#e9dcae"/><circle cx="308" cy="38" r="1.5" fill="#e9dcae"/>' +
+      `<path d="${trees}" fill="#0c1a22"/>` +
+      // through the gate: the path running on to the next one, small and lit
+      '<g clip-path="url(#tz-arch)"><rect x="134" y="76" width="92" height="138" fill="#0d1526"/><path d="M134 150q46 -16 92 0V214H134Z" fill="#12271a"/>' +
+      '<path d="M150 214L176 146h8L210 214Z" fill="url(#tz-path)"/><rect x="134" y="76" width="92" height="138" fill="url(#tz-thru)"/>' +
+      '<circle class="tz-glow" cx="180" cy="138" r="20" fill="url(#tz-lamp)"/><path d="M171 148v-9a9 9 0 0 1 18 0v9z" fill="#0d2114" stroke="#ffe2a0" stroke-width="1.6"/><path d="M175.5 148v-8a4.5 4.5 0 0 1 9 0v8z" fill="#ffe9a8"/></g>' +
+      // the hedge, with the gate cut through it
+      `<path d="${wall}${gap}" fill="url(#tz-hedge)" fill-rule="evenodd"/><path d="${wall}${gap}" fill="url(#tz-leaf)" fill-rule="evenodd"/>` +
+      `<path d="${top}" fill="none" stroke="#7fd197" stroke-width="2.4" opacity=".6"/><path d="M0 84H96Q114 84 124 68Q144 37 180 37Q216 37 236 68Q246 84 264 84H360" fill="none" stroke="#0d2114" stroke-width="2" opacity=".5"/>` +
+      '<rect y="150" width="360" height="64" fill="url(#tz-low)"/>' +
+      '<path d="M134 214V120Q134 76 180 76Q226 76 226 120V214" fill="none" stroke="#08150d" stroke-width="7"/><path d="M130 214V120Q130 72 180 72Q230 72 230 120V214" fill="none" stroke="#e6b94f" stroke-width="1.6" opacity=".7"/>' +
+      '<rect y="196" width="360" height="18" fill="#0a1a10"/><path d="M122 214L138 192h84L238 214Z" fill="url(#tz-path)"/>' + post(110) + post(250) +
+      // the runner, in the gate
+      (hero ? `<circle class="tz-glow" cx="161" cy="170" r="34" fill="url(#tz-lamp)" opacity=".8"/><ellipse cx="161" cy="200" rx="16" ry="4" fill="#000" opacity=".5"/><g class="tz-hero"><g transform="translate(143 139)">${hero.replace("<svg ", '<svg width="36" height="62" ')}</g></g>` : "") + flies +
+      // the zone just finished: its number in a wreath, ticked
+      `<g class="tz-medal"><circle cx="180" cy="42" r="27" fill="#14100a" stroke="url(#tz-gold)" stroke-width="3.2"/><circle cx="180" cy="42" r="21.5" fill="none" stroke="#e6b94f" stroke-width="1" opacity=".55"/>${leaves}` +
+      `<text x="180" y="${n > 9 ? 52 : 53}" text-anchor="middle" style="font-family:var(--label)" font-weight="700" font-size="${n > 9 ? 27 : 31}" fill="url(#tz-gold)">${n}</text></g>` +
+      '<g class="tz-tick"><circle cx="203" cy="60" r="11" fill="#2fa36b" stroke="#08150d" stroke-width="2.5"/><path d="M197.5 60.5l4 4 7.5 -8.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg>';
+  }
+  // The way through the whole maze: one lamp for each zone. Lit and ticked behind the runner, a ring on the one that
+  // comes next, dark ahead, and a diamond for the last zone of all.
+  function trackSVG(done, total) {
+    const x = (i) => total > 1 ? 16 + i * (308 / (total - 1)) : 170, y = 18;
+    let s = `<svg class="tz-track" viewBox="0 0 340 36" role="img" aria-label="${done} of ${total} zones done"><path d="M${x(0)} ${y}H${x(total - 1)}" stroke="#3a3d44" stroke-width="2.5" stroke-dasharray="1 6" stroke-linecap="round"/>`;
+    if (done > 1) s += `<path d="M${x(0)} ${y}H${x(done - 1)}" stroke="#e6b94f" stroke-width="3" stroke-linecap="round"/>`;
+    for (let i = 0; i < total; i++) {
+      const cx = x(i).toFixed(1), last = i === total - 1 && total > 1;
+      if (i < done) s += `<circle cx="${cx}" cy="${y}" r="${i === done - 1 ? 8.5 : 6.5}" fill="#e6b94f" stroke="#fff3c4" stroke-width="${i === done - 1 ? 2 : 0}"/><path d="M${cx - 3.2} ${y + 0.3}l2.3 2.4 4.2 -5" fill="none" stroke="#1a1408" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>`;
+      else if (last) s += `<path class="${i === done ? "tz-next" : ""}" d="M${cx} ${y - 8.5}l8.5 8.5 -8.5 8.5 -8.5 -8.5z" fill="#231012" stroke="#ff9a8a" stroke-width="2"/>`;
+      else if (i === done) s += `<circle class="tz-next" cx="${cx}" cy="${y}" r="6.5" fill="#1a1408" stroke="#ffe3a0" stroke-width="2.4"/>`;
+      else s += `<circle cx="${cx}" cy="${y}" r="4.6" fill="#1f2228" stroke="#4a4f58" stroke-width="1.5"/>`;
+    }
+    return s + "</svg>";
+  }
+
   function run(box, opts) {
     const TR = root.DP_TRAPS, toast = opts.toast || function () {}, zones = opts.zones || [], HERO = opts.hero || "";
+    const TAG = opts.tag || "Test run · only you see this";
     const name = (k) => (TR && TR.find(k) ? TR.find(k).name : k);
     const fmt = (ms) => { const t = ms / 1000; return Math.floor(t / 60) + ":" + (t % 60).toFixed(1).padStart(4, "0"); };
     let zi = 0, g = null, traps = [], me = null, trail = [], facing = 1, walking = null, ticking = null, dead = false, done = false, reveal = false;
-    let startAt = 0, penalty = 0, glue = 0, stuckUntil = 0, fogUntil = 0, spinUntil = 0, wasFog = false, wasSpin = false;
+    let penalty = 0, glue = 0, stuckUntil = 0, fogUntil = 0, spinUntil = 0, wasFog = false, wasSpin = false;
     let zoneFrom = 0, zoneSteps = 0, zoneHits = [], log = [];
+    // The clock runs while a zone is being walked and stands still between two of them. `banked` is all the time
+    // run before the stretch now running, `runFrom` when that stretch began (0 while the clock is stopped), and
+    // `pausedAt` when the runner came through a gate and the screen between zones went up.
+    let banked = 0, runFrom = 0, pausedAt = 0, between = false, startAt = 0;
     const $ = (id) => box.querySelector("#" + id);
     const now = () => Date.now();
-    const elapsed = () => (startAt ? now() - startAt : 0) + penalty;
+    const elapsed = () => banked + (runFrom ? now() - runFrom : 0) + penalty;
     const lit = () => (now() < fogUntil ? 1 : LIT);
     const spun = () => now() < spinUntil;
 
     box.innerHTML =
-      '<div id="rn-play"><div class="ts-head"><i>Test run · only you see this</i><h2 id="rn-title"></h2><p id="rn-who"></p></div>' +
+      '<div id="rn-play"><div class="ts-head"><i>' + TAG + '</i><h2 id="rn-title"></h2><p id="rn-who"></p></div>' +
       '<div class="mz-board"><svg id="mz-svg" viewBox="' + [VB.x, VB.y, VB.w, VB.h].join(" ") + '" role="img" aria-label="The zone, in the dark"></svg></div>' +
       '<div class="mz-clock"><span>Time</span><b id="mz-clock">0:00.0</b></div>' +
       '<div class="rn-fx" id="rn-fx"></div>' +
       '<p class="mz-hint">Tap a lit square to walk there. Find the way OUT. Traps are hidden, as they will be for a runner.</p>' +
       '<div class="mz-row"><button type="button" class="btn ghost" data-rn="reveal" id="rn-reveal">Show the traps</button><button type="button" class="btn ghost" data-rn="skip" id="rn-skip">Skip this zone</button></div></div>' +
-      '<div id="rn-done" hidden></div>';
+      '<div id="rn-through" hidden></div><div id="rn-done" hidden></div>';
     const svg = $("mz-svg");
 
     const trapAt = (r, c) => traps.find((t) => t.r === r && t.c === c);
@@ -506,20 +577,20 @@
     }
     // held in glue, every tap on the maze is one pull; the last one frees the runner
     function pull() {
-      if (done || !glue) return;
-      if (!startAt) startAt = now();
+      if (done || between || !glue) return;
+      if (!startAt) startAt = runFrom = now();
       glue--;
       if (!glue) toast("Free of the glue.");
       draw(); fx();
     }
     function walkTo(r, c) {
-      if (done || !me) return;
+      if (done || between || !me) return;
       if (glue) return pull();
       if (r === me.r && c === me.c) return;
       if (now() < stuckUntil) return toast("Stuck in the pitfall for " + Math.ceil((stuckUntil - now()) / 1000) + " more seconds.");
       const p = pathTo(r, c);
       if (!p) return toast(g[r][c] ? "That is a hedge." : "You can only walk where the lantern shines.");
-      if (!startAt) startAt = now();
+      if (!startAt) startAt = runFrom = now();
       clearTimeout(walking);
       const step = () => {
         if (dead || done || !p.length) return;
@@ -536,24 +607,77 @@
     function zoneDone(skipped) {
       clearTimeout(walking);
       log.push({ who: zones[zi].who, ms: elapsed() - zoneFrom, steps: zoneSteps, hits: zoneHits.slice(), skipped: skipped });
-      if (zi + 1 < zones.length) { if (!skipped) toast("Through. Zone " + (zi + 2) + " of " + zones.length + "."); load(zi + 1); }
-      else finish();
+      if (zi + 1 >= zones.length) return finish();
+      if (skipped) return load(zi + 1);
+      through();
+    }
+    // Through a gate. The clock stops, and so does whatever a trap was still doing to the runner; the screen says
+    // which zone is done, how long it took, the time so far, and how far through the maze they are. From here they
+    // go on to the next zone, or stop for now and keep their place.
+    function through() {
+      between = true; pausedAt = now();
+      if (runFrom) { banked += pausedAt - runFrom; runFrom = 0; }
+      const z = log[log.length - 1], n = zi + 1, total = zones.length, last = zi + 1 === total - 1 && !!zones[total - 1].last;
+      const hits = z.hits.length
+        ? '<div class="tz-hits"><span>' + (z.hits.length === 1 ? "The trap that caught you" : "The traps that caught you") + '</span><div>' + z.hits.map((k) => '<i title="' + name(k) + '">' + (TR ? TR.art(k, 38) : "") + "<small>" + name(k) + "</small></i>").join("") + "</div></div>"
+        : '<div class="tz-hits clean"><span>A clean run</span><b>No trap caught you in this zone.</b></div>';
+      $("rn-play").hidden = true;
+      const el = $("rn-through");
+      el.hidden = false;
+      el.innerHTML = '<div class="tz">' + passArt(n, HERO) +
+        '<div class="tz-head"><i>' + z.who + "</i><h2>Zone " + n + " complete</h2></div>" +
+        '<div class="tz-times"><div class="tz-time"><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 14V9.5M9.5 3h5M12 3v3.5M18 7.5l1.6-1.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>This zone</span><b id="tz-zone" data-ms="' + z.ms + '">' + fmt(z.ms) + "</b></div>" +
+        '<div class="tz-time total"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M10 20V4M15 20v-8M20 20V7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Total time</span><b id="tz-total" data-ms="' + elapsed() + '">' + fmt(elapsed()) + "</b></div></div>" + hits +
+        '<div class="tz-way">' + trackSVG(n, total) + "<p><b>" + n + " of " + total + "</b> zones done" + (last ? " · <em>the last zone is the Game Master\u2019s, and the hardest</em>" : "") + "</p></div>" +
+        '<div class="tz-go"><button type="button" class="btn" data-rn="next">' + (last ? "Continue to the last zone" : "Continue to zone " + (n + 1)) + "</button>" +
+        (opts.quit ? '<button type="button" class="btn ghost" data-rn="quit">Save progress and quit</button>' : "") + "</div>" +
+        '<p class="tz-note">The clock is stopped. It starts again when you continue.</p></div>';
+      // the two times count up to what they are
+      const quiet = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (!quiet && root.requestAnimationFrame) ["tz-zone", "tz-total"].forEach((id) => {
+        const b = $(id), to = Number(b.getAttribute("data-ms")), from = id === "tz-total" ? Math.max(0, to - z.ms) : 0, t0 = now();
+        const tick = () => { if (dead || !between || !b.isConnected) return; const k = Math.min(1, (now() - t0) / 800), e = 1 - Math.pow(1 - k, 3); b.textContent = fmt(from + (to - from) * e); if (k < 1) root.requestAnimationFrame(tick); };
+        b.textContent = fmt(from); root.requestAnimationFrame(tick);
+      });
+      if (el.scrollIntoView) el.scrollIntoView({ block: "start" });
+    }
+    // on to the next zone: the clock, and anything a trap was still doing, pick up where they stopped
+    function onward() {
+      if (!between) return;
+      const gone = now() - pausedAt;
+      if (fogUntil > pausedAt) fogUntil += gone;
+      if (spinUntil > pausedAt) spinUntil += gone;
+      between = false; pausedAt = 0; runFrom = now();
+      $("rn-through").hidden = true; $("rn-through").innerHTML = ""; $("rn-play").hidden = false;
+      load(zi + 1);
+      if ($("rn-play").scrollIntoView) $("rn-play").scrollIntoView({ block: "start" });
+    }
+    // where the runner stands in the maze, to be kept and picked up again: the next zone, the time so far, and
+    // what a trap was still doing to them
+    function place() {
+      const at = pausedAt || now();
+      return { next: zi + 1, ms: banked + (runFrom ? at - runFrom : 0), penalty: penalty, log: log.slice(), fog: Math.max(0, fogUntil - at), spin: Math.max(0, spinUntil - at) };
     }
     function finish() {
       done = true; clearInterval(ticking); clearTimeout(walking);
       const total = elapsed(), sprung = log.reduce((n, z) => n + z.hits.length, 0), skipped = log.filter((z) => z.skipped).length;
-      $("rn-play").hidden = true;
+      $("rn-play").hidden = true; $("rn-through").hidden = true;
       $("rn-done").hidden = false;
-      $("rn-done").innerHTML = '<div class="ts-head"><i>Test run · only you see this</i><h2>' + (skipped === log.length ? "Nothing walked" : "Through in " + fmt(total)) + "</h2><p>" +
+      if (opts.finished) opts.finished();
+      $("rn-done").innerHTML = '<div class="ts-head"><i>' + TAG + "</i><h2>" + (skipped === log.length ? "Nothing walked" : "Through in " + fmt(total)) + "</h2><p>" +
         (log.length - skipped) + (log.length - skipped === 1 ? " zone walked" : " zones walked") + (skipped ? ", " + skipped + " skipped" : "") + " · " + sprung + (sprung === 1 ? " trap sprung" : " traps sprung") + (penalty ? " · " + Math.round(penalty / 1000) + " seconds of that are penalties" : "") + ". Nothing was saved.</p></div>" +
         '<table class="rn-table"><thead><tr><th>Zone</th><th>Time</th><th>Steps</th><th>Traps sprung</th></tr></thead><tbody>' + log.map((z, i) =>
           "<tr><td><b>" + (i + 1) + "</b> " + z.who + "</td><td>" + (z.skipped ? "Skipped" : fmt(z.ms)) + "</td><td>" + (z.skipped ? "" : z.steps) + "</td><td>" + (z.hits.length ? z.hits.map(name).join(", ") : z.skipped ? "" : "None") + "</td></tr>").join("") + "</tbody></table>" +
         '<div class="mz-row"><button type="button" class="btn" data-rn="again">Run it again</button>' + (opts.close ? '<button type="button" class="btn ghost" data-rn="close">Back to the console</button>' : "") + "</div>";
     }
-    function start() {
-      done = false; log = []; startAt = 0; penalty = 0; glue = 0; stuckUntil = 0; fogUntil = 0; spinUntil = 0; wasFog = false; wasSpin = false; reveal = false;
+    // from the first zone, or from a place kept earlier (see place()): the clock stands still until the first step
+    function start(from) {
+      const keep = from && from.next > 0 && from.next < zones.length ? from : null;
+      done = false; between = false; pausedAt = 0; runFrom = 0; glue = 0; stuckUntil = 0; wasFog = false; wasSpin = false; reveal = false;
+      log = keep ? keep.log.slice() : []; banked = keep ? keep.ms : 0; penalty = keep ? keep.penalty : 0; startAt = 0;
+      fogUntil = keep && keep.fog ? now() + keep.fog : 0; spinUntil = keep && keep.spin ? now() + keep.spin : 0;
       $("rn-reveal").textContent = "Show the traps";
-      $("rn-play").hidden = false; $("rn-done").hidden = true; $("mz-clock").textContent = "0:00.0";
+      $("rn-play").hidden = false; $("rn-done").hidden = true; $("rn-through").hidden = true; $("mz-clock").textContent = fmt(elapsed());
       clearInterval(ticking);
       ticking = setInterval(() => {
         if (dead || done) return;
@@ -563,7 +687,7 @@
         if (f !== wasFog || sp !== wasSpin) { wasFog = f; wasSpin = sp; draw(); }
         fx();
       }, 100);
-      load(0);
+      load(keep ? keep.next : 0);
     }
 
     function cellAt(e) {
@@ -580,18 +704,21 @@
       if (!b) return;
       const what = b.getAttribute("data-rn");
       if (what === "reveal") { reveal = !reveal; b.textContent = reveal ? "Hide the traps" : "Show the traps"; draw(); }
-      else if (what === "skip") { if (!done) zoneDone(true); }
+      else if (what === "skip") { if (!done && !between) zoneDone(true); }
+      else if (what === "next") onward();
+      else if (what === "quit") { if (between && opts.quit) opts.quit(place()); }
       else if (what === "unstick") { const left = Math.max(0, stuckUntil - now()); penalty += left; stuckUntil = 0; fx(); toast("Out of the pit. The " + Math.ceil(left / 1000) + " seconds are added to the clock."); }
       else if (what === "again") start();
       else if (what === "close") { if (opts.close) opts.close(); }
     };
     if (!zones.length) { box.innerHTML = '<p class="mz-wait">There is no zone to walk yet.</p>'; return { destroy: function () {} }; }
-    start();
+    start(opts.resume);
     return {
       destroy: function () { dead = true; clearInterval(ticking); clearTimeout(walking); box.onclick = null; },
       // for tests: where the runner is, what the clock says, and a way to send them to a square
-      state: function () { return { zone: zi, g: M.str(g), me: me, done: done, ms: elapsed(), penalty: penalty, glue: glue, stuck: Math.max(0, stuckUntil - now()), fog: Math.max(0, fogUntil - now()), spin: Math.max(0, spinUntil - now()), hits: traps.filter((t) => t.hit).length, log: log }; },
+      state: function () { return { zone: zi, between: between, g: M.str(g), me: me, done: done, ms: elapsed(), penalty: penalty, glue: glue, stuck: Math.max(0, stuckUntil - now()), fog: Math.max(0, fogUntil - now()), spin: Math.max(0, spinUntil - now()), hits: traps.filter((t) => t.hit).length, log: log }; },
       walkTo: walkTo,
+      onward: onward,
     };
   }
 
