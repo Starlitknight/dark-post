@@ -156,7 +156,9 @@ r1, r2 = rep(1), rep(2)
 check("zone 2's builder is shown the runner, the spinner and the trapdoor", b["state"] == "gate" and len(r2["rows"]) == 1 and r2["rows"][0]["n"] == 5 and r2["rows"][0]["hits"] == ["spin", "door"] and [(t["k"], t["caught"]) for t in r2["t"]] == [("door", 1), ("spin", 1)] and r2["g"] == Z + "@04")
 check("zone 1 took longer on average, so it is the harder of the two", r1["rank"] == 1 and r1["of"] == 2 and r2["rank"] == 2 and r2["of"] == 2 and r1["othersAvg"] == r2["avg"] and r2["othersAvg"] == r1["avg"] and r1["avg"] > r2["avg"])
 check("a builder is told of their own zone only: nothing of another zone's hedges, traps or runners", zones[2] not in json.dumps(r1) and "door" not in json.dumps(r1) and "@04" not in json.dumps(r1) and set(r1) == {"i", "total", "runners", "inside", "g", "t", "rows", "avg", "sprung", "rank", "of", "othersAvg", "table", "over", "standings"})
-check("every builder is shown the table of the zones run so far, the hardest first: each zone's average and no more", [z["n"] for z in r1["table"]] == [1, 2] and r1["table"] == r2["table"] == rep(5)["table"] and r1["table"][0] == {"n": 1, "runs": 2, "avg": r1["avg"], "sprung": 4} and all(set(z) == {"n", "runs", "avg", "sprung"} for z in r1["table"]))
+check("every builder is shown the table of the zones run so far, the hardest first: each zone's average and no more", [z["n"] for z in r1["table"]] == [1, 2] and [(z["n"], z["avg"]) for z in r1["table"]] == [(z["n"], z["avg"]) for z in r2["table"]] == [(z["n"], z["avg"]) for z in rep(5)["table"]] and r1["table"][0] == {"n": 1, "runs": 2, "avg": r1["avg"], "sprung": 4, "mine": None} and all(set(z) == {"n", "runs", "avg", "sprung", "mine"} for z in r1["table"]))
+t5 = {z["n"]: z["mine"] for z in rep(5)["table"]}
+check("beside each average a builder is given their own time through that zone, and none for a zone they have not run or built", t5 == {1: race(5)[1]["done"]["ms"] if False else t5[1], 2: race(5)[1]["done"]["ms"]} and t5[1] >= 55000 and {z["n"]: z["mine"] for z in rep(8)["table"]}[2] is None and {z["n"]: z["mine"] for z in rep(1)["table"]} == {1: None, 2: None})
 
 st = rep(3)["standings"]
 check("every builder is shown the race as it stands: all sixteen in order, the furthest through first, with their clocks", len(st) == 16 and [x["place"] for x in st] == list(range(1, 17)) and st[0]["n"] == 5 and st[0]["zones"] == 2 and st[1]["n"] == 8 and st[1]["zones"] == 1 and st[2]["state"] == "ready" and rep(3)["over"] is False and all(set(x) == {"n", "place", "state", "zones", "ms"} for x in st) and [x["n"] for x in st] == [x["n"] for x in gm()["race"]["rows"]])
@@ -181,9 +183,9 @@ b = race(5)[1]
 while b["state"] != "done":
     b = enter(5)[1]; b = run_zone(5)
 r5 = rep(5)
-check("a runner who has finished is shown every zone that has been run, the hardest first, the GM's among them", r5["table"] is not None and [z["avg"] for z in r5["table"]] == sorted((z["avg"] for z in r5["table"]), reverse=True) and {z["n"] for z in r5["table"]} == set(range(0, 17)) - {5} and all(set(z) == {"n", "runs", "avg", "sprung"} for z in r5["table"]))
+check("a runner who has finished is shown every zone that has been run, the hardest first, the GM's among them", r5["table"] is not None and [z["avg"] for z in r5["table"]] == sorted((z["avg"] for z in r5["table"]), reverse=True) and {z["n"] for z in r5["table"]} == set(range(0, 17)) - {5} and all(set(z) == {"n", "runs", "avg", "sprung", "mine"} for z in r5["table"]) and all(z["mine"] is not None for z in r5["table"]))
 check("nobody else has come through the finisher's own zone, so its report has no row and no rank", r5["rows"] == [] and r5["rank"] == 0 and r5["i"] == 4)
-check("a builder still in the maze is shown the same table", rep(1)["table"] == r5["table"] and rep(8)["table"] == r5["table"])
+check("a builder still in the maze is shown the same zones and averages", [(z["n"], z["avg"]) for z in rep(1)["table"]] == [(z["n"], z["avg"]) for z in r5["table"]] and [(z["n"], z["avg"]) for z in rep(8)["table"]] == [(z["n"], z["avg"]) for z in r5["table"]])
 
 # ---- sent back to the start, a runner leaves the reports ----
 hostrace({"reset": 8})

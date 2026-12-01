@@ -3572,6 +3572,7 @@ export class Game extends DurableObject {
     const course = this.raceCourse(), i = course ? course.findIndex((c) => c.n === inv.number) : -1;
     if (i < 0) return null; // no zone of theirs is in the course
     const all = this.raceZoneStats(), cz = course[i], mine = all.zones[i];
+    const myRun = this.raceRun(inv.number), own = new Map(myRun ? myRun.log.map((l) => [l.n, l.ms]) : []); // the zones this player has run, and their time in each
     const built = all.zones.filter((z) => z.n !== 0 && z.runs.length); // the zones players built that someone has run
     const ranked = built.slice().sort((a, b) => b.avg - a.avg || a.n - b.n);
     const others = built.filter((z) => z.n !== inv.number);
@@ -3585,7 +3586,7 @@ export class Game extends DurableObject {
       // the race as it stands this minute, for everyone to follow: the GM asked for live standings. After the end, the order written down.
       over: !!this.raceResult(),
       standings: (this.raceResult() ? this.raceResult().rows : this.raceOrder(this.raceNow())).map((r, k) => ({ n: r.n, place: k + 1, state: r.state, zones: r.zones, ms: r.ms })),
-      table: all.zones.filter((z) => z.runs.length).sort((a, b) => b.avg - a.avg || a.n - b.n).map((z) => ({ n: z.n, runs: z.runs.length, avg: z.avg, sprung: z.sprung })),
+      table: all.zones.filter((z) => z.runs.length).sort((a, b) => b.avg - a.avg || a.n - b.n).map((z) => ({ n: z.n, runs: z.runs.length, avg: z.avg, sprung: z.sprung, mine: own.has(z.n) && z.n !== inv.number ? own.get(z.n) : null })), // mine: this player's own time through that zone, to set beside the average
     };
   }
 

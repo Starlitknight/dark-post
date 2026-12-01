@@ -947,8 +947,15 @@
         '<p class="zr-rank"><b>' + (R.rank === 1 ? "The hardest" : "The " + nth(R.rank) + "hardest") + "</b> of the " + R.of + " zones players built that have been run so far. Harder means a longer average time through.</p></div>";
     }
     if (R.table && R.table.length) {
-      const top = Math.max.apply(null, R.table.map((z) => z.avg).concat(1));
-      versus += '<h3 class="zr-h">Every zone, the hardest first</h3><div class="zr-table" id="zr-table">' + R.table.map((z) => bar(z.n === opts.mine ? "me" : z.n === 0 ? "gm" : "", z.n === opts.mine ? "Your zone" : z.n ? who(z.n) + "’s zone" : "The Game Master’s zone", z.avg, top)).join("") + "</div>";
+      // every zone: the average time through it, and beside it this player's own time there, with the difference in words
+      const top = Math.max.apply(null, R.table.map((z) => Math.max(z.avg, z.mine || 0)).concat(1));
+      const pct = (ms) => Math.max(3, Math.round(ms / top * 100));
+      const gap = (z) => { const d = z.mine - z.avg, secs = Math.abs(d) / 1000, t = secs >= 60 ? clock(Math.abs(d)) : (secs < 10 ? secs.toFixed(1) : Math.round(secs)) + " s"; return Math.abs(d) < 500 ? '<em class="zc-gap even">Level with the average</em>' : '<em class="zc-gap ' + (d < 0 ? "good" : "bad") + '">' + (d < 0 ? "▲ " : "▼ ") + t + (d < 0 ? " faster" : " slower") + "</em>"; };
+      versus += '<h3 class="zr-h">Every zone, the hardest first</h3><p class="zc-key"><span class="zc-sw avg"></span>Average of everyone<span class="zc-sw you"></span>Your time</p><div class="zr-table" id="zr-table">' + R.table.map((z, k) =>
+        '<div class="zc' + (z.n === opts.mine ? " me" : z.n === 0 ? " last" : "") + '"><div class="zc-head"><b>' + (k + 1) + ". " + (z.n === opts.mine ? "Your zone" : z.n ? who(z.n) + "’s zone" : "The Game Master’s zone") + "</b>" + (z.mine != null ? gap(z) : "") + "</div>" +
+        '<div class="zc-line avg"><span>Average</span><i><em style="width:' + pct(z.avg) + '%"></em></i><b>' + clock(z.avg) + "</b></div>" +
+        (z.mine != null ? '<div class="zc-line you"><span>You</span><i><em style="width:' + pct(z.mine) + '%"></em></i><b>' + clock(z.mine) + "</b></div>"
+          : '<p class="zc-none">' + (z.n === opts.mine ? "You built this one, so your own time in it does not count." : "You have not run this zone yet.") + "</p>") + "</div>").join("") + "</div>";
     }
     const rows = through ? '<h3 class="zr-h">Who came through, slowest first</h3><div class="zr-rows" id="zr-rows">' + R.rows.map((r) =>
       '<div class="zr-row"><span class="zr-face">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="zr-who"><b>' + who(r.n) + "</b><span>" +
@@ -956,9 +963,12 @@
       : '<p class="zr-note">When a runner finds the way out of your zone, they are listed here with their time and the traps that caught them.</p>';
     // the race itself, as it stands: everyone, in order
     const S = R.standings || [];
+    // gold, silver and bronze for the first three in the order (not for anyone who has not set off)
+    const medal = (k) => { const c = [["#f6dd9a", "#b98d3a", "#5a4210"], ["#eef0f3", "#8d949c", "#3a3f45"], ["#e8b487", "#8a5a34", "#40260f"]][k - 1];
+      return `<svg class="zr-medal m${k}" viewBox="0 0 30 36" role="img" aria-label="${["Gold", "Silver", "Bronze"][k - 1]} medal, place ${k}"><path d="M8 1h6l3 11h-5zM22 1h-6l-3 11h5z" fill="${k === 1 ? "#c0392b" : k === 2 ? "#2f6fb0" : "#2f8a57"}"/><circle cx="15" cy="22" r="12" fill="${c[1]}"/><circle cx="15" cy="22" r="9.5" fill="${c[0]}"/><text x="15" y="27" text-anchor="middle" font-family="var(--label, sans-serif)" font-weight="700" font-size="14" fill="${c[2]}">${k}</text></svg>`; };
     const how = (r) => (r.state === "done" ? "Finished · " + clock(r.ms) : r.state === "ready" ? (R.over ? "Did not set off" : "Not set off yet") : (r.state === "zone" && !R.over ? "In zone " : "Reached zone ") + Math.min(R.total, r.zones + 1) + " of " + R.total + " · " + clock(r.ms));
     const live = S.length ? '<h3 class="zr-h">' + (R.over ? "The final order" : 'The race right now <em class="zr-live">Live</em>') + '</h3><div class="rs-rows" id="zr-live">' + S.map((r) =>
-      '<div class="rs-row' + (r.n === opts.mine ? " me" : "") + '"><b class="rs-place">' + (r.state === "ready" && !R.over ? "–" : r.place) + '</b><span class="rs-fig small">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="rs-who"><b>' + (r.n === opts.mine ? "You" : who(r.n)) + "</b><span>" + how(r) + "</span></div></div>").join("") + "</div>" : "";
+      '<div class="rs-row' + (r.n === opts.mine ? " me" : "") + '"><b class="rs-place">' + (r.state === "ready" && !R.over ? "–" : r.state !== "ready" && r.place <= 3 ? medal(r.place) : r.place) + '</b><span class="rs-fig small">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="rs-who"><b>' + (r.n === opts.mine ? "You" : who(r.n)) + "</b><span>" + how(r) + "</span></div></div>").join("") + "</div>" : "";
     box.innerHTML = '<div class="zr" id="zr">' + head + live + '<h3 class="zr-h">Your zone</h3>' + board + tiles + versus + rows + "</div>";
     return { destroy: function () { box.innerHTML = ""; }, report: true };
   }

@@ -235,3 +235,24 @@
 .zr-live { font-style: normal; margin-left: 8px; padding: 2px 8px; border-radius: 9px; background: #d8442f; color: #fff; font-size: 12px; letter-spacing: 0.12em; vertical-align: middle; }
 /* the zone's picture in the report is only looked at: a finger on it scrolls the page (in the maze itself a finger walks) */
 .zr-board svg { touch-action: pan-y; }
+.zr-medal { display: block; width: 28px; height: 34px; margin: 0 auto; filter: drop-shadow(0 2px 3px #0008); }
+/* every zone: the average, and the reader's own time beside it */
+.zc-key { margin: -4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 13px; color: #b9bdb8; }
+.zc-sw { display: inline-block; width: 22px; height: 10px; border-radius: 5px; margin-left: 10px; }
+.zc-sw:first-child { margin-left: 0; }
+.zc-sw.avg { background: #6f7a74; } .zc-sw.you { background: linear-gradient(90deg, #cba563, #f1d69c); }
+.zc { padding: 10px 0 12px; border-bottom: 1px solid #ffffff14; }
+.zc:last-child { border-bottom: 0; padding-bottom: 2px; } .zc:first-child { padding-top: 0; }
+.zc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.zc-head b { font-size: 15px; color: #f1ead6; }
+.zc.me .zc-head b { color: #ffe9a8; } .zc.last .zc-head b { color: #7fe0d2; }
+.zc-gap { font-style: normal; flex: none; padding: 3px 9px; border-radius: 10px; font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.zc-gap.good { background: #173524; color: #8fe0ad; } .zc-gap.bad { background: #3a1814; color: #ffb39f; } .zc-gap.even { background: #23272b; color: #c9cdc4; }
+.zc-line { display: grid; grid-template-columns: 62px 1fr 64px; gap: 8px; align-items: center; margin-top: 4px; }
+.zc-line span { font-size: 12.5px; color: #9aa39f; }
+.zc-line i { display: block; height: 12px; border-radius: 6px; background: #1d2125; overflow: hidden; }
+.zc-line i em { display: block; height: 100%; border-radius: 6px; background: #6f7a74; }
+.zc-line b { text-align: right; font-family: var(--label); font-weight: 700; font-size: 19px; letter-spacing: 0.03em; color: #c9cdc4; font-variant-numeric: tabular-nums; }
+.zc-line.you span { color: #ffe9a8; font-weight: 700; } .zc-line.you b { color: #ffe9a8; }
+.zc-line.you i em { background: linear-gradient(90deg, #cba563, #f1d69c); }
+.zc-none { margin: 4px 0 0; font-size: 12.5px; color: #8a918c; }
