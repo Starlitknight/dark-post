@@ -851,5 +851,52 @@
     };
   }
 
-  root.DP_MAZEUI = { mount: mount, thumb: thumb, race: race };
+  // ---- a builder's report: how their zone is doing in the race ----
+  // Shown where the workshop was, once the race course is set. opts.report is what the server says (mazeReport):
+  // who has come through the zone, slowest first, the time each took and the traps that caught them; how many
+  // runners each trap has caught; and how the zone stands against the others.
+  // opts: report; who(n) → a runner in words; face(n) → their figure, if the page has it; mine → the builder's number.
+  const nth = (k) => (k === 1 ? "" : k + (k % 10 === 1 && k % 100 !== 11 ? "st " : k % 10 === 2 && k % 100 !== 12 ? "nd " : k % 10 === 3 && k % 100 !== 13 ? "rd " : "th "));
+  function report(box, opts) {
+    const R = opts.report, TR = root.DP_TRAPS, who = opts.who || ((n) => (n ? "Player " + n : "The Game Master")), face = opts.face || (() => "");
+    const G = M.parse(R.g) || M.blank(), VB = geo(G).VB, through = R.rows.length;
+    const icon = (k) => (TR ? '<span class="zr-ic" title="' + trapName(k) + '">' + TR.art(k, 30) + "</span>" : trapName(k));
+    // the zone as it is run, every trap in plain sight, and on each the number of runners it has caught
+    const badges = R.t.map((t) => {
+      const x = t.c * CELL + CELL - 13, y = t.r * CELL + 12, hot = t.caught > 0;
+      return `<g class="zr-badge"><circle cx="${x}" cy="${y}" r="13" fill="${hot ? "#d8442f" : "#3a3f3c"}" stroke="#0b0c0e" stroke-width="2.5"/><text x="${x}" y="${y + 5.5}" text-anchor="middle" font-family="var(--label, sans-serif)" font-weight="700" font-size="16" fill="${hot ? "#fff" : "#aeb5ae"}">${t.caught}</text></g>`;
+    }).join("");
+    const slow = R.rows[0], worst = Math.max(1, slow ? slow.ms : 1);
+    const head = '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Your zone in the race</h2><p>' +
+      (through ? "<b>" + through + " of " + R.runners + "</b> runners have come through it." : "Nobody has come through it yet.") +
+      (R.inside ? " " + (R.inside === 1 ? "One is" : R.inside + " are") + " inside it now." : "") +
+      " It is zone " + (R.i + 1) + " of " + R.total + " in the maze.</p></div>";
+    const board = '<div class="mz-board zr-board"><svg id="zr-svg" viewBox="' + boxOf(VB) + '" role="img" aria-label="Your zone, with the number of runners each trap has caught">' + boardSVG(G, { traps: R.t }) + badges + "</svg></div>" +
+      (R.t.length ? '<p class="zr-key"><span class="zr-dot">3</span>The number on a trap is how many runners it caught.</p>' : '<p class="zr-key">You set no traps in it.</p>');
+    const tile = (cls, label, big) => '<div class="tz-time ' + cls + '"><span>' + label + "</span><b>" + big + "</b></div>";
+    const tiles = through ? '<div class="tz-times zr-tiles" id="zr-tiles">' +
+      tile("total", "Average time", clock(R.avg)) +
+      tile(R.sprung ? "bad" : "", "Traps sprung", String(R.sprung)) +
+      "</div>" : "";
+    // against the other zones: two bars, and where it ranks. The whole table only for a builder who has run the maze.
+    const scale = Math.max(R.avg, R.othersAvg, 1);
+    const bar = (cls, label, ms, of) => '<div class="zr-bar ' + cls + '"><span>' + label + '</span><i><em style="width:' + Math.max(4, Math.round(ms / of * 100)) + '%"></em></i><b>' + clock(ms) + "</b></div>";
+    let versus = "";
+    if (through && R.of > 1) {
+      versus = '<h3 class="zr-h">How it compares</h3><div class="zr-vs" id="zr-vs">' + bar("me", "Your zone", R.avg, scale) + bar("", "The other zones players built, on average", R.othersAvg, scale) +
+        '<p class="zr-rank"><b>' + (R.rank === 1 ? "The hardest" : "The " + nth(R.rank) + "hardest") + "</b> of the " + R.of + " zones players built that have been run so far. Harder means a longer average time through.</p></div>";
+    }
+    if (R.table && R.table.length) {
+      const top = Math.max.apply(null, R.table.map((z) => z.avg).concat(1));
+      versus += '<h3 class="zr-h">Every zone, the hardest first</h3><div class="zr-table" id="zr-table">' + R.table.map((z) => bar(z.n === opts.mine ? "me" : z.n === 0 ? "gm" : "", z.n === opts.mine ? "Your zone" : z.n ? who(z.n) + "’s zone" : "The Game Master’s zone", z.avg, top)).join("") + "</div>";
+    } else if (versus) versus += '<p class="zr-note" id="zr-locked">Every zone, side by side, opens here when you have run the whole maze yourself.</p>';
+    const rows = through ? '<h3 class="zr-h">Who came through, slowest first</h3><div class="zr-rows" id="zr-rows">' + R.rows.map((r) =>
+      '<div class="zr-row"><span class="zr-face">' + (face(r.n) || '<b class="zr-num">' + r.n + "</b>") + '</span><div class="zr-who"><b>' + who(r.n) + "</b><span>" +
+      (r.hits.length ? r.hits.map(icon).join("") : '<em class="zr-clean">No trap caught them</em>') + '</span></div><div class="zr-time"><b>' + clock(r.ms) + '</b><i><em style="width:' + Math.max(4, Math.round(r.ms / worst * 100)) + '%"></em></i></div></div>').join("") + "</div>"
+      : '<p class="zr-note">When a runner finds the way out of your zone, they are listed here with their time and the traps that caught them.</p>';
+    box.innerHTML = '<div class="zr" id="zr">' + head + board + tiles + versus + rows + "</div>";
+    return { destroy: function () { box.innerHTML = ""; }, report: true };
+  }
+
+  root.DP_MAZEUI = { mount: mount, thumb: thumb, race: race, report: report };
 })(typeof self !== "undefined" ? self : globalThis);

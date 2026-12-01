@@ -74,7 +74,7 @@ def flip(g, r, c):
     return g[:i] + ("0" if g[i] == "1" else "1") + g[i + 1:]
 
 
-check("the hall says the workshop is open, and nothing about anyone's zone", call("GET", "/api/hall", cookies=seat(by[1]))[1]["maze"] == {"on": True, "locked": False, "touched": False})
+check("the hall says the workshop is open, and nothing about anyone's zone", call("GET", "/api/hall", cookies=seat(by[1]))[1]["maze"] == {"on": True, "locked": False, "touched": False, "report": False, "ran": 0})
 zones = {n: zone(n)[1] for n in range(1, 17)}
 check("every player is handed a zone", all(z.get("on") and len(z.get("g", "")) == 36 for z in zones.values()))
 check("all sixteen zones are different", len({z["g"] for z in zones.values()}) == 16)

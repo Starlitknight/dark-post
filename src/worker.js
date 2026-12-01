@@ -3148,7 +3148,12 @@ export class Game extends DurableObject {
   // for the hall: whether the workshop is open, and whether this player has changed their zone yet. Never the zone.
   mazeBrief(inv) {
     const z = this.mazeRaw(inv.number);
-    return { on: this.mazeOpen(), locked: this.mazeLocked(), touched: !!(z && z.at) };
+    // once the race course is set: that there is a report of this player's zone, and how many runners have come
+    // through it so far (so the bell can say when there is news)
+    const course = this.raceCourse(), mine = !!course && course.some((c) => c.n === inv.number);
+    let ran = 0;
+    if (mine) for (const p of this.raceRunners()) { if (p.number === inv.number) continue; const run = this.raceRun(p.number); if (run && run.log.some((l) => l.n === inv.number)) ran++; }
+    return { on: this.mazeOpen(), locked: this.mazeLocked(), touched: !!(z && z.at), report: mine, ran };
   }
 
   mazeView(inv) {
@@ -3161,7 +3166,9 @@ export class Game extends DurableObject {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
     if (inv.out) return json({ on: false, out: true, locked: this.mazeLocked() });
-    return json(this.mazeView(inv));
+    const v = this.mazeView(inv), report = this.mazeReport(inv);
+    if (report) v.report = report; // once the race course is set: how this player's zone is doing in it
+    return json(v);
   }
 
   async mazeSave(request) {
@@ -3444,7 +3451,7 @@ export class Game extends DurableObject {
       if (MAZE.isOut(sq[0], sq[1], G)) {
         // through the gate: the zone's time is written down, and the clock stops
         const ms = now - z.from + z.pen;
-        run.log.push({ n: cz.n, ms, steps: z.steps, hits: z.hit.map((i) => cz.t[i].k) });
+        run.log.push({ n: cz.n, ms, steps: z.steps, hits: z.hit.map((i) => cz.t[i].k), at: z.hit.slice() }); // at: which traps of the zone, by their place in its list
         run.bank += ms;
         run.carry = { fog: Math.max(0, z.fog - now), spin: Math.max(0, z.spin - now) };
         delete run.z;
@@ -3522,6 +3529,50 @@ export class Game extends DurableObject {
     return { state: run.state, zone: run.log.length + (run.state === "zone" ? 1 : 0), total: kept.length, ms: run.bank + (z ? now - z.from + z.pen : 0), stale: JSON.stringify(kept) !== JSON.stringify(whole) };
   }
 
+  // ---- The race, seen from the zones ----
+  // Every zone a runner has finished is in that runner's log: whose zone, the time, the steps, the traps sprung.
+  // Turned round, that is every zone's record: who has come through it and what it cost them. A runner's own zone
+  // is left out of its record (they see all of it, and its traps do nothing to them). The GM's test run is no
+  // runner, so it is in no record.
+  raceZoneStats() {
+    const course = this.raceCourse();
+    if (!course) return null;
+    const where = new Map(course.map((c, i) => [c.n, i]));
+    const zones = course.map((c) => ({ n: c.n, runs: [], inside: 0, avg: 0, sprung: 0 }));
+    let runners = 0;
+    for (const p of this.raceRunners()) {
+      runners++;
+      const run = this.raceRun(p.number);
+      if (!run) continue;
+      for (const l of run.log) { const i = where.get(l.n); if (i !== undefined && l.n !== p.number) zones[i].runs.push({ n: p.number, ms: l.ms, steps: l.steps, hits: l.hits, at: Array.isArray(l.at) ? l.at : null }); }
+      if (run.state === "zone" && course[run.i] && course[run.i].n !== p.number) zones[run.i].inside++;
+    }
+    for (const z of zones) if (z.runs.length) { z.avg = Math.round(z.runs.reduce((s, r) => s + r.ms, 0) / z.runs.length); z.sprung = z.runs.reduce((s, r) => s + r.hits.length, 0); }
+    return { zones, runners };
+  }
+  // What a builder may know of their own zone once the course is set: who has come through it, how long each took
+  // there, which of the builder's traps caught them, and how the zone stands against the others. "Harder" means a
+  // longer average time through. Of the other zones a builder is told only where theirs ranks among the zones
+  // players built and what those average, until they have run the whole maze themself: then the table of every
+  // zone. A runner still in the maze is told nothing of the zones ahead of them.
+  mazeReport(inv) {
+    const course = this.raceCourse(), i = course ? course.findIndex((c) => c.n === inv.number) : -1;
+    if (i < 0 || inv.out) return null;
+    const all = this.raceZoneStats(), cz = course[i], mine = all.zones[i], run = this.raceRun(inv.number), done = !!run && run.state === "done";
+    const built = all.zones.filter((z) => z.n !== 0 && z.runs.length); // the zones players built that someone has run
+    const ranked = built.slice().sort((a, b) => b.avg - a.avg || a.n - b.n);
+    const others = built.filter((z) => z.n !== inv.number);
+    return {
+      i, total: course.length, runners: Math.max(0, all.runners - 1), inside: mine.inside,
+      g: cz.g, t: cz.t.map((t, k) => ({ r: t.r, c: t.c, k: t.k, caught: mine.runs.filter((r) => (r.at ? r.at.includes(k) : r.hits.includes(t.k))).length })),
+      rows: mine.runs.slice().sort((a, b) => b.ms - a.ms || a.n - b.n).map((r) => ({ n: r.n, ms: r.ms, steps: r.steps, hits: r.hits })),
+      avg: mine.avg, sprung: mine.sprung,
+      rank: mine.runs.length ? ranked.findIndex((z) => z.n === inv.number) + 1 : 0, of: ranked.length,
+      othersAvg: others.length ? Math.round(others.reduce((s, z) => s + z.avg, 0) / others.length) : 0,
+      table: done ? all.zones.filter((z) => z.runs.length).sort((a, b) => b.avg - a.avg || a.n - b.n).map((z) => ({ n: z.n, runs: z.runs.length, avg: z.avg, sprung: z.sprung })) : null,
+    };
+  }
+
   // For the GM: is the race open, the course, and where every runner stands, the fastest first.
   hostRaceView() {
     const course = this.raceCourse(), on = this.raceOn(), now = this.raceNow(), total = course ? course.length : 0;
@@ -3536,7 +3587,7 @@ export class Game extends DurableObject {
     // finished runners by their time; then those further through the maze, the quicker first; then those yet to start
     const rank = (r) => (r.state === "done" ? 0 : r.state === "ready" ? 2 : 1);
     rows.sort((x, y) => rank(x) - rank(y) || (rank(x) === 1 ? y.zones - x.zones : 0) || x.ms - y.ms || x.n - y.n);
-    return { on, zones: total, frozen: course ? Number(this.get("race_frozen", "0")) || 0 : 0, started: rows.filter((r) => r.state !== "ready").length, finished: rows.filter((r) => r.state === "done").length, rows, gmTraps: (() => { const z = this.gmZone(); return z ? (z.t || []).length : 0; })() };
+    return { on, zones: total, frozen: course ? Number(this.get("race_frozen", "0")) || 0 : 0, started: rows.filter((r) => r.state !== "ready").length, finished: rows.filter((r) => r.state === "done").length, rows, byZone: course ? this.raceZoneStats().zones.map((z) => ({ n: z.n, runs: z.runs.length, inside: z.inside, avg: z.avg, sprung: z.sprung })) : [], gmTraps: (() => { const z = this.gmZone(); return z ? (z.t || []).length : 0; })() };
   }
 
   // The GM opens the race or closes it, or sends one runner back to the start.

@@ -1259,6 +1259,13 @@
       },
       mount: function () {
         (hall ? Promise.resolve() : loadHall()).then(function () { return api("GET", "/api/maze"); }).then(drawMaze).catch(function (err) { toast(err.message); });
+        // the report of a zone in the race is asked for again every half minute while it is on the screen
+        clearInterval(ui.mazeTick);
+        ui.mazeTick = setInterval(function () {
+          if (!$("maze")) return clearInterval(ui.mazeTick);
+          if (!ui.mazeUI || !ui.mazeUI.report || document.hidden) return;
+          api("GET", "/api/maze").then(function (z) { if ($("maze") && z && z.report && JSON.stringify(z.report) !== ui.mazeSeen) { var y = window.scrollY; drawMaze(z); window.scrollTo(0, y); } }, function () {});
+        }, 30000);
       },
     },
 
@@ -1877,6 +1884,7 @@
       return { text: heard("ck_story") ? CK[Math.floor(Date.now() / 6e5) % CK.length] : "You found the stair. Few do. This clock was built for a girl who could not see. Sit with me, and I will tell you about Lily.", go: ["clock", "Hear Lily’s story"] };
     }
     if (id === "shop" && mazeOn()) {
+      if (hall.maze.report) return { text: "The race is on. See who has come through your zone, and what your traps did to them.", go: ["maze", "See your zone in the race"] };
       return { text: hall.maze.locked ? "The mazes are locked. You can still look at your zone." : "The workshop is open. Your zone of the maze is waiting: shape the hedges and set your traps.", go: ["maze", hall.maze.locked ? "See your zone" : "Build your zone"] };
     }
     if (id === "shop" && trapsOn()) {
@@ -2276,6 +2284,8 @@
     }
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
     if (raceOn() && hall.race.on && hall.race.state !== "done") out.push({ key: "race", title: hall.race.state === "zone" ? "You are inside a zone: its clock is running" : hall.race.state === "gate" ? "Go on with the Labyrinth" : "Run the Labyrinth", sub: hall.race.state ? "Game 2. " + hall.race.zone + " of " + hall.race.total + " zones " + (hall.race.state === "zone" ? "reached." : "done. The clock is standing still.") : "Game 2 is open. " + hall.race.total + " zones in the dark, against the clock.", walk: "Walk to the arena." });
+    // news of the player's own zone in the race: only when more runners have come through it than they last saw
+    if (mazeOn() && hall.maze.report && hall.maze.ran > zoneSeen()) out.push({ key: "zonereport", title: (hall.maze.ran - zoneSeen() === 1 ? "One more runner has" : (hall.maze.ran - zoneSeen()) + " more runners have") + " come through your zone", sub: "See how long it took them, and which of your traps caught them.", walk: "Walk to the shop." });
     if (mazeOn() && !hall.maze.locked && !hall.maze.touched) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
     if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
@@ -5150,11 +5160,26 @@
 
   // ----- the maze workshop: Game 2, The Labyrinth -----
   function mazeOn() { return !!(hall && hall.maze && hall.maze.on && !hall.out); }
+  // how many runners through their zone this player has already been shown, on this device
+  function zoneSeen() { try { return Number(localStorage.getItem("dp-zone-seen-" + me.number)) || 0; } catch (e) { return 0; } }
 
   function drawMaze(z) {
     var box = $("maze");
     if (!box) return;
     if (ui.mazeUI) { ui.mazeUI.destroy(); ui.mazeUI = null; }
+    // once the race course is set, the workshop gives way to the report of how this player's zone is doing in it
+    if (z && z.report && window.DP_MAZEUI && window.DP_MAZEUI.report) {
+      ui.mazeUI = window.DP_MAZEUI.report(box, {
+        report: z.report, mine: me.number,
+        who: function (n) { return n ? "Player " + n : "The Game Master"; },
+        face: function (n) { var seat = seatOf(n); return seat && seat.avatar ? AV.sprite(seat.avatar, n) : ""; },
+      });
+      ui.mazeSeen = JSON.stringify(z.report);
+      try { localStorage.setItem("dp-zone-seen-" + me.number, String(z.report.rows.length)); } catch (e) {} // the bell speaks again when more have come through
+      var h1 = box.parentNode && box.parentNode.querySelector(".room-head h1");
+      if (h1) h1.textContent = "Your zone";
+      return;
+    }
     if (!z || !z.on || !window.DP_MAZEUI) {
       box.innerHTML = '<div class="ts-head"><i>Game 2 · The Labyrinth</i><h2>Maze workshop</h2><p>' +
         (z && z.out ? "You are out of the game, so you have no zone in the maze. The Game Master builds the last zone." : "The workshop is not open yet. The Game Master will say when.") + "</p></div>";

@@ -955,6 +955,7 @@
         (x.state !== "ready" ? " \u00b7 " + x.hits + (x.hits === 1 ? " trap" : " traps") + " caught them \u00b7 " + esc(g2When(x.at)) + ' \u00b7 <button type="button" class="link quiet" data-race="reset" data-n="' + x.n + '">Send back to the start</button>' : "") + "</span></div>" +
         '<i class="g2-rtime">' + (x.state === "ready" ? "" : testTime(x.ms)) + "</i></div>";
     };
+    var zoneRows = (r.byZone || []).filter(function (z) { return z.runs; }).sort(function (x, y) { return y.avg - x.avg || x.n - y.n; });
     var raceBox = !gm ? "" : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>' + (r.on ? "The race is open." : "The race is closed.") + "</b> " +
       (r.on ? r.started + " of " + r.rows.length + " have set off, and " + r.finished + (r.finished === 1 ? " has" : " have") + " finished."
         : r.zones ? "Nobody can go into a zone until you open it again. " + r.started + " of " + r.rows.length + " have set off, and their places are kept."
@@ -963,7 +964,12 @@
         : "Opening it sets the course from the zones as they stand then: " + inMaze + " players\u2019 zones and yours, which has " + (gmTraps.length ? gmTraps.length + (gmTraps.length === 1 ? " trap" : " traps") : "<b>no traps yet</b>") + ". The traps and the mazes are locked with it.") + "</p>" +
       (r.on ? '<p>The link for every player: <b>' + esc(raceLink) + '</b><br><button type="button" class="link" data-race="copy">Copy the link</button> \u00b7 <button type="button" class="link" data-race="msg">Copy a message to send</button> \u00b7 <button type="button" class="link quiet" data-race="close">Close the race</button></p>'
         : '<div class="row"><button type="button" class="btn" data-race="open">' + (r.zones ? "Open the race again" : "Open the race to players") + "</button></div>") +
-      (r.zones ? '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" : "") + "</div>";
+      (r.zones ? '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" : "") +
+      // every zone's record so far, the hardest (the longest average time through) first. Each builder is shown their own.
+      (zoneRows.length ? '<details class="archive" data-k="zonestats"><summary>How each zone is running (' + zoneRows.length + " run so far)</summary>" +
+        '<div class="g2-zstats"><div class="g2-zrow head"><span>Zone</span><span>Through</span><span>Average</span><span>Traps sprung</span></div>' + zoneRows.map(function (z) {
+          return '<div class="g2-zrow' + (z.n === 0 ? " gm" : "") + '"><b>' + esc(z.n ? hwho(z.n) : "The last zone \u00b7 yours") + "</b><span>" + z.runs + (z.inside ? " (+" + z.inside + " inside)" : "") + "</span><span>" + testTime(z.avg) + "</span><span>" + z.sprung + "</span></div>";
+        }).join("") + "</div></details>" : "") + "</div>";
 
     var missing = by.part.concat(by.none);
     var out = (ready.length ? '<div class="g2-list">' + groups + "</div>" : '<p class="table-empty">No players yet.</p>') +
