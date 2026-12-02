@@ -156,9 +156,9 @@
       { line: "Thirteen gold coins. One of them is a forgery.", pic: '<div class="fgi-coins">' + row(13) + "</div>" },
       { line: "The fake is heavier or lighter than the others. Nobody says which.", pic: '<div class="fgi-pair">' + coinSVG(5, mine, 70) + '<span class="fgi-q">?</span></div>' },
       { line: "This one is yours, with your number. It is genuine, and you may weigh it too.", pic: '<div class="fgi-pair">' + coinSVG(MINE, mine, 86) + "</div>" },
-      { line: "Put the same number of coins on each pan and weigh. Up to five weighings.", pic: '<div class="fgi-scale">' + scaleSVG([0, 1, 2], [3, 4, MINE], mine) + "</div>", tilt: "L" },
-      { line: "Then name the fake, and say heavier or lighter. One accusation. Fewer weighings pay more.", pic: '<div class="fgi-pay"><b>3</b><span>weighings<br>3 coins</span><b>4</b><span>weighings<br>2 coins</span><b>5</b><span>weighings<br>1 coin</span></div>' },
-      { line: "The forger is watching. He moves the fake to wherever your weighings cannot rule out, so a guess never gets lucky.", pic: '<div class="fgi-pair">' + coinSVG(11, mine, 60) + coinSVG(2, mine, 60) + coinSVG(8, mine, 60) + "</div>" },
+      { line: "Put the same number of coins on each pan and weigh. Up to six weighings.", pic: '<div class="fgi-scale">' + scaleSVG([0, 1, 2], [3, 4, MINE], mine) + "</div>", tilt: "L" },
+      { line: "Then name the fake, and say heavier or lighter. One accusation. Fewer weighings pay more.", pic: '<div class="fgi-pay"><b>3</b><span>weighings<br>5 coins</span><b>4</b><span>weighings<br>3 coins</span><b>5</b><span>weighings<br>2 coins</span><b>6</b><span>weighings<br>1 coin</span></div>' },
+      { line: "Every player has their own fake. Plan your weighings well and you never have to guess.", pic: '<div class="fgi-pair">' + coinSVG(11, mine, 60) + coinSVG(2, mine, 60) + coinSVG(8, mine, 60) + "</div>" },
     ];
   }
 
@@ -188,12 +188,12 @@
       if (intro !== null) return drawIntro();
       var p = pans(), done = !!v.end, used = v.weighs.length, last = v.weighs[used - 1];
       var canWeigh = !done && !busy && p.l.length > 0 && p.l.length === p.r.length && used < v.max;
-      var head = '<div class="s-card now fg-head"><i>Up to 3 coins · one accusation</i><h2>' + esc(v.title || "The Forger") + "</h2>" +
+      var head = '<div class="s-card now fg-head"><i>Up to 5 coins · one accusation</i><h2>' + esc(v.title || "The Forger") + "</h2>" +
         "<p>One of thirteen coins is a forgery, heavier or lighter. Weigh them on the balance, then name the fake.</p>" +
         '<button type="button" class="link fg-how" data-fg="how">How it works</button></div>';
       var stage = '<div class="s-card fg-stage"><div class="fg-scalewrap">' + scaleSVG(p.l, p.r, mine) + "</div>" +
         '<p class="fg-said' + (shown ? " on" : "") + '" id="fg-said">' + (shown ? SAID[shown] : done ? "" : p.l.length || p.r.length ? (p.l.length === p.r.length ? "Ready to weigh." : "Both pans need the same number of coins.") : "Tap coins to put them on the scale.") + "</p></div>";
-      var payRow = '<div class="fg-payrow">' + [3, 4, 5].map(function (k) {
+      var payRow = '<div class="fg-payrow">' + [3, 4, 5, 6].map(function (k) {
         // the tier an accusation now would earn is lit; tiers already passed are struck out
         var cls = done ? (v.end.right && used === k ? " hit" : " gone") : used > k ? " gone" : used === k || (used < 3 && k === 3) ? " next" : "";
         return '<span class="fg-tier' + cls + '"><b>' + k + "</b><small>weighings</small><em>+" + F.PAY[k] + (F.PAY[k] === 1 ? " coin" : " coins") + "</em></span>";
@@ -221,7 +221,7 @@
       var name = "";
       if (!done) {
         name = naming
-          ? '<div class="s-card now fg-name" id="fg-name"><i>Name the fake</i><p>One accusation. If any other coin could still be the fake, the forger says it was that one.</p>' +
+          ? '<div class="s-card now fg-name" id="fg-name"><i>Name the fake</i><p>One accusation. Pick the coin, and whether it is heavier or lighter.</p>' +
             '<div class="fg-pick">' + Array.apply(null, Array(F.SUSPECTS)).map(function (_, c) {
               return '<button type="button" class="fg-coin small' + (naming.c === c ? " chosen" : "") + '" data-fg="pick" data-c="' + c + '" aria-label="Coin ' + F.LETTERS.charAt(c) + '">' + coinSVG(c, mine, 40) + "</button>";
             }).join("") + "</div>" +

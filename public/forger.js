@@ -8,16 +8,15 @@
 // heavy or light, make 26 possibilities, and three weighings have 27 outcomes. It cannot be done without the
 // player's own genuine coin, so the famous answer to the twelve-coin puzzle does not carry over.
 //
-// The forger is watching. The fake is not chosen in advance: at every weighing the balance shows the result that
-// leaves the player the most possibilities still open, always consistent with every result shown before. A plan
-// that cannot tell two coins apart therefore never gets lucky, and there is no answer for one player to hand
-// another: each player's forger answers their own weighings.
+// Each player has their own fake, fixed from the start: which coin, and heavy or light, is chosen from the puzzle's
+// secret salt and the player's number. The balance tells the truth. A sound plan always finds the fake; a guess
+// can get lucky. No player can hand another the answer, because their fakes differ.
 (function (root) {
   var SUSPECTS = 13;          // coins A to M
   var MINE = SUSPECTS;        // the player's own coin, genuine: index 13
   var LETTERS = "ABCDEFGHIJKLM";
-  var MAX_WEIGHS = 5;         // after five weighings the player must accuse
-  var PAY = { 3: 3, 4: 2, 5: 1 }; // coins for a right accusation after this many weighings (fewer than 3 cannot be right)
+  var MAX_WEIGHS = 6;         // after six weighings the player must accuse
+  var PAY = { 3: 5, 4: 3, 5: 2, 6: 1 }; // coins for a right accusation after this many weighings (a lucky one after fewer pays 5)
 
   // every possibility: coin c is the fake, and it is heavy (s = 1) or light (s = -1)
   function all() {
@@ -58,31 +57,23 @@
     return h >>> 0;
   }
 
-  // The forger's answer to a weighing: of the three results, the one that leaves the most possibilities open.
-  // A tie is broken by the seed, so it cannot be predicted, but reloading the page never changes it.
-  function weigh(weighs, l, r, seed) {
-    var left = open(weighs), count = { L: 0, R: 0, E: 0 };
-    left.forEach(function (h) { count[tip(h, l, r)]++; });
-    var best = Math.max(count.L, count.R, count.E);
-    var ties = ["L", "R", "E"].filter(function (o) { return count[o] === best; });
-    return ties[hash(String(seed) + ":" + weighs.length + ":" + l.join(",") + "|" + r.join(",")) % ties.length];
-  }
+  // This player's fake: fixed by the seed, the same on every reload.
+  function fake(seed) { var h = all(); return h[hash(String(seed) + ":fake") % h.length]; }
 
-  // The accusation. Right only if it is the one possibility left: while two remain, the forger takes the other.
-  // Returns { right, c, s }: the fake as it turned out, which is the accused coin when right.
+  // The balance's answer to a weighing: the truth about this player's fake.
+  function weigh(weighs, l, r, seed) { return tip(fake(seed), l, r); }
+
+  // The accusation. Right if it names the fake and its weight. Returns { right, c, s }: the fake itself.
   function accuse(weighs, c, s, seed) {
-    var left = open(weighs);
-    if (left.length === 1 && left[0].c === c && left[0].s === s) return { right: true, c: c, s: s };
-    var others = left.filter(function (h) { return !(h.c === c && h.s === s); });
-    var pick = others.length ? others[hash(String(seed) + ":accuse") % others.length] : left[0];
-    return { right: false, c: pick.c, s: pick.s };
+    var f = fake(seed);
+    return { right: f.c === c && f.s === s, c: f.c, s: f.s };
   }
 
-  function pay(weighCount) { return PAY[weighCount] || 0; }
+  function pay(weighCount) { return weighCount < 3 ? PAY[3] : PAY[weighCount] || 0; }
   function name(c) { return c === MINE ? "yours" : LETTERS.charAt(c); }
 
   var FORGER = { SUSPECTS: SUSPECTS, MINE: MINE, LETTERS: LETTERS, MAX_WEIGHS: MAX_WEIGHS, PAY: PAY,
-    all: all, tip: tip, open: open, valid: valid, weigh: weigh, accuse: accuse, pay: pay, name: name };
+    all: all, tip: tip, open: open, fake: fake, valid: valid, weigh: weigh, accuse: accuse, pay: pay, name: name };
   root.FORGER = FORGER;
   if (typeof module !== "undefined" && module.exports) module.exports = FORGER;
 })(typeof globalThis !== "undefined" ? globalThis : this);

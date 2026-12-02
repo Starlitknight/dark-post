@@ -1,6 +1,6 @@
 """
-The Forger against a local server: the GM starts it, every weighing is answered by the forger, one accusation,
-a perfect plan pays 3 coins in three weighings, a plan that leaves two coins open is always wrong.
+The Forger against a local server: the GM starts it, every weighing tells the truth about the player's own fixed fake, one accusation,
+a perfect plan pays 5 coins in three weighings; 4, 5 and 6 weighings pay 3, 2 and 1.
 Start from an empty local database:  python3 tests/test_forger.py [base]
 """
 import json, sys, itertools, subprocess, urllib.request, urllib.error
@@ -114,10 +114,10 @@ before = pz(1)
 status, _, _ = call("POST", "/api/host/puzzle", {"next": True, "kind": "forger"}, host)
 p = pz(1)
 check("the GM starts The Forger", status == 200 and p["type"] == "forger" and p["title"] == "The Forger" and p["day"] == before["day"] + 1)
-check("it opens with no weighings, five allowed, up to 3 coins, one accusation, and nothing about the fake", p["weighs"] == [] and p["max"] == 5 and p["reward"] == 3 and p["left"] == 1 and p["end"] is None and p.get("answer") is None and p["mine"] == 1)
+check("it opens with no weighings, six allowed, up to 5 coins, one accusation, and nothing about the fake", p["weighs"] == [] and p["max"] == 6 and p["reward"] == 5 and p["left"] == 1 and p["end"] is None and p.get("answer") is None and p["mine"] == 1)
 check("every player is told a new puzzle has started", any(x["kind"] == "newpz" for x in hall(2)["notices"]))
 check("every player gets the same puzzle", pz(16)["no"] == p["no"] and pz(16)["data"] == p["data"])
-check("the bell offers it, worth 3", hall(3)["puzzle"]["reward"] == 3 and hall(3)["puzzle"]["title"] == "The Forger" and hall(3)["puzzle"]["left"] == 3)
+check("the bell offers it, worth 5", hall(3)["puzzle"]["reward"] == 5 and hall(3)["puzzle"]["title"] == "The Forger" and hall(3)["puzzle"]["left"] == 3)
 
 # ---- what the balance accepts ----
 no = p["no"]
@@ -128,14 +128,14 @@ check("no coin beyond the fourteen", weigh(1, [14], [0], no)[0] == 400 and weigh
 check("an old page's weighing is refused, and spends nothing", weigh(1, [0], [1], no + 1)[0] == 409 and pz(1)["weighs"] == [])
 check("a player who is not in the hall cannot weigh", call("POST", "/api/puzzle/weigh", {"l": [0], "r": [1], "no": no})[0] == 403)
 
-# ---- the forger answers ----
+# ---- the balance answers ----
 s, v, _ = weigh(1, [0, 1, 2, 3], [4, 5, 6, 7], no)
 check("a weighing is answered, and the answer is kept", s == 200 and len(v["weighs"]) == 1 and v["weighs"][0]["o"] in "LRE" and pz(1)["weighs"] == v["weighs"])
-check("four against four: the forger keeps the most open, so the pans stay level (10 open, not 8)", v["weighs"][0]["o"] == "E" and len(open_(v["weighs"])) == 10)
+check("four against four: the balance tells the truth (8 open if it tipped, 10 if level)", len(open_(v["weighs"])) == (10 if v["weighs"][0]["o"] == "E" else 8))
 check("the page is never told the fake", v.get("answer") is None and v["end"] is None and set(v) == {"type", "title", "ask", "data", "weighs", "max", "mine", "end", "tries", "left", "solved", "no", "day", "held", "resetAt", "reward", "paid"})
 check("another player's balance is their own: player 2 has weighed nothing", pz(2)["weighs"] == [])
 
-# ---- a perfect plan: three weighings, right, 3 coins ----
+# ---- a perfect plan: three weighings, right, 5 coins ----
 def perfect(n):
     no = pz(n)["no"]
     while True:
@@ -151,7 +151,7 @@ def perfect(n):
 had = coins(2)
 (s, v, _), used = perfect(2)
 check("a perfect plan finds it in three weighings", s == 200 and used == 3 and v["right"] is True and v["solved"] is True)
-check("and pays 3 coins, at once", coins(2) == had + 3 and v["reward"] == 3 and v["end"]["pay"] == 3)
+check("and pays 5 coins, at once", coins(2) == had + 5 and v["reward"] == 5 and v["end"]["pay"] == 5)
 check("the answer is shown once it is over", v["answer"] and v["answer"].startswith(LET[v["end"]["c"]]) and v["left"] == 0)
 check("every other player is told player 2 solved it", any(x["kind"] == "solved" and x["n"] == 2 for x in hall(5)["notices"]))
 check("a second accusation is refused", accuse(2, "A+", v["no"])[0] == 409)
@@ -161,10 +161,12 @@ check("no more weighing after the accusation", weigh(2, [0], [1], v["no"])[0] ==
 ok = True
 for n in (3, 4, 5, 6):
     (s, v, _), used = perfect(n)
-    ok = ok and s == 200 and v["right"] and used == 3 and v["end"]["pay"] == 3
-check("the same perfect plan works for every player, whatever their forger does", ok)
+    ok = ok and s == 200 and v["right"] and used == 3 and v["end"]["pay"] == 5
+check("the same perfect plan works for every player", ok)
+fakes = {pz(n)["answer"] for n in (2, 3, 4, 5, 6)}
+check("each player has their own fake: " + " / ".join(sorted(fakes)), len(fakes) > 1)
 
-# ---- accusing while two possibilities remain is always wrong ----
+# ---- a guess while several remain: right only if it is the fake; a lucky one after two weighings pays 3 ----
 no = pz(7)["no"]
 weigh(7, [0, 1, 2, 3], [4, 5, 6, 7], no)
 weigh(7, [8, 9, 10], [0, 1, 2], no)
@@ -172,33 +174,36 @@ hs = open_(pz(7)["weighs"])
 c, sgn = hs[0]
 had = coins(7)
 s, v, _ = accuse(7, LET[c] + ("+" if sgn > 0 else "-"), no)
-check("with " + str(len(hs)) + " possibilities open, an accusation is wrong: the forger takes another", s == 200 and len(hs) > 1 and v["right"] is False and v["solved"] is False and (v["end"]["c"], v["end"]["s"]) in hs and (v["end"]["c"], v["end"]["s"]) != (c, sgn))
-check("no coin, and the puzzle is over", coins(7) == had and v["left"] == 0 and v["end"]["pay"] == 0 and "lighter" in v["answer"] or "heavier" in v["answer"])
+lucky = (v["end"]["c"], v["end"]["s"]) == (c, sgn)
+check("with " + str(len(hs)) + " possibilities open, a guess is " + ("lucky: right, 5 coins" if lucky else "wrong: the fake was another"),
+      s == 200 and len(hs) > 1 and (v["end"]["c"], v["end"]["s"]) in hs and v["right"] is lucky and v["solved"] is lucky and coins(7) == had + (5 if lucky else 0))
+check("the puzzle is over, and the fake is shown", v["left"] == 0 and ("lighter" in v["answer"] or "heavier" in v["answer"]))
 check("the bell no longer offers it to player 7", hall(7)["puzzle"]["left"] == 0)
 
-# ---- four and five weighings pay 2 and 1 ----
+# ---- four, five and six weighings pay 3, 2 and 1 ----
 def slow(n, extra):
+    # find it in three, then spend extra weighings on a coin known to be genuine against your own
     no = pz(n)["no"]
-    # waste weighings on your own coin against a known genuine one first? there is none at the start: weigh A against yours
-    for i in range(extra):
-        weigh(n, [12 - i], [MINE], no)
     while True:
         hs = open_(pz(n)["weighs"])
         if len(hs) == 1: break
-        left = 5 - len(pz(n)["weighs"])
-        pl = next(plan(hs, k) for k in range(1, left + 1) if plan(hs, k))  # the quickest plan from here
-        assert pl and pl != "done", (n, hs)
-        weigh(n, pl[0], pl[1], no)
+        l, r = plan(hs, 3 - len(pz(n)["weighs"]))
+        weigh(n, l, r, no)
     c, sgn = open_(pz(n)["weighs"])[0]
+    for i in range(extra):
+        weigh(n, [(c + 1 + i) % 13], [MINE], no)
     return accuse(n, LET[c] + ("+" if sgn > 0 else "-"), no), len(pz(n)["weighs"])
 
 had = coins(8)
 (s, v, _), used = slow(8, 1)
-check("found in four weighings: right, 2 coins", v["right"] and used == 4 and v["end"]["pay"] == 2 and coins(8) == had + 2)
+check("found in four weighings: right, 3 coins", v["right"] and used == 4 and v["end"]["pay"] == 3 and coins(8) == had + 3)
 had = coins(9)
 (s, v, _), used = slow(9, 2)
-check("found in five: right, 1 coin", v["right"] and used == 5 and v["end"]["pay"] == 1 and coins(9) == had + 1)
-check("a sixth weighing is refused", weigh(10, [0], [1], pz(10)["no"])[0] == 200 and all(weigh(10, [i], [MINE], pz(10)["no"])[0] == 200 for i in range(1, 5)) and weigh(10, [5], [MINE], pz(10)["no"])[0] == 409)
+check("found in five: right, 2 coins", v["right"] and used == 5 and v["end"]["pay"] == 2 and coins(9) == had + 2)
+had = coins(12)
+(s, v, _), used = slow(12, 3)
+check("found in six: right, 1 coin", v["right"] and used == 6 and v["end"]["pay"] == 1 and coins(12) == had + 1)
+check("a seventh weighing is refused", weigh(10, [0], [1], pz(10)["no"])[0] == 200 and all(weigh(10, [i], [MINE], pz(10)["no"])[0] == 200 for i in range(1, 6)) and weigh(10, [6], [MINE], pz(10)["no"])[0] == 409)
 
 # ---- answers in the wrong form ----
 check("an accusation must name a coin A to M and heavier or lighter", accuse(11, "Z+", pz(11)["no"])[0] == 400 and accuse(11, "A", pz(11)["no"])[0] == 400 and pz(11)["left"] == 1)

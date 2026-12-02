@@ -47,14 +47,14 @@ ok("the first visit opens on a picture intro: thirteen coins, one a forgery", /H
 await page.screenshot({ path: SH + "/1-intro-coins.png" });
 const intro = [];
 for (let i = 0; i < 5; i++) { await tapSel('[data-fg="next"]'); await sleep(i === 2 ? 1500 : 400); intro.push(await text(".lzi-line")); if (i === 2) await page.screenshot({ path: SH + "/2-intro-scale.png" }); if (i === 3) await page.screenshot({ path: SH + "/2b-intro-pay.png" }); }
-ok("it explains heavier or lighter, your genuine coin, the scale, the pay and the forger", /heavier or lighter/.test(intro[0]) && /yours, with your number/.test(intro[1]) && /same number of coins on each pan/.test(intro[2]) && /One accusation/.test(intro[3]) && /forger is watching/.test(intro[4]));
+ok("it explains heavier or lighter, your genuine coin, the scale, the pay and the forger", /heavier or lighter/.test(intro[0]) && /yours, with your number/.test(intro[1]) && /same number of coins on each pan/.test(intro[2]) && /One accusation/.test(intro[3]) && /their own fake/.test(intro[4]));
 await tapSel('[data-fg="next"]');
 ok("its last button reads Catch the forger, and leads to the puzzle", !(await page.$(".fgi")) && !!(await page.$(".fg-scale")));
 // ---- the puzzle ----
 t = await text(".fg");
-ok("the puzzle: title, up to 3 coins, the balance, fourteen coins in the tray, five weighings", /The Forger/i.test(t) && /Up to 3 coins/i.test(t) && (await page.$$(".fg-tray .fg-coin")).length === 14 && /Weighing 1 of 5/i.test(t) && /None yet/.test(t));
+ok("the puzzle: title, up to 5 coins, the balance, fourteen coins in the tray, six weighings", /The Forger/i.test(t) && /Up to 5 coins/i.test(t) && (await page.$$(".fg-tray .fg-coin")).length === 14 && /Weighing 1 of 6/i.test(t) && /None yet/.test(t));
 ok("your own coin carries your number and says genuine", /Your coin, number 1, genuine/.test(await page.$eval('.fg-tray [data-c="13"]', (e) => e.getAttribute("aria-label"))));
-ok("the pay is shown: 3 weighings 3 coins, 4 two, 5 one", (await page.$$eval(".fg-tier", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")).join("|"))) === "3 weighings +3 coins|4 weighings +2 coins|5 weighings +1 coin");
+ok("the pay is shown: 3 weighings 5 coins, 4 three, 5 two, 6 one", (await page.$$eval(".fg-tier", (els) => els.map((e) => e.innerText.replace(/\s+/g, " ")).join("|"))) === "3 weighings +5 coins|4 weighings +3 coins|5 weighings +2 coins|6 weighings +1 coin");
 await page.screenshot({ path: SH + "/3-puzzle.png" });
 // four on the left, four on the right
 for (const c of [0, 1, 2, 3]) await tapSel(`.fg-tray [data-c="${c}"]`);
@@ -67,7 +67,7 @@ await page.screenshot({ path: SH + "/4-loaded.png" });
 ok("four against four: ready to weigh", !(await page.$eval('[data-fg="weigh"]', (e) => e.disabled)) && /Ready to weigh/i.test(await text("#fg-said")));
 await tapSel('[data-fg="weigh"]'); await sleep(1600);
 let v = await pz();
-ok("the server answered and the page shows it: level, in the ledger", v.weighs.length === 1 && /Level/i.test(await text("#fg-said")) && (await page.$$(".fg-row")).length === 1 && /Weighing 2 of 5/i.test(await text(".fg")));
+ok("the server answered and the page shows it, in the ledger: " + v.weighs[0].o, v.weighs.length === 1 && ({ E: /Level/i, L: /Left pan sank/i, R: /Right pan sank/i })[v.weighs[0].o].test(await text("#fg-said")) && (await page.$$(".fg-row")).length === 1 && /Weighing 2 of 6/i.test(await text(".fg")));
 await page.evaluate(() => document.querySelector(".fg-stage").scrollIntoView({ block: "start" })); await sleep(200);
 await page.screenshot({ path: SH + "/5-level.png" });
 // now something that tips: A B C against yours and J K... the forger has 10 open among I..M: weigh I J K against A B C
@@ -92,17 +92,20 @@ await page.evaluate(() => document.querySelector(".fg-trayc").scrollIntoView({ b
 await page.screenshot({ path: SH + "/7-marks.png" });
 await open("/?go=puzzle&notype=1");
 ok("marks are kept on the phone, and the intro does not come back", !(await page.$(".fgi")) && (await page.$eval('.fg-tray [data-c="0"] .fg-mark', (e) => e.textContent).catch(() => "")) === "✓" && (await page.$$(".fg-row")).length === 2);
-// accuse: whichever is open first, while more than one is open (so it will be wrong) -- player 1 shows the miss
+// accuse a coin the weighings have already cleared, so it is surely wrong -- player 1 shows the miss
+const tipOf = (c, sg, w) => (w.l.includes(c) ? (sg > 0 ? "L" : "R") : w.r.includes(c) ? (sg > 0 ? "R" : "L") : "E");
+const cleared = (() => { const ws = v.weighs; for (let c = 0; c < 13; c++) for (const sg of [1, -1]) if (!ws.every((w) => tipOf(c, sg, w) === w.o)) return { c, sg }; })();
+const LETS = "ABCDEFGHIJKLM", want = "Accuse coin " + LETS[cleared.c] + ", " + (cleared.sg > 0 ? "heavier" : "lighter");
 await tapSel('[data-fg="name"]');
 ok("Name the fake opens the choice: thirteen coins, heavier or lighter", (await page.$$(".fg-pick .fg-coin")).length === 13 && /One accusation/.test(await text("#fg-name")));
-await tapSel('.fg-pick [data-c="8"]'); await tapSel('[data-fg="hl"][data-s="1"]');
-ok("the button says exactly what will be accused", /Accuse coin I, heavier/i.test(await text('[data-fg="accuse"]')));
+await tapSel(`.fg-pick [data-c="${cleared.c}"]`); await tapSel(`[data-fg="hl"][data-s="${cleared.sg > 0 ? 1 : -1}"]`);
+ok("the button says exactly what will be accused: " + want, (await text('[data-fg="accuse"]')).toLowerCase().includes(want.toLowerCase()));
 await page.screenshot({ path: SH + "/8-name.png" });
 await tapSel('[data-fg="accuse"]');
 ok("it asks once more", /Sure\? This is your only accusation/i.test(await text('[data-fg="accuse"]')));
 await tapSel('[data-fg="accuse"]'); await sleep(1500);
 v = await pz();
-ok("with several coins still open, the forger slips away: the miss screen says which coin it was", v.end && v.end.right === false && /The forger got away/i.test(await text("#pz-result")) && /The fake was coin [A-M], (heavier|lighter)/i.test(await text("#pz-result")));
+ok("a wrong accusation: the miss screen says which coin it was", v.end && v.end.right === false && /The forger got away/i.test(await text("#pz-result")) && /The fake was coin [A-M], (heavier|lighter)/i.test(await text("#pz-result")));
 await page.screenshot({ path: SH + "/9-miss.png" });
 await page.evaluate(() => { const b = document.querySelector('[data-act="pzDone"]'); if (b) b.click(); }); await sleep(600);
 ok("afterwards the page shows how it ended, and the weighing controls are gone", /The forger got away/i.test(await text(".fg-end")) && !(await page.$(".fg-tray")) && !(await page.$('[data-fg="weigh"]')));
@@ -144,12 +147,12 @@ await p2.evaluate((s) => { document.querySelector('[data-fg="hl"][data-s="' + s 
 await p2.evaluate(() => document.querySelector('[data-fg="accuse"]').click()); await sleep(200);
 await p2.evaluate(() => document.querySelector('[data-fg="accuse"]').click()); await sleep(1600);
 const r2 = await p2.$eval("#pz-result", (e) => e.innerText.replace(/\s+/g, " ")).catch(() => "");
-ok("three perfect weighings and a right accusation: Puzzle solved, +3 coins", /Puzzle solved/i.test(r2) && /\+3 COINS/i.test(r2));
+ok("three perfect weighings and a right accusation: Puzzle solved, +5 coins", /Puzzle solved/i.test(r2) && /\+5 COINS/i.test(r2));
 await p2.screenshot({ path: SH + "/10-win.png" });
 await p2.evaluate(() => { const b = document.querySelector('[data-act="pzDone"]'); if (b) b.click(); }); await sleep(600);
 await p2.evaluate(() => document.querySelector(".fg-end").scrollIntoView({ block: "start" })); await sleep(300);
 await p2.screenshot({ path: SH + "/11-win-after.png" });
-ok("the ledger shows all three weighings, and the end card the coin and the pay", (await p2.$$(".fg-row")).length === 3 && /Caught/i.test(await p2.$eval(".fg-end", (e) => e.innerText)) && /\+3 coins/.test(await p2.$eval(".fg-end", (e) => e.innerText)));
+ok("the ledger shows all three weighings, and the end card the coin and the pay", (await p2.$$(".fg-row")).length === 3 && /Caught/i.test(await p2.$eval(".fg-end", (e) => e.innerText)) && /\+5 coins/i.test(await p2.$eval(".fg-end", (e) => e.innerText)));
 ok("nothing is wider than the phone", await page.evaluate(() => document.documentElement.scrollWidth <= 390) && await p2.evaluate(() => document.documentElement.scrollWidth <= 390));
 ok("no page threw an error", errs.length === 0);
 if (errs.length) console.log(errs.join("\n"));

@@ -307,7 +307,7 @@ function forger() {
     type: "forger",
     title: "The Forger",
     ask: "One of thirteen coins is a forgery, heavier or lighter. Weigh them, then name the fake.",
-    data: { suspects: 13, max: 5, pay: { 3: 3, 4: 2, 5: 1 } },
+    data: { suspects: 13, max: 6, pay: { 3: 5, 4: 3, 5: 2, 6: 1 } },
     answer: "",
   };
 }

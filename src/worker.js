@@ -56,7 +56,7 @@ const TREASURY_TRIES = 3;
 const GAME_DAY_STARTS_UTC_MS = 5 * 60 * 60 * 1000; // midnight EST is 05:00 UTC
 const PUZZLE_TRIES = 3;
 const PUZZLE_REWARD = 1;
-const PUZZLE_REWARDS = { truth: 5, forger: 3 }; // AI among us pays more than a daily puzzle; The Forger pays up to 3
+const PUZZLE_REWARDS = { truth: 5, forger: 5 }; // AI among us pays more than a daily puzzle; The Forger pays up to 5
 const FORGER = globalThis.FORGER;
 // Game 2, The Labyrinth: traps a player buys now and sets in their own zone of the maze later.
 // The price list lives here so the shop cannot be talked into a cheaper trap.
