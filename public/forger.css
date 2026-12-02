@@ -1,0 +1,80 @@
+/* Dark Post: The Forger, in the puzzle room. Gold coins, a brass balance, the room's violet light. */
+#app .fg { display: flex; flex-direction: column; gap: 12px; }
+#app .fg-head { position: relative; }
+#app .fg-head p { color: #d6d6d6; }
+#app .fg-how { align-self: flex-start; margin-top: 2px; font-size: 13.5px; }
+#app .fg-stage { padding: 10px 10px 12px; align-items: stretch; background: radial-gradient(120% 90% at 50% 20%, #241d33, #0d0d11 70%); border-left-color: #A98BEA; }
+#app .fg-scalewrap { width: 100%; }
+#app .fg-scale { display: block; width: 100%; height: auto; overflow: visible; }
+#app .fg-beam { transform-box: view-box; transform-origin: 200px 86px; transition: transform 1s cubic-bezier(.3, 1.45, .55, 1); }
+#app .fg-pan { transform-box: view-box; transition: transform 1s cubic-bezier(.3, 1.45, .55, 1); }
+#app .fg-panname { font-family: var(--label); font-weight: 700; font-size: 13px; letter-spacing: .16em; fill: #cdb88d; }
+#app .fg-said { margin: 2px 0 0; min-height: 22px; text-align: center; font-family: var(--label); font-weight: 700; font-size: 15px; letter-spacing: .14em; text-transform: uppercase; color: #9d97ad; }
+#app .fg-said.on { color: #ffe9a8; font-size: 19px; animation: fg-pop .5s ease .65s both; }
+@keyframes fg-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+#app .fg-payrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+#app .fg-tier { padding: 8px 6px; border-radius: 10px; background: #121317; box-shadow: inset 0 0 0 1.5px #ffffff12; text-align: center; font-size: 12.5px; color: #a7aaa6; line-height: 1.25; }
+#app .fg-tier b { display: block; font-family: var(--label); font-size: 24px; line-height: 1.1; color: #d9d4c4; }
+#app .fg-tier small { display: block; font-size: 11.5px; letter-spacing: .04em; opacity: .85; }
+#app .fg-tier em { display: inline-block; margin-top: 5px; padding: 2px 9px; border-radius: 99px; background: #ffffff10; font-style: normal; font-family: var(--label); font-weight: 700; font-size: 14px; letter-spacing: .06em; }
+#app .fg-tier.next em { background: #e0b04026; }
+#app .fg-tier.hit em { background: #17151122; }
+#app .fg-tier.next { box-shadow: inset 0 0 0 1.5px #e0b040; color: #ffe9a8; background: #1f1a0e; }
+#app .fg-tier.next b { color: #ffe9a8; }
+#app .fg-tier.hit { box-shadow: inset 0 0 0 2px #e0b040; color: #171511; background: linear-gradient(150deg, #f1d69c, #cba563); }
+#app .fg-tier.hit b { color: #171511; }
+#app .fg-tier.gone { opacity: .4; text-decoration: line-through; }
+
+#app .fg-trayc { align-items: stretch; gap: 10px; }
+#app .fg-sides, #app .fg-hl { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; }
+#app .fg-hl { grid-template-columns: 1fr 1fr; }
+#app .fg-side { min-height: 44px; padding: 0 12px; border-radius: 10px; border: 1.5px solid #3a3a42; background: #15161a; color: #cfd1cc; font-family: var(--label); font-weight: 700; font-size: 16px; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; }
+#app .fg-side.on { border-color: #e0b040; color: #171511; background: linear-gradient(150deg, #f1d69c, #d9b36e 72%, #cba563); }
+#app .fg-side.fgmk.on { border-color: #A98BEA; background: #2a2340; color: #e5dbff; }
+#app .fg-tray, #app .fg-pick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 10px 6px; border-radius: 14px; background: radial-gradient(130% 120% at 50% 0, #2b1f3e, #120e1a); box-shadow: inset 0 2px 10px #000c, inset 0 0 0 1px #A98BEA33; }
+#app .fg-pick { grid-template-columns: repeat(7, 1fr); }
+#app .fg-coin { position: relative; display: grid; place-items: center; padding: 2px 0; min-height: 54px; border: 0; background: none; cursor: pointer; transition: transform .15s ease, opacity .2s ease; -webkit-tap-highlight-color: transparent; }
+#app .fg-coin .fg-coinart { width: 100%; max-width: 50px; height: auto; }
+#app .fg-coin:active { transform: scale(.92); }
+#app .fg-coin.placed { opacity: .38; }
+#app .fg-coin.chosen .fg-coinart { filter: drop-shadow(0 0 6px #ffe9a8) drop-shadow(0 0 2px #fff); }
+#app .fg-coin.chosen { transform: translateY(-3px); }
+#app .fg-on { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); padding: 0 6px; border-radius: 8px; background: #e0b040; color: #171511; font: 700 11px/16px var(--label); font-style: normal; letter-spacing: .08em; }
+#app .fg-mark { position: absolute; top: -2px; right: 0; min-width: 18px; padding: 0 4px; border-radius: 9px; font: 700 11px/18px var(--label); font-style: normal; text-align: center; box-shadow: 0 0 0 2px #120e1a; }
+#app .fg-mark.g { background: #2f8a57; color: #eafff2; }
+#app .fg-mark.h { background: #b23a2c; color: #fff; }
+#app .fg-mark.l { background: #2f6fb0; color: #fff; }
+#app .fg-tip { margin: 0; font-size: 13px; color: #a7aaa6; text-align: center; }
+#app .fg-acts { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
+#app .fg-count { margin: 0; text-align: center; font-family: var(--label); font-weight: 700; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: #cdb88d; }
+#app .fg-namebtn { width: 100%; }
+
+#app .fg-ledger { align-items: stretch; }
+#app .fg-rows { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+#app .fg-row { display: grid; grid-template-columns: 18px 1fr 40px 1fr; grid-template-rows: auto auto; gap: 2px 6px; align-items: center; padding: 8px 10px; border-radius: 10px; background: #15161a; box-shadow: inset 0 0 0 1px #ffffff10; }
+#app .fg-k { font-family: var(--label); font-weight: 700; font-size: 16px; color: #cdb88d; }
+#app .fg-set { display: flex; flex-wrap: wrap; gap: 3px; }
+#app .fg-set:last-of-type { justify-content: flex-end; }
+#app .fg-l { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 3px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff1bf, #e5b54a 60%, #8a5f14); color: #3d2905; font: 700 11px/1 var(--serif); }
+#app .fg-l.mine { border-radius: 10px; background: #1f7f73; color: #dffaf5; font-family: var(--label); }
+#app .fg-mini { width: 40px; height: 26px; }
+#app .fg-o { grid-column: 2 / 5; font-size: 12.5px; color: #a7aaa6; text-align: center; }
+#app .fg-row.L .fg-o, #app .fg-row.R .fg-o { color: #ffe9a8; }
+#app .fg-none { margin: 0; color: #8a8f8b; font-size: 13.5px; }
+#app .fg-name { align-items: stretch; gap: 10px; }
+#app .fg-name .fg-coin.small { min-height: 44px; }
+#app .fg-end { align-items: stretch; }
+#app .fg-endrow { display: flex; align-items: center; gap: 12px; }
+#app .fg-endrow p { font-size: 15px; }
+
+/* the picture intro */
+#app .fgi-pic { min-height: 210px; display: grid; place-items: center; }
+#app .fgi-coins { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 300px; }
+#app .fgi-pair { display: flex; align-items: center; justify-content: center; gap: 12px; }
+#app .fgi-q { font-family: var(--serif); font-size: 64px; color: #ffe9a8; }
+#app .fgi-scale { width: 100%; max-width: 330px; }
+#app .fgi-pay { display: grid; grid-template-columns: repeat(3, auto auto); align-items: center; gap: 8px 6px; }
+#app .fgi-pay b { font-family: var(--label); font-size: 40px; color: #ffe9a8; }
+#app .fgi-pay span { font-size: 12.5px; color: #cfd1cc; line-height: 1.25; margin-right: 8px; }
+@media (prefers-reduced-motion: reduce) { #app .fg-beam, #app .fg-pan { transition: none; } #app .fg-said.on { animation: none; } }

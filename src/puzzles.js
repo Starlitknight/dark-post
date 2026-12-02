@@ -300,7 +300,19 @@ function truth(r) {
   return cipher(r);
 }
 
-const MAKERS = { code, keys, sums, cipher, sequence, truth };
+// The Forger: thirteen coins and a balance. Nothing here is secret: the fake is not chosen until the player's own
+// weighings force it (public/forger.js), so there is no answer to keep. Every player gets the same puzzle.
+function forger() {
+  return {
+    type: "forger",
+    title: "The Forger",
+    ask: "One of thirteen coins is a forgery, heavier or lighter. Weigh them, then name the fake.",
+    data: { suspects: 13, max: 5, pay: { 3: 3, 4: 2, 5: 1 } },
+    answer: "",
+  };
+}
+
+const MAKERS = { code, keys, sums, cipher, sequence, truth, forger };
 
 // kind, when given, picks the kind of puzzle instead of the daily turn
 export function makePuzzle(seedText, day, kind) {

@@ -13,7 +13,7 @@
   var demo = query.get("demo");
   var token = ""; // seats are held in a cookie now; personal links are gone
   var switching = !!query.get("switch"); // ?switch=1: type a different word on this device
-  var wantScene = query.get("go") === "maze" ? "maze" : query.get("go") === "race" ? "race" : ""; // ?go=maze: the one link every player is sent for the maze workshop; ?go=race: the link for the race itself
+  var wantScene = ["maze", "race", "puzzle"].indexOf(query.get("go")) >= 0 ? query.get("go") : ""; // ?go=puzzle opens the puzzle room // ?go=maze: the one link every player is sent for the maze workshop; ?go=race: the link for the race itself
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var instant = reduced || !!query.get("notype");
 
@@ -3718,6 +3718,8 @@
     if (!box || !p) return;
     var body = "";
     var open = !p.solved && p.left > 0;
+    // The Forger draws itself: the balance, the coins, the weighings and the one accusation
+    if (p.type === "forger" && window.DP_FORGERUI) return drawForger(box, p);
     // AI among us opens with its picture intro, once; "How it works" brings it back
     if (p.type === "truth" && open && (ui.lzIntro != null || !heard("aiIntro"))) {
       if (ui.lzIntro == null) ui.lzIntro = 0;
@@ -3867,6 +3869,34 @@
     show();
   }
 
+  // ----- The Forger: thirteen coins, a balance, one accusation -----
+  function drawForger(box, p) {
+    if (ui.fgUI && ui.fgBox === box && ui.fgNo === p.no) { ui.fgUI.update(p); return; }
+    if (ui.fgUI) ui.fgUI.destroy();
+    box.innerHTML = '<div id="fg-box"></div>' + (p.held
+      ? '<div class="s-card"><i>Next puzzle</i><b class="s-count small">TBD</b><p>This puzzle stays open until the GM starts the next one. Every player gets the same puzzle.</p></div>'
+      : '<div class="s-card"><i>Next puzzle in</i><b class="s-count small" id="pz-reset">' + span(Math.max(0, p.resetAt - Date.now())) + "</b><p>Every player gets the same puzzle.</p></div>");
+    ui.fgBox = box; ui.fgNo = p.no;
+    var settle = function (res) {
+      ui.pz = res;
+      if (hall) hall.puzzle = { solved: !!res.solved, left: res.left, reward: res.reward };
+      return res;
+    };
+    ui.fgUI = window.DP_FORGERUI.mount($("fg-box"), {
+      view: p, toast: toast, heard: heard, markHeard: markHeard,
+      weigh: function (l, r) { return api("POST", "/api/puzzle/weigh", { l: l, r: r, no: p.no }).then(settle); },
+      accuse: function (answer) { return api("POST", "/api/puzzle", { answer: answer, no: p.no }).then(settle); },
+      ended: function (res) {
+        pzResult(res.solved ? "win" : "lose", res);
+        loadHall().then(function () {
+          syncWallet();
+          var bal = $("pz-bal");
+          if (bal) bal.textContent = "Your balance: " + plural(balance(), "coin", "coins") + ".";
+        }).catch(function () {});
+      },
+    });
+  }
+
   // The moment a puzzle is settled: solved, with the coin; or failed, with the answer.
   function pzResult(kind, p) {
     var old = $("pz-result");
@@ -3880,7 +3910,7 @@
         '<p class="pz-plus">+' + plural(p.reward, "coin", "coins") + '</p><p class="pz-note" id="pz-bal">Paid into your balance.</p>' +
         '<button type="button" class="btn narrow" data-act="pzDone">Continue</button>'
       : '<div class="pz-x" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#ff5a4d" stroke-width="7"/><path d="M41 41l38 38M79 41 41 79" stroke="#ff5a4d" stroke-width="9" stroke-linecap="round"/></svg></div>' +
-        "<h2>Puzzle failed</h2><p class=\"pz-plus\">The answer was " + esc(p.answer) + '</p><p class="pz-note">' + (p.held ? "No coin this time. The GM will start the next puzzle." : "No coin today. A new puzzle arrives at midnight EST.") + "</p>" +
+        "<h2>" + (p.type === "forger" ? "The forger got away" : "Puzzle failed") + "</h2><p class=\"pz-plus\">" + (p.type === "forger" ? "The fake was coin " : "The answer was ") + esc(p.answer) + '</p><p class="pz-note">' + (p.held ? "No coin this time. The GM will start the next puzzle." : "No coin today. A new puzzle arrives at midnight EST.") + "</p>" +
         '<button type="button" class="btn narrow" data-act="pzDone">Continue</button>';
     (root.firstElementChild || root).appendChild(el);
   }

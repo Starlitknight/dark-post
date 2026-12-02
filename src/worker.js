@@ -8,6 +8,7 @@ import { makePuzzle, sameAnswer, seedOf } from "./puzzles.js";
 import "../public/ladder.js";
 import "../public/maze.js";
 import "../public/casino.js";
+import "../public/forger.js";
 import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
 import { GOLD, RULES, clueText, dealClues, spareClue, shopClue, validThrows, settle } from "./vaults.js";
@@ -55,7 +56,8 @@ const TREASURY_TRIES = 3;
 const GAME_DAY_STARTS_UTC_MS = 5 * 60 * 60 * 1000; // midnight EST is 05:00 UTC
 const PUZZLE_TRIES = 3;
 const PUZZLE_REWARD = 1;
-const PUZZLE_REWARDS = { truth: 5 }; // AI among us pays more than a daily puzzle
+const PUZZLE_REWARDS = { truth: 5, forger: 3 }; // AI among us pays more than a daily puzzle; The Forger pays up to 3
+const FORGER = globalThis.FORGER;
 // Game 2, The Labyrinth: traps a player buys now and sets in their own zone of the maze later.
 // The price list lives here so the shop cannot be talked into a cheaper trap.
 const TRAPS = { glue: 3, pit: 4, fog: 5, spin: 5, decoy: 6, door: 8 };
@@ -418,6 +420,7 @@ export class Game extends DurableObject {
       if (path === "/api/messages" && method === "POST") return this.postMessage(request);
       if (path === "/api/puzzle" && method === "GET") return this.puzzle(request);
       if (path === "/api/puzzle" && method === "POST") return this.puzzleAnswer(request);
+      if (path === "/api/puzzle/weigh" && method === "POST") return this.forgerWeigh(request);
       if (path === "/api/notices/seen" && method === "POST") return this.noticesSeen(request);
       if (path === "/api/bell/seen" && method === "POST") return this.bellSeen(request);
       if (path === "/api/heard" && method === "POST") return this.heardSave(request);
@@ -948,7 +951,7 @@ export class Game extends DurableObject {
     const day = this.puzzleDay();
     if (body.next === true) {
       // one puzzle forward, whether held or not, of the kind the GM chose if they chose one
-      if (body.kind === "truth") { const kinds = JSON.parse(this.get("puzzle_kinds", "{}")); kinds[day + 1] = "truth"; this.set("puzzle_kinds", JSON.stringify(kinds)); }
+      if (body.kind === "truth" || body.kind === "forger") { const kinds = JSON.parse(this.get("puzzle_kinds", "{}")); kinds[day + 1] = body.kind; this.set("puzzle_kinds", JSON.stringify(kinds)); }
       if (this.puzzleHeld()) this.set("puzzle_held_day", String(day + 1));
       else this.set("puzzle_lag", String(this.today() - (day + 1)));
       // every player is told: it rings the bell and pops up for anyone in the game now
@@ -1033,6 +1036,7 @@ export class Game extends DurableObject {
     const day = this.puzzleDay();
     const p = this.puzzleFor(inv.number, day);
     const row = this.puzzleRow(inv.number, day);
+    if (p.type === "forger") return this.forgerView(inv, p, day, row);
     return {
       type: p.type,
       title: p.title,
@@ -1058,6 +1062,67 @@ export class Game extends DurableObject {
     return json(this.puzzleView(inv));
   }
 
+  // ---------- The Forger: thirteen coins, a balance, and a forger who answers every weighing ----------
+  // A player's weighings and their accusation, for one puzzle day: { w: [{ l, r, o }], end: null | { right, c, s, pay } }
+  forgerState(n, day) {
+    try { const v = JSON.parse(this.get("forger:" + day + ":" + n, "null")); if (v && Array.isArray(v.w)) return v; } catch (e) {}
+    return { w: [], end: null };
+  }
+  // the forger breaks ties by this: fixed for one player and one puzzle, and unknown to anyone
+  forgerSeed(n, day) { return this.get("puzzle_salt", "") + ":forger:" + day + ":" + n; }
+  forgerView(inv, p, day, row) {
+    const st = this.forgerState(inv.number, day), end = st.end;
+    const said = (h) => FORGER.LETTERS.charAt(h.c) + (h.s > 0 ? ", heavier" : ", lighter");
+    return {
+      type: p.type, title: p.title, ask: p.ask, data: p.data,
+      weighs: st.w, max: FORGER.MAX_WEIGHS, mine: inv.number,
+      end: end ? { right: end.right, c: end.c, s: end.s, pay: end.pay } : null,
+      tries: end ? 1 : 0, left: end ? 0 : 1, solved: !!(end && end.right),
+      // what the fake turned out to be, once it is over
+      answer: end ? said(end) : undefined,
+      no: this.puzzleMark(p), day, held: this.puzzleHeld(), resetAt: this.puzzleEnds(),
+      reward: end && end.right ? end.pay : rewardOf(p),
+      paid: this.phase() === "revealed",
+    };
+  }
+  async forgerWeigh(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.out) return json({ error: "You are out of the game." }, 403);
+    const body = await readJson(request), day = this.puzzleDay(), p = this.puzzleFor(inv.number, day);
+    if (p.type !== "forger" || (body.no != null && Number(body.no) !== this.puzzleMark(p))) return json({ error: "The puzzle has changed. Here it is." }, 409);
+    const st = this.forgerState(inv.number, day);
+    if (st.end) return json({ error: "You have already named the fake." }, 409);
+    if (st.w.length >= FORGER.MAX_WEIGHS) return json({ error: "No weighings left. Name the fake." }, 409);
+    const l = (body.l || []).map(Number), r = (body.r || []).map(Number);
+    if (!FORGER.valid(l, r)) return json({ error: "Put the same number of coins on each pan." }, 400);
+    st.w.push({ l, r, o: FORGER.weigh(st.w, l, r, this.forgerSeed(inv.number, day)) });
+    this.set("forger:" + day + ":" + inv.number, JSON.stringify(st));
+    return json(this.puzzleView(inv));
+  }
+  // The accusation: "F+" for coin F heavier, "F-" for lighter. One only.
+  forgerAccuse(inv, day, p, answer) {
+    const m = /^([A-M])\s*([+-])$/.exec(String(answer || "").toUpperCase().trim());
+    if (!m) return json({ error: "Name a coin and say whether it is heavier or lighter." }, 400);
+    const st = this.forgerState(inv.number, day);
+    if (st.end) return json({ error: "You have already named the fake." }, 409);
+    const res = FORGER.accuse(st.w, FORGER.LETTERS.indexOf(m[1]), m[2] === "+" ? 1 : -1, this.forgerSeed(inv.number, day));
+    st.end = { right: res.right, c: res.c, s: res.s, pay: res.right ? FORGER.pay(st.w.length) : 0 };
+    this.set("forger:" + day + ":" + inv.number, JSON.stringify(st));
+    // one try, spent: right or wrong, the puzzle is over for this player
+    this.sql.exec(
+      `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, ?, ?)
+       ON CONFLICT(number, day) DO UPDATE SET tries = excluded.tries, solved = excluded.solved`,
+      inv.number, day, PUZZLE_TRIES, res.right ? 1 : 0,
+    );
+    if (res.right) {
+      if (st.end.pay) this.addCoins(inv.number, st.end.pay);
+      this.sql.exec(`INSERT INTO notices (kind, n, day, at) VALUES ('solved', ?, ?, ?)`, inv.number, day, Date.now());
+      this.broadcast({ t: "news" });
+    }
+    return json(Object.assign({ right: res.right }, this.puzzleView(inv)));
+  }
+
   async puzzleAnswer(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
@@ -1071,6 +1136,7 @@ export class Game extends DurableObject {
     if (row.tries >= PUZZLE_TRIES) return json({ error: "No tries left today." }, 409);
     if (!String(body.answer || "").trim()) return json({ error: "Type an answer first." }, 400);
     const now = this.puzzleFor(inv.number, day);
+    if (now.type === "forger") return this.forgerAccuse(inv, day, now, body.answer);
     const right = sameAnswer(body.answer, now.answer);
     this.sql.exec(
       `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, 1, ?)
