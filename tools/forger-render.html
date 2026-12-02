@@ -1,0 +1,271 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<script type="importmap">{ "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }</script>
+<style>body{margin:0;background:#222}</style></head><body>
+<script type="module">
+import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+// ---------- shared ----------
+const S = 3;                         // pixels per svg unit
+const W = 400, H = 250;              // the svg viewBox
+const EL = THREE.MathUtils.degToRad(13); // camera elevation
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.localClippingEnabled = true;
+renderer.setClearColor(0x000000, 0);
+document.body.appendChild(renderer.domElement);
+const pmrem = new THREE.PMREMGenerator(renderer);
+const envTex = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+
+function lights(scene, k) {
+  scene.environment = envTex;
+  scene.environmentIntensity = k.env ?? 0.7;
+  const key = new THREE.DirectionalLight(0xffe0b0, k.key ?? 3.1); key.position.set(-1.1, 1.6, 1.3); scene.add(key);
+  const rim = new THREE.DirectionalLight(0xb393ff, k.rim ?? 2.4); rim.position.set(1.4, 0.6, -1.2); scene.add(rim);
+  const rim2 = new THREE.DirectionalLight(0xb393ff, (k.rim ?? 2.4) * 0.6); rim2.position.set(-1.4, 0.3, -1.0); scene.add(rim2);
+  const fill = new THREE.DirectionalLight(0xffffff, k.fill ?? 0.5); fill.position.set(0.3, 0.2, 1.5); scene.add(fill);
+  scene.add(new THREE.AmbientLight(0x6a5a90, 0.25));
+}
+
+function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+// height canvas -> normal map
+function normalFrom(hc, strength) {
+  const w = hc.width, h = hc.height, src = hc.getContext("2d").getImageData(0, 0, w, h).data;
+  const out = canvas(w, h), ctx = out.getContext("2d"), img = ctx.createImageData(w, h), d = img.data;
+  const hv = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const dx = (hv(x + 1, y) - hv(x - 1, y)) * strength, dy = (hv(x, y + 1) - hv(x, y - 1)) * strength;
+    let nx = -dx, ny = dy, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+    const i = (y * w + x) * 4; d[i] = (nx * 0.5 + 0.5) * 255; d[i + 1] = (ny * 0.5 + 0.5) * 255; d[i + 2] = (nz * 0.5 + 0.5) * 255; d[i + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0); return out;
+}
+function tex(c, srgb) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; }
+function blur(c, px) { const o = canvas(c.width, c.height), x = o.getContext("2d"); x.filter = "blur(" + px + "px)"; x.drawImage(c, 0, 0); return o; }
+
+const brass = () => new THREE.MeshPhysicalMaterial({ color: 0xd9a44c, metalness: 1, roughness: 0.27, clearcoat: 0.35, clearcoatRoughness: 0.25 });
+const brassDark = () => new THREE.MeshPhysicalMaterial({ color: 0xa8732c, metalness: 1, roughness: 0.42 });
+
+// ---------- the balance ----------
+// world: x = svg x, y = -svg y, z toward the camera
+const PIV = new THREE.Vector3(200, -82, 0), ARM = 138, RIM = -170, PAN_R = 56;
+
+function camera() {
+  const cam = new THREE.OrthographicCamera(-W / 2, W / 2, H / 2, -H / 2, 1, 2000);
+  const target = new THREE.Vector3(200, -125, 0);
+  cam.position.copy(target).add(new THREE.Vector3(0, Math.sin(EL), Math.cos(EL)).multiplyScalar(800));
+  cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+  return cam;
+}
+function toSvg(cam, v) { const p = v.clone().project(cam); return [+((p.x + 1) / 2 * W).toFixed(2), +((1 - p.y) / 2 * H).toFixed(2)]; }
+
+function woodTexture() {
+  const c = canvas(1024, 256), x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, "#5b3520"); g.addColorStop(1, "#3d2213"); x.fillStyle = g; x.fillRect(0, 0, 1024, 256);
+  for (let i = 0; i < 140; i++) {
+    const y0 = Math.random() * 256, a = 2 + Math.random() * 7, f = 0.004 + Math.random() * 0.01, ph = Math.random() * 6;
+    x.strokeStyle = Math.random() < 0.5 ? "rgba(30,14,6," + (0.15 + Math.random() * 0.3) + ")" : "rgba(140,90,55," + (0.08 + Math.random() * 0.18) + ")";
+    x.lineWidth = 0.6 + Math.random() * 2.2; x.beginPath();
+    for (let px = 0; px <= 1024; px += 8) { const yy = y0 + Math.sin(px * f + ph) * a + Math.sin(px * f * 3.1 + ph) * a * 0.3; px ? x.lineTo(px, yy) : x.moveTo(px, yy); }
+    x.stroke();
+  }
+  return tex(c, true);
+}
+
+function chain(from, to, mat) {
+  const g = new THREE.Group(), dir = to.clone().sub(from), len = dir.length(); dir.normalize();
+  const n = Math.round(len / 3.4), geo = new THREE.TorusGeometry(1.7, 0.5, 8, 16);
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  for (let i = 0; i <= n; i++) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.copy(from).addScaledVector(dir, (i / n) * len);
+    // a torus lies in xy; stretch along the chain's direction and turn every other link
+    m.quaternion.copy(q).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, i % 2 ? Math.PI / 2 : 0, 0)));
+    m.scale.set(1, 1.35, 1);
+    g.add(m);
+  }
+  return g;
+}
+
+function buildBalance() {
+  const base = new THREE.Group(), beam = new THREE.Group(), pan = new THREE.Group(), panFront = new THREE.Group();
+  const B = brass(), BD = brassDark();
+  const wood = new THREE.MeshPhysicalMaterial({ map: woodTexture(), color: 0x9a7a6a, roughness: 0.45, clearcoat: 0.6, clearcoatRoughness: 0.18, envMapIntensity: 0.45 });
+  const velvet = new THREE.MeshStandardMaterial({ color: 0x1c1430, roughness: 0.95, envMapIntensity: 0.15 });
+
+  // plinth: two walnut steps, a brass band, a velvet inlay, brass ball feet
+  const woodTop = new THREE.MeshStandardMaterial({ map: wood.map, color: 0x8a5a3c, roughness: 0.55, metalness: 0, envMapIntensity: 0.1 });
+  const W6 = [wood, wood, woodTop, wood, wood, wood];
+  const low = new THREE.Mesh(new THREE.BoxGeometry(176, 10, 66), W6); low.position.set(200, -238, 0); base.add(low);
+  const lowTrim = new THREE.Mesh(new THREE.BoxGeometry(178, 1.8, 1.2), B); lowTrim.position.set(200, -233.6, 33.2); base.add(lowTrim);
+  const up = new THREE.Mesh(new THREE.BoxGeometry(150, 11, 54), W6); up.position.set(200, -227, 0); base.add(up);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(152, 2.4, 1.2), B); band.position.set(200, -222.2, 27.2); base.add(band);
+  const inlay = new THREE.Mesh(new THREE.BoxGeometry(132, 0.8, 42), velvet); inlay.position.set(200, -220.1, 0); base.add(inlay);
+  for (const fx of [-80, 80]) for (const fz of [-26, 26]) { const f = new THREE.Mesh(new THREE.SphereGeometry(4.2, 24, 16), B); f.position.set(200 + fx, -244, fz); base.add(f); }
+  // the turned pillar
+  const prof = [[0, 0], [24, 0], [24, 2.5], [21, 4.5], [17, 6], [16.5, 8], [12, 10], [9, 13], [7.5, 17], [8.5, 19], [6, 21], [5.2, 40], [4.6, 80], [5.2, 96], [7.5, 98], [9, 100.5], [7.5, 103], [5.5, 105], [5.5, 116], [8, 118], [8.5, 120], [0, 121]];
+  const pillar = new THREE.Mesh(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 64), B);
+  pillar.position.set(200, -219.6, 0); base.add(pillar);
+  // the yoke that holds the pin: two cheeks either side of the beam
+
+  // the dial above the pivot: an enamel band, brass edges, ticks, on a stem behind the beam
+  const r0 = 44, r1 = 54, a0 = Math.PI / 2 - 0.36, a1 = 0.72;
+  const enamel = new THREE.MeshPhysicalMaterial({ color: 0x17122a, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.1 });
+  const plate = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 64, 1, a0, a1), enamel); plate.position.set(PIV.x, PIV.y, -4); base.add(plate);
+  for (const r of [r0, r1]) { const e = new THREE.Mesh(new THREE.TorusGeometry(r, 0.9, 8, 64, a1), B); e.rotation.z = a0; e.position.set(PIV.x, PIV.y, -3.6); base.add(e); }
+  for (let i = 0; i <= 12; i++) {
+    const a = a0 + (a1 * i) / 12, big = i % 6 === 0, len = big ? 7 : i % 2 ? 3 : 5;
+    const t = new THREE.Mesh(new THREE.BoxGeometry(big ? 1.6 : 1, len, 0.8), new THREE.MeshPhysicalMaterial({ color: big ? 0xffe9a8 : 0xd9b46a, metalness: 0.6, roughness: 0.3 }));
+    t.position.set(PIV.x + Math.cos(a) * (r1 - 1 - len / 2), PIV.y + Math.sin(a) * (r1 - 1 - len / 2), -3.2); t.rotation.z = a - Math.PI / 2; base.add(t);
+  }
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, r0, 12), BD); stem.position.set(PIV.x, PIV.y + r0 / 2, -6); base.add(stem);
+  const crest = new THREE.Mesh(new THREE.SphereGeometry(3, 20, 14), B); crest.position.set(PIV.x, PIV.y + r1 + 3, -4); base.add(crest);
+
+  // the beam: tapered, bevelled, with knobs and hooks
+  const sh = new THREE.Shape(), L = 148;
+  sh.moveTo(-L, -3); sh.lineTo(-24, -5.5); sh.quadraticCurveTo(0, -12, 24, -5.5); sh.lineTo(L, -3); sh.lineTo(L, 3); sh.lineTo(24, 4.5); sh.quadraticCurveTo(0, 9, -24, 4.5); sh.lineTo(-L, 3); sh.closePath();
+  const bg = new THREE.ExtrudeGeometry(sh, { depth: 5, bevelEnabled: true, bevelThickness: 1.6, bevelSize: 1.3, bevelSegments: 4, curveSegments: 24 });
+  bg.translate(0, 0, -2.5);
+  const bm = new THREE.Mesh(bg, B); bm.position.copy(PIV); beam.add(bm);
+  // engraved groove along the beam: a thin dark inlay
+  for (const s of [-1, 1]) { const gr = new THREE.Mesh(new THREE.BoxGeometry(100, 1, 0.6), BD); gr.position.set(PIV.x + s * 80, PIV.y, 4.3); beam.add(gr); }
+  for (const s of [-1, 1]) {
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(5.2, 28, 18), B); knob.position.set(PIV.x + s * (L + 3), PIV.y, 0); beam.add(knob);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(2.6, 6, 20), B); tip.rotation.z = -s * Math.PI / 2; tip.position.set(PIV.x + s * (L + 10), PIV.y, 0); beam.add(tip);
+    const hook = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.9, 10, 24), B); hook.position.set(PIV.x + s * ARM, PIV.y - 6.5, 0); hook.rotation.y = Math.PI / 2; beam.add(hook);
+  }
+  // the boss and its violet stone
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(10.5, 10.5, 13, 48), B); boss.rotation.x = Math.PI / 2; boss.position.copy(PIV); beam.add(boss);
+  const bossRing = new THREE.Mesh(new THREE.TorusGeometry(8.2, 1.2, 12, 48), BD); bossRing.position.set(PIV.x, PIV.y, 6.6); beam.add(bossRing);
+  const gem = new THREE.Mesh(new THREE.IcosahedronGeometry(5.6, 1), new THREE.MeshPhysicalMaterial({ color: 0x7a50ff, metalness: 0.2, roughness: 0.08, clearcoat: 1, emissive: 0x5a30c0, emissiveIntensity: 0.9, flatShading: true }));
+  gem.position.set(PIV.x, PIV.y, 7); gem.scale.set(1, 1, 0.6); beam.add(gem);
+  // the pointer
+  const ptr = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 1.9, 44, 16), new THREE.MeshPhysicalMaterial({ color: 0xfff0c8, metalness: 1, roughness: 0.18 }));
+  ptr.position.set(PIV.x, PIV.y + 10 + 22, 3); beam.add(ptr);
+  const ptip = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 12), new THREE.MeshPhysicalMaterial({ color: 0xffe9a8, metalness: 1, roughness: 0.15 })); ptip.position.set(PIV.x, PIV.y + 54, 3); beam.add(ptip);
+
+  // one pan, at the left: a hammered brass bowl on three chains
+  const px = PIV.x - ARM, hookY = PIV.y - 9;
+  const bowlProf = [[0, -17], [13, -16.4], [25, -14.5], [36, -11.3], [45, -7.2], [51, -3.2], [55, -0.5], [PAN_R, 0]].map(([r, y]) => new THREE.Vector2(r, y));
+  const hammer = canvas(512, 256); { const x = hammer.getContext("2d"); x.fillStyle = "#808080"; x.fillRect(0, 0, 512, 256); for (let i = 0; i < 900; i++) { const r = 4 + Math.random() * 9, gx = Math.random() * 512, gy = Math.random() * 256, g = x.createRadialGradient(gx, gy, 0, gx, gy, r); g.addColorStop(0, "rgba(255,255,255,.35)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.beginPath(); x.arc(gx, gy, r, 0, 7); x.fill(); } }
+  const panMat = (clip) => new THREE.MeshPhysicalMaterial({ color: 0xd6a04a, metalness: 1, roughness: 0.3, clearcoat: 0.3, side: THREE.DoubleSide, normalMap: tex(normalFrom(blur(hammer, 1.5), 3)), normalScale: new THREE.Vector2(0.6, 0.6), clippingPlanes: clip ? [new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)] : [] });
+  const rimMat = (clip) => Object.assign(brass(), { clippingPlanes: clip ? [new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)] : [] });
+  for (const [grp, clip] of [[pan, false], [panFront, true]]) {
+    const bowl = new THREE.Mesh(new THREE.LatheGeometry(bowlProf, 96), panMat(clip)); bowl.position.set(px, RIM, 0); grp.add(bowl);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(PAN_R, 1.9, 12, 96), rimMat(clip)); lip.rotation.x = Math.PI / 2; lip.position.set(px, RIM, 0); grp.add(lip);
+    const foot = new THREE.Mesh(new THREE.TorusGeometry(12, 1.3, 10, 40), rimMat(clip)); foot.rotation.x = Math.PI / 2; foot.position.set(px, RIM - 16.6, 0); grp.add(foot);
+  }
+  const top = new THREE.Vector3(px, hookY, 0), CB = brass();
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.2, 0.9, 10, 24), CB); ring.position.copy(top); pan.add(ring);
+  const pts = [[px, RIM + 1, -PAN_R + 3, pan], [px - 47, RIM + 1, 28, panFront], [px + 47, RIM + 1, 28, panFront]];
+  for (const [x, y, z, grp] of pts) {
+    grp.add(chain(top.clone().add(new THREE.Vector3(0, -3, 0)), new THREE.Vector3(x, y, z), CB));
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 10), CB); eye.position.set(x, y, z); grp.add(eye);
+  }
+  return { base, beam, pan, panFront, px, hookY };
+}
+
+async function renderBalance() {
+  renderer.setSize(W * S, H * S);
+  const cam = camera(), scene = new THREE.Scene(); lights(scene, {});
+  const b = buildBalance(); for (const k of ["base", "beam", "pan", "panFront"]) scene.add(b[k]);
+  const out = {};
+  for (const k of ["base", "beam", "pan", "panFront"]) {
+    for (const j of ["base", "beam", "pan", "panFront"]) b[j].visible = j === k;
+    renderer.render(scene, cam); out[k] = renderer.domElement.toDataURL("image/png");
+  }
+  // the whole, for a look
+  for (const j of ["base", "beam", "pan", "panFront"]) b[j].visible = true;
+  renderer.render(scene, cam); out.all = renderer.domElement.toDataURL("image/png");
+  out.anchors = {
+    pivot: toSvg(cam, PIV), hookL: toSvg(cam, new THREE.Vector3(b.px, b.hookY, 0)),
+    rimC: toSvg(cam, new THREE.Vector3(b.px, RIM, 0)), rimFront: toSvg(cam, new THREE.Vector3(b.px, RIM, PAN_R)), rimBack: toSvg(cam, new THREE.Vector3(b.px, RIM, -PAN_R)),
+    rimLeft: toSvg(cam, new THREE.Vector3(b.px - PAN_R, RIM, 0)), floor: toSvg(cam, new THREE.Vector3(b.px, RIM - 18, 0)),
+    plinth: toSvg(cam, new THREE.Vector3(200, -244, 0)), dialTop: toSvg(cam, new THREE.Vector3(PIV.x, PIV.y + 54, 0)),
+  };
+  return out;
+}
+
+// ---------- coins ----------
+const C = 192, COLS = 8;
+function coinFace(text, own, small) {
+  const n = 1024, hc = canvas(n, n), x = hc.getContext("2d"), m = n / 2;
+  x.fillStyle = "rgb(70,70,70)"; x.fillRect(0, 0, n, n);
+  // the field: a faint radial brushing
+  for (let i = 0; i < 1400; i++) { const a = Math.random() * 7, r0 = Math.random() * m * 0.8; x.strokeStyle = "rgba(255,255,255," + Math.random() * 0.05 + ")"; x.lineWidth = 1; x.beginPath(); x.arc(m, m, r0, a, a + 0.25); x.stroke(); }
+  // raised rim
+  x.lineWidth = m * 0.11; x.strokeStyle = "rgb(235,235,235)"; x.beginPath(); x.arc(m, m, m * 0.915, 0, 7); x.stroke();
+  // beaded ring
+  x.fillStyle = "rgb(190,190,190)";
+  for (let i = 0; i < 64; i++) { const a = (i / 64) * Math.PI * 2; x.beginPath(); x.arc(m + Math.cos(a) * m * 0.78, m + Math.sin(a) * m * 0.78, m * 0.022, 0, 7); x.fill(); }
+  // the lettering
+  x.fillStyle = "rgb(250,250,250)"; x.textAlign = "center"; x.textBaseline = "middle";
+  if (own) {
+    x.font = "700 " + (small ? 330 : 400) + 'px "Bodoni Moda"'; x.fillText(text, m, m * 0.86);
+    x.fillStyle = "rgb(150,150,150)"; x.fillRect(m * 0.28, m * 1.22, m * 1.44, m * 0.3);
+  } else { x.font = '700 560px "Bodoni Moda"'; x.fillText(text, m, m * 1.04); }
+  const flipV = (c) => { const o = canvas(c.width, c.height), q = o.getContext("2d"); q.translate(c.width, c.height); q.scale(-1, -1); q.drawImage(c, 0, 0); return o; };
+  const height = blur(hc, 3.5);
+  // colour: gold, darker in the hollows; the genuine coin carries a teal enamel banner
+  const cc = canvas(n, n), y = cc.getContext("2d"), hd = height.getContext("2d").getImageData(0, 0, n, n).data, img = y.createImageData(n, n), d = img.data;
+  const base = own ? [236, 216, 160] : [236, 168, 58];
+  for (let i = 0; i < n * n; i++) { const h = hd[i * 4] / 255, k = 0.62 + 0.38 * h; d[i * 4] = base[0] * k; d[i * 4 + 1] = base[1] * k; d[i * 4 + 2] = base[2] * k; d[i * 4 + 3] = 255; }
+  y.putImageData(img, 0, 0);
+  const rough = canvas(n, n), rx = rough.getContext("2d"); rx.fillStyle = "rgb(0,80,0)"; rx.fillRect(0, 0, n, n); // green channel = roughness
+  if (own) {
+    const bx = m * 0.28, by = m * 1.22, bw = m * 1.44, bh = m * 0.3;
+    const g = y.createLinearGradient(0, by, 0, by + bh); g.addColorStop(0, "#2fb3a1"); g.addColorStop(1, "#11685e"); y.fillStyle = g;
+    y.beginPath(); y.roundRect(bx, by, bw, bh, bh * 0.25); y.fill();
+    y.fillStyle = "#fff0c4"; y.font = "700 " + bh * 0.62 + 'px "Barlow Condensed"'; y.textAlign = "center"; y.textBaseline = "middle"; y.letterSpacing = "8px"; y.fillText("GENUINE", m, by + bh * 0.54);
+    rx.fillStyle = "rgb(0,25,0)"; rx.fillRect(bx, by, bw, bh);
+  }
+  return { map: tex(flipV(cc), true), normalMap: tex(normalFrom(flipV(height), 6)), roughnessMap: tex(flipV(rough)) };
+}
+function coinMesh(text, own) {
+  const f = coinFace(text, own, String(text).length > 1);
+  const reed = canvas(1024, 32), rx = reed.getContext("2d"); for (let i = 0; i < 1024; i += 8) { rx.fillStyle = "#fff"; rx.fillRect(i, 0, 4, 32); rx.fillStyle = "#555"; rx.fillRect(i + 4, 0, 4, 32); }
+  const metal = own ? 0xf4e2ac : 0xf5c460;
+  const side = new THREE.MeshPhysicalMaterial({ color: metal, metalness: 1, roughness: 0.3, normalMap: tex(normalFrom(blur(reed, 1), 4)) });
+  const face = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: f.map, metalness: 1, roughness: 1, roughnessMap: f.roughnessMap, normalMap: f.normalMap, normalScale: new THREE.Vector2(1.2, -1.2), clearcoat: 0.25, clearcoatRoughness: 0.3 });
+  const back = new THREE.MeshPhysicalMaterial({ color: metal, metalness: 1, roughness: 0.35 });
+  const geo = new THREE.CylinderGeometry(1, 1, 0.17, 128, 1); geo.rotateY(window.COIN_TURN);
+  const mesh = new THREE.Mesh(geo, [side, face, back]);
+  return mesh;
+}
+async function renderCoins(list) {
+  renderer.setSize(C, C);
+  const cam = new THREE.PerspectiveCamera(18, 1, 0.1, 50); cam.position.set(0, 0.55, 6.9); cam.lookAt(0, -0.02, 0);
+  const sprite = canvas(C * COLS, C * Math.ceil(list.length / COLS)), sx = sprite.getContext("2d");
+  for (let i = 0; i < list.length; i++) {
+    const [text, own] = list[i];
+    const scene = new THREE.Scene(); lights(scene, { key: 2.4, rim: 1.6, env: 0.55, fill: 0.45 });
+    const coin = coinMesh(text, own);
+    coin.rotation.x = Math.PI / 2 - 0.15;           // face to the camera, a touch tipped back
+    scene.add(coin);
+    renderer.render(scene, cam);
+    sx.drawImage(renderer.domElement, (i % COLS) * C, Math.floor(i / COLS) * C);
+    coin.geometry.dispose();
+  }
+  return sprite.toDataURL("image/png");
+}
+
+window.go = async function () {
+  await document.fonts.load('700 100px "Bodoni Moda"'); await document.fonts.load('700 100px "Barlow Condensed"');
+  const bal = await renderBalance();
+  const list = [];
+  for (const ch of "ABCDEFGHIJKLM") list.push([ch, false]);
+  for (let k = 1; k <= 16; k++) list.push([String(k), true]);
+  bal.coins = await renderCoins(list);
+  return bal;
+};
+window.COIN_TURN = -Math.PI / 2; window.ready = true;
+</script>
+<style>
+@font-face { font-family: "Bodoni Moda"; font-weight: 700; src: url("bodoni-moda-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; src: url("barlow-condensed-latin-700-normal.woff2") format("woff2"); }
+</style>
+</body></html>

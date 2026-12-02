@@ -3874,8 +3874,8 @@
     if (ui.fgUI && ui.fgBox === box && ui.fgNo === p.no) { ui.fgUI.update(p); return; }
     if (ui.fgUI) ui.fgUI.destroy();
     box.innerHTML = '<div id="fg-box"></div>' + (p.held
-      ? '<div class="s-card"><i>Next puzzle</i><b class="s-count small">TBD</b><p>This puzzle stays open until the GM starts the next one. Every player gets the same puzzle.</p></div>'
-      : '<div class="s-card"><i>Next puzzle in</i><b class="s-count small" id="pz-reset">' + span(Math.max(0, p.resetAt - Date.now())) + "</b><p>Every player gets the same puzzle.</p></div>");
+      ? '<div class="s-card"><i>Next puzzle</i><b class="s-count small">TBD</b><p>This puzzle stays open until the GM starts the next one. Every player has their own fake.</p></div>'
+      : '<div class="s-card"><i>Next puzzle in</i><b class="s-count small" id="pz-reset">' + span(Math.max(0, p.resetAt - Date.now())) + "</b><p>Every player has their own fake.</p></div>");
     ui.fgBox = box; ui.fgNo = p.no;
     var settle = function (res) {
       ui.pz = res;
