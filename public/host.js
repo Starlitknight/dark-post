@@ -421,10 +421,10 @@
   }
 
   function drawTabs() {
-    var inbox = state.inbox || { study: {}, board: 0, table: 0, whispers: 0, cells: 0 };
+    var inbox = state.inbox || { study: {}, board: 0, table: 0, whispers: 0, cells: 0, teams: 0 };
     var studyN = 0;
     Object.keys(inbox.study).forEach(function (k) { studyN += inbox.study[k]; });
-    var tabs = [["study", "Ask the GM", studyN], ["board", "Notice board", 0], ["table", "Broadcasts", inbox.table], ["whispers", "Messages", inbox.whispers]];
+    var tabs = [["study", "Ask the GM", studyN], ["board", "Notice board", 0], ["table", "Broadcasts", inbox.table], ["whispers", "Messages", inbox.whispers]].concat(state.heist ? [["teams", "Team chats", inbox.teams]] : []);
     $("mtabs").innerHTML = tabs.map(function (t) {
       return '<button type="button" class="' + (mtab === t[0] ? "on" : "") + '" data-mtab="' + t[0] + '">' + t[1] + (t[2] ? '<span class="n">' + t[2] + "</span>" : "") + "</button>";
     }).join("");
@@ -485,6 +485,20 @@
         view.innerHTML = '<div class="hmsgs" id="hmsgs">' + (data.messages.length ? data.messages.map(hmsg).join("") : '<p class="mview-empty">No one has broadcast yet.</p>') + "</div>" + mform("table", "Broadcast to everyone, as the GM");
         var box = $("hmsgs");
         box.scrollTop = box.scrollHeight;
+      }).catch(function (err) { toast(err.message); });
+    }
+
+    // Game 3's four team chats: what each team says, and a line to post as the GM into one of them
+    if (mtab === "teams") {
+      return api("GET", "/api/host/messages?room=teams").then(function (data) {
+        state.inbox.teams = 0;
+        drawTabs();
+        var teams = state.heist || [], COL = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"];
+        view.innerHTML = '<div class="hmsgs">' + teams.map(function (t, i) {
+          var mine = data.messages.filter(function (m) { return m.to === i + 1; });
+          return '<div class="pair-box"><p class="pair" style="color:' + COL[i % 4] + '">Team ' + "ABCD".charAt(i) + " \u00b7 " + t.map(function (k) { return esc(hwho(k)); }).join(", ") + "</p>" +
+            (mine.length ? mine.map(hmsg).join("") : '<p class="mview-empty">Nothing yet.</p>') + mform("team", "Write to Team " + "ABCD".charAt(i) + " as the GM", ' data-team="' + (i + 1) + '"') + "</div>";
+        }).join("") + "</div>";
       }).catch(function (err) { toast(err.message); });
     }
 
@@ -971,9 +985,9 @@
       }).join("") + "</div></details>";
     // Game 3, The Heist: the four teams the server dealt from the Labyrinth's order (1-4, 8-5, 9-12)
     var TCOL = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"], hz = a.heist;
-    var heistBox = !r.ended || !hz ? "" : '<div class="night-box g2-ctl" id="g3-teams"><p><b>Game 3 \u00b7 The Heist: the four teams.</b> Dealt from the Labyrinth\u2019s order like a snake: places 1\u20134 to teams 1\u20134, 5\u20138 back from team 4 to team 1, 9\u201312 to teams 1\u20134 again. So every team has one of the four fastest and one of the four slowest. Every player has been shown their team.</p>' +
-      '<div class="g3-teams">' + hz.map(function (t, i) { return '<div class="g3-team" style="border-top:4px solid ' + TCOL[i % 4] + '"><b style="color:' + TCOL[i % 4] + '">Team ' + (i + 1) + "</b><span>" + t.map(function (k) { var row = r.rows.filter(function (x) { return x.n === k; })[0]; return esc(hwho(k)) + (row ? " <i>(" + row.place + ORDN(row.place) + ")</i>" : ""); }).join("<br>") + "</span></div>"; }).join("") + "</div>" +
-      '<p><button type="button" class="link quiet" data-heist="deal">Deal the teams again from the Labyrinth\u2019s order</button> <small>(only needed if you have sent a player home or brought one back since)</small></p></div>';
+    var heistBox = !r.ended || !hz ? "" : '<div class="night-box g2-ctl" id="g3-teams"><p><b>Game 3 \u00b7 The Heist: the four teams.</b> ' + (a.heistBy === "gm" ? "The teams you picked." : "Dealt from the Labyrinth\u2019s order like a snake: places 1\u20134 to Teams A\u2013D, 5\u20138 back from D to A, 9\u201312 A\u2013D again.") + " Every player has been shown their team.</p>" +
+      '<div class="g3-teams">' + hz.map(function (t, i) { return '<div class="g3-team" style="border-top:4px solid ' + TCOL[i % 4] + '"><b style="color:' + TCOL[i % 4] + '">Team ' + "ABCD".charAt(i) + "</b><span>" + t.map(function (k) { var row = r.rows.filter(function (x) { return x.n === k; })[0], c = (a.heistCoins || {})[k]; return esc(hwho(k)) + (row ? " <i>(" + row.place + ORDN(row.place) + ")</i>" : "") + (c != null ? " \u00b7 " + c : ""); }).join("<br>") + (a.heistCoins ? "<br><b>" + t.reduce(function (s, k) { return s + ((a.heistCoins || {})[k] || 0); }, 0) + " coins in all</b>" : "") + "</span></div>"; }).join("") + "</div>" +
+      '<p><button type="button" class="link quiet" data-heist="deal">Set the teams again</button> <small>(only if you have sent a player home or brought one back since: your pick if all twelve are still in, otherwise dealt from the Labyrinth\u2019s order)</small></p></div>';
     var endedBox = !r.ended ? "" : heistBox + '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>The race is over.</b> It ended ' + esc(g2When(r.ended)) + ". " + r.finished + " of " + r.rows.length + " ran the whole maze. The three fastest have their coins, and the last three are out of the game. Every player can see this order.</p>" +
       ((r.tied || []).length ? '<p class="g2-walk warn">The race could not tell ' + r.tied.length + " runners apart at the cut (" + esc(r.tied.map(hwho).join(", ")) + "): between them it went by player number. If you judge it otherwise, send home or bring back by hand.</p>" : "") +
       '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" + zoneFold + "</div>";
@@ -1232,6 +1246,7 @@
     var body = { body: text };
     if (kind === "study") { body.room = "study"; body.to = studyWith; }
     else if (kind === "notice") body.room = "board";
+    else if (kind === "team") { body.room = "team"; body.to = Number(form.getAttribute("data-team")); }
     else body.room = "table";
     api("POST", "/api/host/messages", body)
       .then(function () { input.value = ""; input.blur(); toast("Sent."); loadView(true); })

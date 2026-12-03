@@ -69,6 +69,11 @@ const GM_TRAPS = Object.keys(TRAPS).flatMap((k) => [k, k]);
 const RACE_PRIZES = [5, 3, 1], RACE_OUT = 3, RACE_GAME = 2;
 // Game 3, The Heist, is played in four teams. They are dealt from the Labyrinth's order (see heistTeams).
 const HEIST_TEAMS = 4;
+// The GM's own pick for The Heist, Teams A to D. Used while all twelve are still in; otherwise the snake draft below.
+const HEIST_TEAMS_GM = [[3, 5, 6], [16, 7, 13], [15, 2, 12], [8, 9, 1]];
+const HEIST_TEAMS_GM_V = "gm-1";
+// the GM's first line in every team's group chat, written once when the chats open
+const TEAM_CHAT_HELLO = "Group chat is now enabled for your team. Happy strategising!";
 // The Game Master's zone as designed (tools/gm_zone.js): ten squares by ten where every player's is six, the way out
 // in the corner below the way in, the true way 38 squares long, and all twelve traps set. The GM may change it.
 const GM_ZONE = {
@@ -765,6 +770,10 @@ export class Game extends DurableObject {
     }
     const whispers = [...threads.values()].sort((a, b) => b.at - a.at);
     unread.whispers = whispers.reduce((sum, t) => sum + t.unread, 0);
+    this.teamChatsSeed(); // the team chats open with the GM's line, the first time anyone asks after the teams are dealt
+    const myTeam = this.teamOf(inv.number);
+    const teamLast = myTeam ? this.sql.exec(`SELECT from_n, body FROM messages WHERE room = 'team' AND to_n = ? AND removed = 0 ORDER BY id DESC LIMIT 1`, myTeam).toArray()[0] : null;
+    const teamChat = myTeam ? { team: myTeam, unread: count(`SELECT COUNT(*) AS n FROM messages WHERE room = 'team' AND to_n = ? AND from_n != ? AND id > ?`, myTeam, inv.number, mark("team")), last: teamLast ? { from: teamLast.from_n, body: teamLast.body.slice(0, 120) } : null } : null;
 
     return json({
       you: inv.number,
@@ -788,6 +797,8 @@ export class Game extends DurableObject {
       race: this.raceBrief(inv),
       // Game 3's four teams, once the Labyrinth is over: who is on which, and this player's own
       heist: this.heistBrief(inv),
+      // this player's team's group chat: how many unread, and its last line
+      teamChat,
       // the two leaderboards, on the wall of the puzzle room and of the betting room
       boards: this.boards(),
       // the casino in the betting room: whether it is open, and how many plays this player has left today
@@ -834,6 +845,7 @@ export class Game extends DurableObject {
     if (room === "table") return { key: "table", where: `room = 'table'`, args: [] };
     if (room === "board") return { key: "board", where: `room = 'board'`, args: [] };
     if (room === "study") return { key: "study", where: `room = 'study' AND to_n = ?`, args: [inv.number] };
+    if (room === "team") { const t = this.teamOf(inv.number); return t ? { key: "team", where: `room = 'team' AND to_n = ?`, args: [t] } : null; }
     if (room === "whisper") {
       if (!Number.isInteger(withN) || withN < 1 || withN > SEATS || withN === inv.number) return null;
       return {
@@ -897,6 +909,9 @@ export class Game extends DurableObject {
       if (other[0].out) return json({ error: "That player is out of the game." }, 400);
     } else if (room === "study") {
       to = inv.number;
+    } else if (room === "team") {
+      to = this.teamOf(inv.number);
+      if (!to) return json({ error: "You are not on a team." }, 403);
     } else if (room === "board") {
       return json({ error: "Only the GM posts on the notice board." }, 403);
     } else if (/^cell[1-9]$/.test(room)) {
@@ -2728,9 +2743,13 @@ export class Game extends DurableObject {
       table: this.sql.exec(`SELECT COUNT(*) AS n FROM messages WHERE room = 'table' AND from_n != ? AND id > ?`, GM, gmMark("table")).one().n,
       whispers: this.sql.exec(`SELECT COUNT(*) AS n FROM messages WHERE room = 'whisper' AND id > ?`, gmMark("whispers")).one().n,
       cells: this.sql.exec(`SELECT COUNT(*) AS n FROM messages WHERE room LIKE 'cell%' AND id > ?`, gmMark("cells")).one().n,
+      teams: this.sql.exec(`SELECT COUNT(*) AS n FROM messages WHERE room = 'team' AND from_n != ? AND id > ?`, GM, gmMark("teams")).one().n,
     };
     return json({
       authed: true,
+      heist: this.heistTeams(),
+      heistBy: this.get("heist_teams_by", "") ? "gm" : "draft",
+      heistCoins: Object.fromEntries(this.sql.exec(`SELECT number, COALESCE(coins, 0) + COALESCE(extra, 0) AS c FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => [r.number, r.c])),
       hasHost,
       seats: SEATS,
       bag1Coins: BAG1_COINS,
@@ -2827,6 +2846,8 @@ export class Game extends DurableObject {
       ready: this.hostReadyView(),
       race: this.hostRaceView(),
       heist: this.heistTeams(),
+      heistBy: this.get("heist_teams_by", "") ? "gm" : "draft",
+      heistCoins: Object.fromEntries(this.sql.exec(`SELECT number, COALESCE(coins, 0) + COALESCE(extra, 0) AS c FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => [r.number, r.c])),
       walk: this.walkBrief(),
       casino: this.hostCasinoView(),
       ghosts: this.hostLastWordsView(),
@@ -3376,6 +3397,14 @@ export class Game extends DurableObject {
   // team has one of the fastest and one of the slowest. Only players still in the game are dealt. Written down the
   // first time they are asked for, so they never shift after; the GM can deal them again from the console.
   heistTeams() {
+    // the GM's pick replaces any team dealt before it, once
+    if (this.get("heist_teams_by", "") !== HEIST_TEAMS_GM_V && this.raceResult()) {
+      const alive = new Set(this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => r.number));
+      if (HEIST_TEAMS_GM.flat().every((n) => alive.has(n))) {
+        this.set("heist_teams", JSON.stringify(HEIST_TEAMS_GM));
+        this.set("heist_teams_by", HEIST_TEAMS_GM_V);
+      }
+    }
     try { const v = JSON.parse(this.get("heist_teams", "null")); if (Array.isArray(v) && v.length === HEIST_TEAMS) return v; } catch (e) {}
     const res = this.raceResult();
     if (!res) return null;
@@ -3389,12 +3418,23 @@ export class Game extends DurableObject {
   // the GM deals the teams again from the Labyrinth's order (after putting a player back in, say)
   hostHeistDeal() {
     if (!this.raceResult()) return json({ error: "The Labyrinth is not over, so there is nothing to deal from." }, 409);
-    this.sql.exec(`DELETE FROM settings WHERE key = ?`, "heist_teams");
+    this.sql.exec(`DELETE FROM settings WHERE key IN ('heist_teams', 'heist_teams_by')`);
     return json({ ok: true, teams: this.heistTeams() });
+  }
+  // a player's team for Game 3: 1 to 4, or 0 for none
+  teamOf(n) { const teams = this.heistTeams(); if (!teams) return 0; const i = teams.findIndex((t) => t.includes(n)); return i + 1; }
+  // Each team's group chat opens with a line from the GM. Written once, for all four teams together.
+  teamChatsSeed() {
+    if (this.get("team_chats_seeded", "0") === "1" || !this.heistTeams()) return;
+    const now = Date.now();
+    for (let t = 1; t <= HEIST_TEAMS; t++) this.sql.exec(`INSERT INTO messages (room, from_n, to_n, parent, body, at) VALUES ('team', ?, ?, NULL, ?, ?)`, GM, t, TEAM_CHAT_HELLO, now);
+    this.set("team_chats_seeded", "1");
+    this.broadcast({ t: "news" });
   }
   heistBrief(inv) {
     const teams = this.heistTeams();
     if (!teams) return null;
+    this.teamChatsSeed();
     return { name: "The Heist", game: 3, teams, mine: teams.findIndex((t) => t.includes(inv.number)) };
   }
   raceResult() { try { const v = JSON.parse(this.get("race_result", "null")); return v && v.endedAt && Array.isArray(v.rows) ? v : null; } catch (e) { return null; } }
@@ -3942,6 +3982,9 @@ export class Game extends DurableObject {
       rows = this.sql.exec(`SELECT * FROM messages WHERE room = 'whisper' ORDER BY id ASC`).toArray();
     } else if (room === "cells") {
       rows = this.sql.exec(`SELECT * FROM messages WHERE room LIKE 'cell%' ORDER BY id ASC`).toArray();
+    } else if (room === "teams") {
+      this.teamChatsSeed();
+      rows = this.sql.exec(`SELECT * FROM messages WHERE room = 'team' ORDER BY id ASC`).toArray();
     } else if (room === "study" && Number.isInteger(withN) && withN >= 1 && withN <= SEATS) {
       rows = this.sql.exec(`SELECT * FROM messages WHERE room = 'study' AND to_n = ? ORDER BY id ASC`, withN).toArray();
       key = "study:" + withN;
@@ -3976,6 +4019,9 @@ export class Game extends DurableObject {
         const found = this.sql.exec(`SELECT id FROM messages WHERE room = 'board' AND parent IS NULL AND id = ?`, parent).toArray();
         if (!found.length) return json({ error: "That question no longer exists." }, 404);
       }
+    } else if (room === "team") {
+      to = Number(body.to);
+      if (!Number.isInteger(to) || to < 1 || to > HEIST_TEAMS) return json({ error: "Choose a team." }, 400);
     } else if (room !== "table") {
       return json({ error: "That room does not exist." }, 400);
     }

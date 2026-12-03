@@ -32,7 +32,7 @@
   var INTRO = ["sixteen", "title", "coins", "bags", "bag1", "bag2"];
   var RULES = ["bags", "bag1", "bag2"];
   var REVEAL = ["gate", "crowd1", "crowd", "you"];
-  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "study", "board", "players", "standings", "arena", "race", "puzzle", "pzrank", "deal", "roulette", "blackjack", "slots", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
+  var HALL = ["gamecall", "tour", "hall", "table", "onair", "whispers", "whisper", "team", "study", "board", "players", "standings", "arena", "race", "puzzle", "pzrank", "deal", "roulette", "blackjack", "slots", "betrank", "betledger", "sky", "shop", "maze", "lastwords", "clock", "doorlog", "cell", "tonight", "vbrief", "vreveal", "guide", "ledger", "face", "look"].concat(RULES);
 
   // ---------- talking to the server ----------
 
@@ -964,6 +964,19 @@
       html: function () { return roomHTML("whispers", "Player " + ui.withN, "Message Player " + ui.withN, "whispers", ui.withN); },
       mount: function () {
         openRoom({ room: "whisper", withN: ui.withN, key: "whisper", empty: "No messages yet." }, ["Only you, Player " + ui.withN + " and the GM can read this conversation."]);
+      },
+    },
+
+    // a team's group chat for Game 3: only that team and the GM can read it
+    team: {
+      html: function () { var t = hall && hall.teamChat ? hall.teamChat.team : 0; return roomHTML("whispers", t ? "Team " + teamName(t) : "Your team", "Message your team", "whispers", null); },
+      mount: function () {
+        (hall ? Promise.resolve() : loadHall()).then(function () {
+          var tc = hall.teamChat, hz = hall.heist;
+          if (!tc) { toast("You are not on a team."); return go("whispers"); }
+          var mates = (hz && hz.teams[tc.team - 1] || []).filter(function (k) { return k !== hall.you; }).map(function (k) { return "Player " + k; });
+          openRoom({ room: "team", key: "team", empty: "No messages yet." }, ["Team " + teamName(tc.team) + ": you" + (mates.length ? ", " + mates.join(" and ") : "") + ". Only your team and the GM can read this chat."]);
+        }).catch(function (err) { toast(err.message); });
       },
     },
 
@@ -2081,7 +2094,7 @@
         next: "Game 3: The Heist",
         at: nleft > 0 ? nat : NaN,
         count: nleft > 0 ? span(nleft) : "Soon",
-        todo: hall.out ? outLine(hall.out) : mine ? "You are on Team " + (hz.mine + 1) + (mates ? " with " + mates : "") + ". The Heist begins soon." : "The Heist begins soon.",
+        todo: hall.out ? outLine(hall.out) : mine ? "You are on Team " + teamName(hz.mine + 1) + (mates ? " with " + mates : "") + ". The Heist begins soon." : "The Heist begins soon.",
       };
     }
     var revealed = hall.phase === "revealed";
@@ -2311,6 +2324,7 @@
       // named, and first on the list: a new puzzle is the news
       out.unshift({ key: "pz:" + hall.puzzle.no, title: hall.puzzle.title ? "New puzzle: " + hall.puzzle.title : "Solve today’s puzzle", sub: "Worth " + plural(hall.puzzle.reward, "coin", "coins") + "." + (done ? " " + plural(done, "player has", "players have") + " solved it." : ""), walk: "Walk to the puzzle room to solve it." });
     }
+    if (teamUnread()) out.push({ title: "Your team chat: " + plural(teamUnread(), "new message", "new messages"), sub: "Team " + teamName(hall.teamChat.team) + ". Only your team and the GM can read it.", scene: "team", go: "Read" });
     if (u.whispers) out.push({ title: plural(u.whispers, "new message", "new messages"), sub: "From " + hall.whispers.filter(function (t) { return t.unread; }).map(function (t) { return who(t.with); }).join(", ") + ".", scene: "whispers", go: "Read" });
     if (u.study) out.push({ title: "The GM wrote to you", sub: "Only you can read it.", scene: "study", go: "Read" });
     if (u.board) out.push({ title: plural(u.board, "new notice", "new notices") + " from the GM", sub: "For every player.", scene: "board", go: "Read" });
@@ -2431,7 +2445,7 @@
     drawZoneBtn();
     var btn = $("msg-btn");
     if (!hall || !hall.unread) return;
-    var n = hall.unread.whispers || 0;
+    var n = (hall.unread.whispers || 0) + teamUnread();
     if (btn) {
       $("msg-n").innerHTML = n ? '<span class="badge" aria-label="' + plural(n, "unread message", "unread messages") + '">' + n + "</span>" : "";
       btn.classList.toggle("has", n > 0);
@@ -2440,8 +2454,9 @@
       var from = (hall.whispers || []).filter(function (t) { return t.unread; }).map(function (t) { return t.with; });
       var el = $("note");
       if ($("onair")) $("onair").hidden = true;
-      el.innerHTML = '<span class="onair-face">' + faceHTML(from[0] || 0) + '</span><span class="onair-text"><i>New message</i><b>' + esc(from.length === 1 ? who(from[0]) + " sent you a message." : "You have " + n + " unread messages.") + "</b><small>Tap to read it.</small></span>";
-      el.setAttribute("data-to", "whispers");
+      var tc = hall.teamChat, teamOnly = !from.length && tc && tc.unread;
+      el.innerHTML = '<span class="onair-face">' + faceHTML(teamOnly ? (tc.last ? tc.last.from : 0) : from[0] || 0) + '</span><span class="onair-text"><i>New message</i><b>' + esc(teamOnly ? "Your team chat: " + plural(tc.unread, "new message", "new messages") + "." : from.length === 1 && n === (hall.unread.whispers || 0) ? who(from[0]) + " sent you a message." : "You have " + n + " unread messages.") + "</b><small>Tap to read it.</small></span>";
+      el.setAttribute("data-to", teamOnly ? "team" : "whispers");
       el.hidden = false; el.classList.remove("on"); void el.offsetWidth; el.classList.add("on");
       if (btn) { btn.classList.remove("ring"); void btn.offsetWidth; btn.classList.add("ring"); }
       clearTimeout(noteTimer);
@@ -2529,7 +2544,7 @@
   // These are the six things available wherever the player is standing.
   function menuHTML() {
     var u = hall.unread;
-    var counts = { whispers: u.whispers, study: u.study, table: u.table };
+    var counts = { whispers: u.whispers + teamUnread(), study: u.study, table: u.table };
     var gmTotal = (hall.gm && hall.gm.total) || 0;
     var items = PAGES.map(function (id) {
       return '<button type="button" class="menu-tile" data-act="go" data-scene="' + id + '">' +
@@ -2612,13 +2627,13 @@
   // The arena's set and the shop's sign follow the night's match.
   function dressWorld() {
     var n = hall && hall.night;
-    // once The Ladder is over, the arena is dressed for the next game: The Labyrinth
-    var set = n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
+    // once The Ladder is over, the arena is dressed for The Labyrinth; once the Labyrinth is over, for The Heist
+    var set = raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
     WORLD.setArena(set);
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
     WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
-    return (n ? n.game + ":" + n.status : "") + (set === "maze" ? "+maze" : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
@@ -2870,7 +2885,7 @@
     dressRanks();
     if (roomSig() !== stage.sig) buildActors();
     else dressActors();
-    var total = hall.unread.table + hall.unread.whispers + hall.unread.study + hall.unread.board;
+    var total = hall.unread.table + hall.unread.whispers + teamUnread() + hall.unread.study + hall.unread.board;
     $("menu-n").innerHTML = badge(total);
     var mark = $("mark-n");
     if (mark) mark.textContent = "";
@@ -3178,6 +3193,7 @@
   // they are in and whatever phone they come back on (it is remembered with the things they have heard). Skip goes
   // straight to the teams. Until it has been seen, the bell offers it.
   var RACE_END = "race2end", TEAM_COLORS = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"];
+  function teamName(t) { return "ABCD".charAt(t - 1) || String(t); }
   function raceEndDue() { return !!(raceOver() && !heard(RACE_END)); }
   function raceEndCheck() {
     if (!raceEndDue() || mega || document.hidden) return;
@@ -3268,8 +3284,8 @@
         body.innerHTML = '<div class="fn-next lb-next"><i>Game 3</i><h1>The Heist</h1>' + VAULT_SVG + '<p>Coming soon</p><div class="mg-foot" style="--d:.6s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
       } else {
         markHeard("heistteam");
-        body.innerHTML = '<div class="lb-teams"><i>Game 3 · The Heist</i><h2>' + (heist.mine >= 0 ? "Your team is Team " + (heist.mine + 1) : "The four teams") + '</h2><div class="lb-grid">' + heist.teams.map(function (t, i) {
-          return '<div class="lb-team' + (i === heist.mine ? " mine" : "") + '" style="--tc:' + TEAM_COLORS[i % 4] + ";--d:" + (0.2 + i * 0.25).toFixed(2) + 's"><b>Team ' + (i + 1) + "</b>" + (i === heist.mine ? "<em>Your team</em>" : "") + '<div class="lb-mates">' +
+        body.innerHTML = '<div class="lb-teams"><i>Game 3 · The Heist</i><h2>' + (heist.mine >= 0 ? "Your team is Team " + teamName(heist.mine + 1) : "The four teams") + '</h2><div class="lb-grid">' + heist.teams.map(function (t, i) {
+          return '<div class="lb-team' + (i === heist.mine ? " mine" : "") + '" style="--tc:' + TEAM_COLORS[i % 4] + ";--d:" + (0.2 + i * 0.25).toFixed(2) + 's"><b>Team ' + teamName(i + 1) + "</b>" + (i === heist.mine ? "<em>Your team</em>" : "") + '<div class="lb-mates">' +
             t.map(function (k) { return '<span class="lb-mate' + (k === you ? " me" : "") + '"><span class="mg-bigface">' + faceHTML(k) + "</span><small>" + (k === you ? "You" : "P" + k) + "</small></span>"; }).join("") + "</div></div>";
         }).join("") + '</div><p class="lb-note">Dealt from the Labyrinth\u2019s order, so every team has one of the four fastest.</p><div class="mg-foot" style="--d:1.4s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
       }
@@ -5440,16 +5456,27 @@
     showCast.timer = setTimeout(function () { el.hidden = true; }, 9000);
   }
 
+  function teamUnread() { return hall && hall.teamChat ? hall.teamChat.unread || 0 : 0; }
+  // the player's team for Game 3: its group chat, first on the Messages page
+  function teamThreadHTML() {
+    var tc = hall.teamChat, hz = hall.heist;
+    if (!tc || !hz || !hz.teams[tc.team - 1]) return "";
+    var mates = hz.teams[tc.team - 1], last = tc.last;
+    return '<button type="button" class="thread team-thread" data-act="go" data-scene="team" style="--tc:' + TEAM_COLORS[(tc.team - 1) % 4] + '"><span class="thread-face team-faces">' +
+      mates.map(function (k) { return '<span class="tf">' + faceHTML(k) + "</span>"; }).join("") + '</span><span class="thread-main"><b>Team ' + teamName(tc.team) + ' <small class="team-word">Group chat</small></b><span>' +
+      (last ? esc((last.from === 0 ? "GM" : last.from === hall.you ? "You" : "Player " + last.from) + ": " + last.body) : "No messages yet") + "</span></span>" + badge(tc.unread) + "</button>";
+  }
   function drawThreads() {
     var el = $("threads");
     if (!el || !hall) return;
+    var team = teamThreadHTML();
     var byN = {};
     hall.whispers.forEach(function (t) { byN[t.with] = t; });
     var others = hall.seats.filter(function (s) { return s.avatar && s.number !== hall.you; });
     others.sort(function (a, b) {
       return ((byN[b.number] || {}).at || 0) - ((byN[a.number] || {}).at || 0) || a.number - b.number;
     });
-    el.innerHTML = others.length
+    el.innerHTML = team + (others.length
       ? others.map(function (s) {
           var t = byN[s.number];
           return (
@@ -5458,7 +5485,7 @@
             badge(t && t.unread) + "</button>"
           );
         }).join("")
-      : '<p class="empty-room">No one else has arrived yet.</p>';
+      : '<p class="empty-room">No one else has arrived yet.</p>');
   }
 
   // ---------- conversations: group chat, messages, ask the GM, notice board ----------
@@ -5800,6 +5827,7 @@
       el.removeAttribute("data-to");
       if (to === "arena") { readNotices(true); go("arena"); }
       else if (to === "whispers") go("whispers");
+      else if (to === "team") go("team");
       else if (to === "puzzle") { readNotices(true); toast("Walk to the puzzle room. The treasury is there."); }
       else setMenu(true, "bell");
     }

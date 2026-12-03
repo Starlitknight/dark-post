@@ -70,7 +70,7 @@ ok("Close takes it away", !(await p.$("#mega")));
 const st = await p.evaluate(() => { const a = document.getElementById("now-a"), b2 = document.getElementById("now-b"), d = document.getElementById("now-do"); return [a && a.textContent, b2 && b2.textContent, d && d.textContent].join(" | "); });
 console.log("STATUS:", st);
 if (who === 14) ok("a player the race put out is left at their last words", /your last words/i.test(await p.evaluate(() => document.body.innerText)));
-else ok("the status says Game 2 is over and The Heist is next, and the player's team", /Game 2 is over \| Game 3: The Heist \| You are on Team 3 with Player 6 and Player 5/.test(st));
+else ok("the status says Game 2 is over and The Heist is next, and the player's team", /Game 2 is over \| Game 3: The Heist \| You are on Team C with Player 6 and Player 5/.test(st));
 await p.screenshot({ path: `/tmp/hs/${tag}-8-after.png` });
 // a reload does not play it again
 await p.goto(BASE + "/?notype=1", { waitUntil: "networkidle0" }); await sleep(3500);
