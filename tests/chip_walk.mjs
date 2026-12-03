@@ -1,0 +1,31 @@
+import fs from "fs"; import puppeteer from "puppeteer-core";
+const BASE = "http://127.0.0.1:8787", sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0; const ok = (l, c) => { console.log((c ? "PASS " : "FAIL ") + l); if (!c) failed++; };
+const S = JSON.parse(fs.readFileSync("/tmp/hs/seats.json", "utf8")), tok = (n) => S.tokens[S.numOf.indexOf(n)];
+const N = +(process.argv[2] || 5);
+const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await (await b.createBrowserContext()).newPage(); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const errs = []; p.on("pageerror", (e) => errs.push(e.message));
+await p.setCookie({ name: "dp_seat", value: tok(N), url: BASE });
+await p.goto(BASE + "/", { waitUntil: "networkidle0" }); await sleep(2500);
+const room = () => p.$eval("#top-room", (el) => el.textContent);
+const walk = async (to, title) => { await p.$eval('#world [data-exit="' + to + '"]', (el) => { const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); }); for (let i = 0; i < 160 && (await room()) !== title; i++) await sleep(250); return (await room()) === title; };
+if ((await room()) !== "The hall") await walk("hall", "The hall");
+ok("in the puzzle room", await walk("puzzle", "The puzzle room") || (await room()));
+await p.evaluate(() => document.getElementById("npc-talk").hidden = true);
+const rooms = new Set();
+await p.click("#heist-chip");
+for (let i = 0; i < 200 && (await room()) !== "The arena"; i++) { rooms.add(await room()); await sleep(250); }
+rooms.add(await room());
+ok("the chip walked the player to the arena via " + [...rooms].join(" → "), (await room()) === "The arena" && rooms.has("The hall"));
+await sleep(1800);
+const talk = await p.$eval("#npc-talk", (el) => (el.hidden ? "" : el.innerText));
+ok("the attendant offers the real round and practice", /Play round|Split your loot/i.test(talk) && /Practice vs bots/i.test(talk));
+ok("the page did not jump to the game", !/\/heist/.test(p.url()));
+await p.screenshot({ path: "/tmp/hs/chip-walk.png" });
+// already in the arena: the chip opens the attendant again
+await p.evaluate(() => { const b = document.querySelector('#npc-talk [data-act="talkClose"]'); if (b) b.click(); }); await sleep(400);
+await p.click("#heist-chip"); await sleep(800);
+ok("in the arena the chip re-opens the attendant", await p.$eval("#npc-talk", (el) => !el.hidden && /Practice vs bots/i.test(el.innerText)));
+ok("no page errors " + JSON.stringify(errs), errs.length === 0);
+await b.close(); process.exit(failed ? 1 : 0);

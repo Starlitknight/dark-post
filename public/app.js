@@ -896,7 +896,7 @@
           '<button type="button" class="btn hud-action" id="hud-action" data-act="use" hidden></button>' +
           '<button type="button" class="bell-btn" id="bell-btn" data-act="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" disabled>' + BELL + '<span id="bell-n"></span></button>' +
           '<button type="button" class="bell-btn msg-btn" id="msg-btn" data-act="go" data-scene="whispers" aria-label="Messages from other players">' + MSG_ICON + '<span id="msg-n"></span></button>' +
-          '<button type="button" class="heist-chip" id="heist-chip" data-act="heistGo" hidden><span class="hc-part"><img src="/art/heist/sack.webp" alt=""><b id="hc-bag">0</b></span><span class="hc-part pocket"><img src="/art/heist/pocket.webp" alt=""><b id="hc-pocket">0</b></span><span class="hc-part coin" id="hc-coin" hidden><img src="/art/props/coin.webp" alt=""><b id="hc-coins">0</b></span><span id="hc-n"></span></button>' +
+          '<button type="button" class="heist-chip" id="heist-chip" data-act="heistWalk" hidden><span class="hc-part"><img src="/art/heist/sack.webp" alt=""><b id="hc-bag">0</b></span><span class="hc-part pocket"><img src="/art/heist/pocket.webp" alt=""><b id="hc-pocket">0</b></span><span class="hc-part coin" id="hc-coin" hidden><img src="/art/props/coin.webp" alt=""><b id="hc-coins">0</b></span><span id="hc-n"></span></button>' +
           '<button type="button" class="menu-btn" id="menu-btn" data-act="menu" aria-haspopup="dialog" aria-expanded="false" disabled>Menu<span id="menu-n"></span></button>' +
           "</div>" +
           '<div class="menu" id="menu" hidden></div>' +
@@ -1864,7 +1864,8 @@
         if (hs.practice) { hl.act = ["heistPractice", "Practice vs bots"]; hl.act2 = ["heistIntro", "How it works"]; }
         else {
           hl.act = ["heistGo", hs.cta];
-          if (playingH && hall.heist.status !== "done") hl.act2 = !hs.due && heistPracticeOK() && hall.heist.status !== "bribe" ? ["heistPractice", "Practice"] : ["heistIntro", "How it works"];
+          // practice against bots stays on offer through every round, not only between them
+          if (playingH && hall.heist.status !== "done") hl.act2 = heistPracticeOK() && hall.heist.status !== "bribe" ? ["heistPractice", "Practice vs bots"] : ["heistIntro", "How it works"];
         }
         return hl;
       }
@@ -2327,8 +2328,8 @@
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
     if (heistIn()) {
       var hb = hall.heist;
-      if (hb.status === "open" && !hb.done && !hall.out) out.push({ key: "heist:r" + hb.round, title: "Round " + hb.round + " of The Heist is open", sub: hb.opened ? "You opened a vault. Split what you found." : "Pick a vault.", act: "heistGo", go: hb.opened ? "Split" : "Play" });
-      if (hb.bribeDue) out.push({ key: "heist:bribe", title: "Your crew was caught", sub: "Pay your bribe before the Game Master closes the bribes.", act: "heistGo", go: "Pay" });
+      if (hb.status === "open" && !hb.done && !hall.out) out.push({ key: "heist:r" + hb.round, title: "Round " + hb.round + " of The Heist is open", sub: hb.opened ? "You opened a vault. Split what you found." : "Pick a vault.", act: "heistWalk", go: "Go" });
+      if (hb.bribeDue) out.push({ key: "heist:bribe", title: "Your crew was caught", sub: "Pay your bribe before the Game Master closes the bribes.", act: "heistWalk", go: "Go" });
       if (hb.status === "done") out.push({ key: "heist:done", title: "The Heist is over", sub: hb.out ? "See the count." : hb.coins != null ? "You took home " + plural(hb.coins, "coin", "coins") + ". See the count." : "See the count.", act: "heistGo", go: "See" });
     }
     if (raceOn() && hall.race.on && hall.race.state !== "done") out.push({ key: "race", title: hall.race.state === "zone" ? "You are inside a zone: its clock is running" : hall.race.state === "gate" ? "Go on with the Labyrinth" : "Run the Labyrinth", sub: hall.race.state ? "Game 2. " + hall.race.zone + " of " + hall.race.total + " zones " + (hall.race.state === "zone" ? "reached." : "done. The clock is standing still.") : "Game 2 is open. " + hall.race.total + " zones in the dark, against the clock.", walk: "Walk to the arena." });
@@ -2583,7 +2584,7 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
-      (heistOn() ? '<button type="button" class="menu-night" data-act="' + (heistStep().practice ? "heistPractice" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc(heistStep().cta) + "</small></button>" :
+      (heistOn() ? '<button type="button" class="menu-night" data-act="' + (heistIn() && !hall.out ? "heistWalk" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc(heistStep().cta) + "</small></button>" :
       hall.night ? '<button type="button" class="menu-night" data-act="go" data-scene="tonight"><span><i>' + (hall.night.status === "open" ? "Being played now" : "Finished") + "</i><b>Game " + hall.night.n + " · " + gameName() + "</b></span><small>" + (hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "Your cards are submitted" : "The ladder and the rules") : hall.night.opened ? "Your vaults are sealed" : "Your clue and the rules") : "See the result") + "</small></button>" : "") +
       menuNowHTML() +
       '<div class="menu-grid">' +
@@ -2708,6 +2709,7 @@
     if (id === "hall") flashNow();
     if (!STAFF[id]) { talkedIn = ""; closeTalk(); }
     else if (talkedIn !== id) { talkedIn = id; ui.intro = 0; openTalk(id); }
+    if (ui.headTo) { if (id === ui.headTo) ui.headTo = null; else setTimeout(heistStepOn, 350); }
     offerSpot();
     var name = $("room-name");
     name.textContent = first ? "" : PLACES[id].title;
@@ -3223,6 +3225,22 @@
   function heistOn() { return !!(raceOver() && hall && hall.heist && hall.heist.teams); }
   function heistIn() { return heistOn() && hall.heist.mine >= 0; } // on a crew (they may have been caught since)
   function heistGo() { location.href = "/heist.html"; }
+  // From anywhere in the estate: the player's figure walks to the arena (through the hall), where the attendant
+  // offers the real round or practice against bots. Tapping the floor on the way cancels the walk.
+  function heistWalk() {
+    if (stage && $("menu") && !$("menu").hidden) setMenu(false);
+    if (!stage || !stage.room || !actors[hall.you]) return heistGo();
+    if (stage.room === "arena") { ui.headTo = null; talkedIn = "arena"; return openTalk("arena"); }
+    ui.headTo = "arena";
+    heistStepOn();
+  }
+  function heistStepOn() {
+    if (!stage || !ui.headTo) return;
+    var door = WORLD.doorTo(stage.room, stage.room === "hall" ? ui.headTo : "hall");
+    if (!door) { ui.headTo = null; return; }
+    warmRoom(door.to);
+    walkTo(door.center);
+  }
   function heistIntroDue() { return heistIn() && !hall.out && !heard(HEIST_INTRO) && hall.heist.status !== "done"; }
   // where The Heist stands for this player: the attendant's line, the button's label, and the ribbon
   function heistStep() {
@@ -5832,6 +5850,7 @@
         var sign = event.target.closest("[data-exit]");
         var exit = sign ? WORLD.doorTo(stage.room, sign.getAttribute("data-exit")) : nearbyDoor(stage.room, x, y, 60);
         if (exit) warmRoom(exit.to);
+        ui.headTo = null;
         walkTo(exit ? exit.center : [x, y]);
       } else if (!event.target.closest("button, a, input, .split, .options, .composer, .faces, .card-wrap, .guide, .sched")) advance();
       return;
@@ -5880,6 +5899,7 @@
     else if (name === "talkClose") closeTalk();
     else if (name === "heistPractice") heistPractice();
     else if (name === "heistGo") heistGo();
+    else if (name === "heistWalk") heistWalk();
     else if (name === "heistIntro") heistIntroPlay();
     else if (name === "introNext") { ui.intro = 1; if (stage) drawTalk(stage.room); }
     else if (name === "introRules") { ui.vbBack = "hall"; go("vbrief"); }

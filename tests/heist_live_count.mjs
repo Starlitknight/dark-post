@@ -47,7 +47,7 @@ await p.goto(BASE + "/heist.html", { waitUntil: "networkidle0" }); await sleep(1
 await p.click("#vg-count");
 for (let k = 0; k < 20 && !(await p.evaluate(() => !!document.querySelector(".vg-ledger"))); k++) { await sleep(900); const nx = await p.$("#vg-beat"); if (nx) await nx.click().catch(() => {}); }
 await p.screenshot({ path: "/tmp/hs/count-3-truth.png" });
-ok("the truth table shows every player", await p.evaluate(() => document.querySelectorAll(".vg-ledger .vg-lrow, .vg-ledger tr").length >= 12 || document.querySelectorAll(".vg-lcell").length >= 36));
+ok("the truth table shows every player", await p.evaluate(() => document.querySelectorAll(".vg-ledger .vg-lp").length >= 12));
 const w = await open(watcher);
 await w.screenshot({ path: "/tmp/hs/count-4-watch.png" });
 ok("a non-player sees the count button", await w.evaluate(() => !!document.getElementById("vg-count")));

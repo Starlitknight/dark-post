@@ -424,7 +424,7 @@
     return `<button type="button" class="vg-pick" data-v="${c}" style="--glow:${V.glow};--reach:${(m / MAXV("R")) * 100}%" aria-label="${V.name}: 0 to ${m} diamonds"><b>${V.word}</b><span class="vg-range"><span>0</span><i></i><span>${m}</span></span><span class="vg-reach"><i></i></span></button>`; };
   function actionHTML() {
     const ph = S.phase, f = S.cur ? S.cur.found : 0;
-    if (ph === "pick") return `<p class="vg-cue">${LIVE ? "Round " + S.round + " · " : ""}Pick a vault</p><div class="vg-odds">${COLS.map(oddsCol).join("")}</div>`;
+    if (ph === "pick") return `<p class="vg-cue">${LIVE ? "Round " + S.round + " · " : ""}Pick a vault</p><div class="vg-odds">${COLS.map(oddsCol).join("")}</div>${LIVE ? `<a class="vg-skip vg-prlink" href="${practiceHref()}">Not sure? Practice vs bots first</a>` : ""}`;
     if (ph === "split") { const g = S.split;
       return `<div class="vg-split"><button type="button" class="vg-side sbag" data-q="all" aria-label="All in the bag">${BAGI}<strong id="vg-sb">${g}</strong><small>Bag</small></button>` +
         `<input type="range" id="vg-range" min="0" max="${f}" step="1" value="${g}" aria-label="Diamonds into the crew bag">` +
@@ -568,23 +568,34 @@
     }
     S.busy = false;
   }
-  function fateLine(p) { return { away: p.bonus ? `Escaped · bonus +${p.bonus}` : "Escaped", arrested: "Arrested · pocket seized", broke: "Eliminated", bribed: `Bribed ${p.bribe}` }[p.fate] || ""; }
+  // The end: one line per player (what happened to them, their bag, their pocket, the coins they won), in the order
+  // the crews were weighed. A tap opens a player's three rounds. In practice a red "Lied" marks anyone who misled
+  // their crew; in the real game the chat is free text, so nothing is marked.
+  const FATE = { away: ["Escaped", "good"], bribed: ["Bribed out", "good"], arrested: ["Arrested", "bad"], broke: ["Eliminated", "bad"] };
+  const liedAt = (p, k) => { const c = p.claims[k], rd = p.rounds[k]; return !LIVE && !!c && !!rd && !!rd.col && (c.col !== rd.col || c.gave !== rd.gave); };
+  const lied = (p) => p.rounds.some((rd, k) => liedAt(p, k));
+  const myStats = (p) => `<div class="vg-mystats"><span>${BAGI}<b>${p.gave}</b><small>Bag</small></span><span>${POCKET}<b>${p.pocket}</b><small>Pocket</small></span><span class="cn">${COIN}<b>+${p.coins}</b><small>Coins</small></span></div>`;
   function renderTruth() {
     const E = S.end, me = S.me || { fate: "", gave: 0, pocket: 0, coins: 0 }, out = me.fate === "arrested" || me.fate === "broke";
-    const cell = (p, rd, k) => { const c = p.claims[k], lie = c && (c.col !== rd.col || c.gave !== rd.gave);
-      if (!rd.col) return `<span class="vg-lcell"><span class="vg-lnum">–</span><small>missed</small></span>`;
-      return `<span class="vg-lcell${lie ? " lie" : ""}" title="${c ? "Said: " + esc(c.text) : LIVE ? "" : "Said nothing"}"><span class="vg-lnum"><i class="vg-dot" style="--glow:${VAULTS[rd.col].glow}"></i>${rd.found}</span><small>${rd.gave} in</small>${lie ? `<em>said <i class="vg-dot" style="--glow:${VAULTS[c.col].glow}"></i>${c.gave}</em>` : ""}</span>`; };
-    const row = (p) => `<div class="vg-lrow${p.me ? " mine" : ""}${p.fate === "arrested" || p.fate === "broke" ? " gone" : ""}"><span class="vg-lwho">${faceOf(p)}<b>${name(p)}</b></span>${p.rounds.map((rd, k) => cell(p, rd, k)).join("")}<span class="vg-lsum">${p.gave}</span><span class="vg-lsum pk">${p.pocket}</span><span class="vg-lsum cn">${p.coins}</span><span class="vg-fate">${fateLine(p)}</span></div>`;
-    const head = `<div class="vg-lrow vg-lhead"><span></span><span>R1</span><span>R2</span><span>R3</span><span>${BAGI}</span><span>${POCKET}</span><span>${COIN}</span></div>`;
-    $("vg-over").innerHTML = `<div class="vg-ledger">${LIVE ? "" : '<p class="vg-legend"><i></i>Lie</p>'}${E.order.map((ti, r) => `<div class="vg-lcrew" style="--tc:${TEAMS[ti].color}"><h4><b>${rankWord[r]}</b>${TEAMS[ti].name}<span>${BAGI}${E.bags[ti]}</span></h4>${r === 0 ? head : ""}${crew(ti).map(row).join("")}</div>`).join("")}</div>`;
-    const lies = S.players.filter((p) => !p.me && p.ti === me.ti && p.rounds.some((rd, k) => { const c = p.claims[k]; return c && (c.col !== rd.col || c.gave !== rd.gave); }));
+    const round = (p, rd, k) => {
+      const dot = (col) => `<i class="vg-dot" style="--glow:${VAULTS[col].glow}"></i>`;
+      if (!rd.col) return `<li><b>R${k + 1}</b><span class="vg-rmiss">Missed</span></li>`;
+      const c = p.claims[k], lie = liedAt(p, k);
+      return `<li class="${lie ? "lie" : ""}"><b>R${k + 1}</b>${dot(rd.col)}<span>Found <strong>${rd.found}</strong> · put <strong>${rd.gave}</strong> in</span>${lie ? `<em>said ${dot(c.col)}${c.gave} in</em>` : ""}</li>`;
+    };
+    const extra = (p) => (p.bonus ? `<li class="plus"><b>+${p.bonus}</b><span>Bonus coins, a top giver</span></li>` : "") + (p.bribe != null && (p.fate === "bribed" || p.fate === "broke") ? `<li><b>${GEM("vg-gemico")}</b><span>Bribed <strong>${p.bribe}</strong></span></li>` : "");
+    const row = (p) => { const f = FATE[p.fate] || ["", ""];
+      return `<details class="vg-lp${p.me ? " mine" : ""}${f[1] === "bad" ? " gone" : ""}"><summary><span class="vg-lwho">${faceOf(p)}</span><span class="vg-lname"><b>${p.me ? "You" : "P" + p.n}</b>${p.fate === "away" ? "" : `<small class="${f[1]}">${f[0]}</small>`}</span>${lied(p) ? '<span class="vg-liar">Lied</span>' : "<span></span>"}<span class="vg-ln">${BAGI}<b>${p.gave}</b></span><span class="vg-ln pk">${POCKET}<b>${p.pocket}</b></span><span class="vg-ln cn">${COIN}<b>${p.coins ? "+" + p.coins : "0"}</b></span><i class="vg-chev" aria-hidden="true"></i></summary><ul class="vg-lrounds">${p.rounds.map((rd, k) => round(p, rd, k)).join("")}${extra(p)}</ul></details>`; };
+    $("vg-over").innerHTML = `<div class="vg-ledger">${E.order.map((ti, r) => `<div class="vg-lcrew" style="--tc:${TEAMS[ti].color}"><h4><b>${rankWord[r]}</b>${TEAMS[ti].name}<em class="${r < 2 ? "good" : "bad"}">${r < 2 ? "Escaped" : "Caught"}</em><span>${BAGI}${E.bags[ti]}</span></h4>${crew(ti).map(row).join("")}</div>`).join("")}</div>`;
+    const lies = S.players.filter((p) => !p.me && p.ti === me.ti && lied(p));
+    const title = { away: "You escaped", bribed: "You bribed out", arrested: "Arrested", broke: "Eliminated" }[me.fate];
     if (LIVE) {
-      $("vg-say").innerHTML = (S.me ? headline({ away: "You escaped", bribed: "You bribed out", arrested: "Arrested", broke: "Eliminated" }[me.fate], `${BAGI}${me.gave}<span class="vg-gap"></span>${POCKET}${me.pocket}<span class="vg-gap"></span>${COIN}+${me.coins}`, out ? "bad" : "good") : headline("Every round, by every player", "", "")) +
+      $("vg-say").innerHTML = (S.me ? headline(title, "", out ? "bad" : "good") + myStats(me) : headline("Every round, by every player", "", "")) +
         `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a></div>`;
       return;
     }
-    $("vg-say").innerHTML = headline({ away: "You escaped", bribed: "You bribed out", arrested: "Arrested", broke: "Eliminated" }[me.fate], `${BAGI}${me.gave}<span class="vg-gap"></span>${POCKET}${me.pocket}<span class="vg-gap"></span>${COIN}+${me.coins}`, out ? "bad" : "good") +
-      `<p class="vg-lies${lies.length ? "" : " ok"}">${lies.length ? `${lies.map(who).join(" & ")} lied to you` : "Your crew never lied"}</p>` +
+    $("vg-say").innerHTML = headline(title, "", out ? "bad" : "good") + myStats(me) +
+      `<p class="vg-lies${lies.length ? "" : " ok"}">${lies.length ? `${lies.map((p) => "P" + p.n).join(" & ")} lied to you` : "Your crew never lied"}</p>` +
       `<div class="vg-row2"><button type="button" class="btn" id="vg-again">Play again</button><button type="button" class="vg-skip" id="${PR ? "vg-leave" : "vg-home"}">${PR ? "Leave" : "New crew"}</button></div>`;
   }
 
@@ -649,7 +660,7 @@
   function practiceHref() {
     const v = L.view; if (!v) return "/heist-practice.html";
     try { sessionStorage.setItem("dpHeistPractice", JSON.stringify({ n: v.you, teams: v.teams, avatar: L.looks && L.looks[v.you] || null })); } catch (e) {}
-    return "/heist-practice.html?n=" + v.you + "&t=" + v.teams.map((t) => t.join(".")).join("-");
+    return "/heist-practice.html?n=" + v.you + "&t=" + v.teams.map((t) => t.join(".")).join("-") + "&from=heist";
   }
   // tell the crew: the message goes into the real team chat, in the player's own name
   async function liveSay(c) {
@@ -681,7 +692,7 @@
   // ---------- input ----------
   app.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || b.disabled) return; ac();
-    if (b.id === "vg-leave" || (b.id === "vg-back" && PR && screen === "home") || (b.id === "vg-back" && LIVE && screen === "play")) { location.href = "/"; return; }
+    if (b.id === "vg-leave" || (b.id === "vg-back" && PR && screen === "home") || (b.id === "vg-back" && LIVE && screen === "play")) { location.href = PR && new URLSearchParams(location.search).get("from") === "heist" ? "/heist" : "/"; return; }
     if (LIVE && b.id === "vg-back" && screen === "count") { screen = "play"; return renderPlay(); }
     if (LIVE && b.id === "vg-count") { S.step = 0; return go("count"); }
     if (b.id === "vg-back") return go("home");
