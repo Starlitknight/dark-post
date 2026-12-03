@@ -369,3 +369,14 @@
 #app .vg-confirm h3 { margin: 0; font: 700 24px/1.1 var(--label); letter-spacing: .04em; text-transform: uppercase; color: #f3e6c0; }
 #app .vg-confirm h3 b { color: var(--glow); }
 #app .vg-confirm p { margin: 8px 0 0; font: 600 13px/1.3 var(--sans); color: #c9c9c4; }
+#app .vg-tell { flex-direction: column; align-items: stretch; gap: 8px; }
+#app .vg-tellrow { display: flex; align-items: center; gap: 10px; }
+#app .vg-tellrow.two { justify-content: space-between; gap: 8px; }
+#app .vg-tellrow.two .vg-step { margin-left: 0; }
+#app .vg-step small { font: 700 10.5px/1 var(--label); letter-spacing: .14em; text-transform: uppercase; color: #9a9d99; margin-right: 2px; }
+#app .vg-tellrow.two .vg-step { flex: 1 1 0; min-width: 0; justify-content: space-between; gap: 4px; }
+#app .vg-tellrow.two .vg-step b { min-width: 28px; font-size: 22px; }
+#app .vg-tellrow.two .vg-step b svg, #app .vg-tellrow.two .vg-step b img { display: none; }
+#app .vg-tellrow.two .vg-st { width: 34px; height: 34px; flex: 0 0 34px; }
+#app .vg-tellrow.two .vg-step small { width: 38px; line-height: 1.1; }
+#app .vg-tellrow.two .vg-step + .vg-step { padding-left: 8px; border-left: 1px solid #ffffff1a; }

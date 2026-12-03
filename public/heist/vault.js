@@ -395,7 +395,7 @@
     if (S.phase !== "talk" || S.busy) return;
     if (!S.talked) sayClaim(null);
     if (S.round >= ROUNDS) { settle(); S.step = 0; go("count"); return; }
-    S.round++; S.phase = "pick"; S.cur = null; const me = $("fig-me"); place(me, XY.start, 0); S.chat.push({ sys: true, text: `Round ${S.round}` });
+    S.round++; S.phase = "pick"; S.cur = null; S.claimCol = S.claimGave = S.claimFound = null; const me = $("fig-me"); place(me, XY.start, 0); S.chat.push({ sys: true, text: `Round ${S.round}` });
     hud(); panel();
   }
 
@@ -409,8 +409,9 @@
     return `${C} paid ${c.found}. Put ${c.gave} in.`;
   }
   function draft() {
-    const r = S.me.rounds[S.me.rounds.length - 1], col = S.claimCol || r.col, gave = S.claimGave != null ? S.claimGave : r.gave;
-    return { col, found: col === r.col ? Math.max(r.found, gave) : gave, gave, lie: col !== r.col || gave !== r.gave };
+    const r = S.me.rounds[S.me.rounds.length - 1], col = S.claimCol || r.col;
+    const found = Math.min(MAXV(col), S.claimFound != null ? S.claimFound : r.found), gave = Math.min(found, S.claimGave != null ? S.claimGave : r.gave);
+    return { col, found, gave, lie: col !== r.col || found !== r.found || gave !== r.gave };
   }
   const bubble = (p, text, cls) => `<div class="vg-msg${p.me ? " mine" : ""}${cls ? " " + cls : ""}">${faceOf(p)}<p class="bubble${p.me ? " right" : ""}"><b>${who(p)}</b>${text}</p></div>`;
   function chatHTML() {
@@ -437,9 +438,11 @@
     if (ph === "talk") {
       if (S.talked) return LIVE ? liveWaitHTML() : `<button type="button" class="btn" id="vg-next">${S.round >= ROUNDS ? "The count" : "Next round"}</button>`;
       const d = draft();
-      return `<div class="vg-tell${d.lie ? " lie" : ""}"><span class="vg-lbl">${d.lie ? "Lie" : "Tell"}</span>` +
+      return `<div class="vg-tell${d.lie ? " lie" : ""}"><div class="vg-tellrow"><span class="vg-lbl">${d.lie ? "Lie" : "Tell"}</span>` +
         `<div class="vg-cols">${COLS.map((c) => `<button type="button" class="vg-cc${d.col === c ? " on" : ""}" data-cc="${c}" style="--glow:${VAULTS[c].glow}" aria-label="${VAULTS[c].name}"></button>`).join("")}</div>` +
-        `<div class="vg-step"><button type="button" class="vg-st" data-st="-1" aria-label="Less">−</button><b>${D(d.gave)}</b><button type="button" class="vg-st" data-st="1" aria-label="More">+</button></div></div>` +
+        `</div><div class="vg-tellrow two">` +
+        `<div class="vg-step"><small>Found</small><button type="button" class="vg-st" data-sk="found" data-st="-1" aria-label="Found less">−</button><b>${D(d.found)}</b><button type="button" class="vg-st" data-sk="found" data-st="1" aria-label="Found more">+</button></div>` +
+        `<div class="vg-step"><small>In bag</small><button type="button" class="vg-st" data-sk="gave" data-st="-1" aria-label="Put in less">−</button><b>${D(d.gave)}</b><button type="button" class="vg-st" data-sk="gave" data-st="1" aria-label="Put in more">+</button></div></div></div>` +
         `<div class="vg-row2"><button type="button" class="btn" id="vg-say">Send</button><button type="button" class="vg-skip" id="vg-quiet">Skip</button></div>`;
     }
     return ""; // opening and stashing: nothing to press, just watch
@@ -575,7 +578,7 @@
   // the crews were weighed. A tap opens a player's three rounds. In practice a red "Lied" marks anyone who misled
   // their crew; in the real game the chat is free text, so nothing is marked.
   const FATE = { away: ["Escaped", "good"], bribed: ["Bribed out", "good"], arrested: ["Arrested", "bad"], broke: ["Eliminated", "bad"] };
-  const liedAt = (p, k) => { const c = p.claims[k], rd = p.rounds[k]; return !LIVE && !!c && !!rd && !!rd.col && (c.col !== rd.col || c.gave !== rd.gave); };
+  const liedAt = (p, k) => { const c = p.claims[k], rd = p.rounds[k]; return !LIVE && !!c && !!rd && !!rd.col && (c.col !== rd.col || c.found !== rd.found || c.gave !== rd.gave); };
   const lied = (p) => p.rounds.some((rd, k) => liedAt(p, k));
   const myStats = (p) => `<div class="vg-mystats"><span>${BAGI}<b>${p.gave}</b><small>Bag</small></span><span>${POCKET}<b>${p.pocket}</b><small>Pocket</small></span><span class="cn">${COIN}<b>+${p.coins}</b><small>Coins</small></span></div>`;
   function renderTruth() {
@@ -584,7 +587,7 @@
       const dot = (col) => `<i class="vg-dot" style="--glow:${VAULTS[col].glow}"></i>`;
       if (!rd.col) return `<li><b>R${k + 1}</b><span class="vg-rmiss">Missed</span></li>`;
       const c = p.claims[k], lie = liedAt(p, k);
-      return `<li class="${lie ? "lie" : ""}"><b>R${k + 1}</b>${dot(rd.col)}<span>Found <strong>${rd.found}</strong> · put <strong>${rd.gave}</strong> in</span>${lie ? `<em>said ${dot(c.col)}${c.gave} in</em>` : ""}</li>`;
+      return `<li class="${lie ? "lie" : ""}"><b>R${k + 1}</b>${dot(rd.col)}<span>Found <strong>${rd.found}</strong> · put <strong>${rd.gave}</strong> in</span>${lie ? `<em>said ${dot(c.col)}${c.found} · ${c.gave} in</em>` : ""}</li>`;
     };
     const extra = (p) => (p.bonus ? `<li class="plus"><b>+${p.bonus}</b><span>Bonus coins, a top giver</span></li>` : "") + (p.bribe != null && (p.fate === "bribed" || p.fate === "broke") ? `<li><b>${GEM("vg-gemico")}</b><span>Bribed <strong>${p.bribe}</strong></span></li>` : "");
     const row = (p) => { const f = FATE[p.fate] || ["", ""];
@@ -713,9 +716,12 @@
       if (b.dataset.q) { const f = S.cur.found; S.split = b.dataset.q === "all" ? f : b.dataset.q === "none" ? 0 : Math.round(f / 2); return panel(); }
       if (b.id === "vg-stash") return stash(S.split);
       if (b.dataset.cc) { S.claimCol = b.dataset.cc; return panel(); }
-      if (b.dataset.st) { const r = S.me.rounds[S.me.rounds.length - 1], cur = S.claimGave != null ? S.claimGave : r.gave; S.claimGave = Math.max(0, Math.min(30, cur + +b.dataset.st)); return panel(); }
-      if (b.id === "vg-say") { const d = draft(); S.claimCol = null; S.claimGave = null; return sayClaim({ col: d.col, found: d.found, gave: d.gave }); }
-      if (b.id === "vg-quiet") { S.claimCol = null; S.claimGave = null; return sayClaim(null); }
+      if (b.dataset.st) { // found and in-bag move together: you can't say you put in more than you found
+        const d = draft(), cap = MAXV(d.col), step = +b.dataset.st; let f = d.found, g = d.gave;
+        if (b.dataset.sk === "found") { f = Math.max(0, Math.min(cap, f + step)); g = Math.min(g, f); } else { g = Math.max(0, Math.min(cap, g + step)); f = Math.max(f, g); }
+        S.claimFound = f; S.claimGave = g; return panel(); }
+      if (b.id === "vg-say") { const d = draft(); S.claimCol = S.claimGave = S.claimFound = null; return sayClaim({ col: d.col, found: d.found, gave: d.gave }); }
+      if (b.id === "vg-quiet") { S.claimCol = S.claimGave = S.claimFound = null; return sayClaim(null); }
       if (b.id === "vg-next") return nextRound();
     }
     if (screen === "count") {
