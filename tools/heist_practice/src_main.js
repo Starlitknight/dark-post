@@ -321,7 +321,7 @@
     return `<button type="button" class="vg-pick" data-v="${c}" style="--glow:${V.glow};--reach:${(m / MAXV("R")) * 100}%" aria-label="${V.name}: 0 to ${m} diamonds"><b>${V.word}</b><span class="vg-range"><span>0</span><i></i><span>${m}</span></span><span class="vg-reach"><i></i></span></button>`; };
   function actionHTML() {
     const ph = S.phase, f = S.cur ? S.cur.found : 0;
-    if (ph === "pick" && LIVE && S.confirm) { const V = VAULTS[S.confirm];
+    if (ph === "pick" && S.confirm) { const V = VAULTS[S.confirm];
       return `<div class="vg-confirm" style="--glow:${V.glow}"><h3>Open the <b>${V.name}</b> vault?</h3><p>${V.word} · 0 to ${MAXV(S.confirm)} · you can’t change it after</p></div>` +
         `<div class="vg-row2"><button type="button" class="btn" id="vg-yes">Yes, open ${V.name}</button><button type="button" class="vg-skip" id="vg-no">Back</button></div>`; }
     if (ph === "pick") return `<p class="vg-cue">${LIVE ? "Round " + S.round + " · " : ""}Pick a vault</p><div class="vg-odds">${COLS.map(oddsCol).join("")}</div>${LIVE ? `<a class="vg-skip vg-prlink" href="${practiceHref()}">Not sure? Practice vs bots first</a>` : ""}`;
@@ -603,8 +603,8 @@
       return;
     }
     if (screen === "play") {
-      // the real game asks first: a vault opened is opened for good
-      if (b.dataset.v) { if (LIVE && S.phase === "pick" && !S.busy) { S.confirm = b.dataset.v; return panel(); } return pickVault(b.dataset.v); }
+      // ask first: a vault opened is opened for good (in practice too, so it plays the same)
+      if (b.dataset.v) { if (S.phase === "pick" && !S.busy) { S.confirm = b.dataset.v; return panel(); } return pickVault(b.dataset.v); }
       if (b.id === "vg-yes" && S.confirm) { const c = S.confirm; S.confirm = null; return pickVault(c); }
       if (b.id === "vg-no") { S.confirm = null; return panel(); }
       if (b.dataset.q) { const f = S.cur.found; S.split = b.dataset.q === "all" ? f : b.dataset.q === "none" ? 0 : Math.round(f / 2); return panel(); }
