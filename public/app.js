@@ -2313,6 +2313,7 @@
     }
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
     if (raceEndDue()) out.push({ key: "raceend", title: "The Labyrinth is over", sub: "Who won, who left the estate, and your team for Game 3: The Heist.", act: "raceEndNow", go: "Watch" });
+    else if (teamsRedo()) out.push({ key: "teamsfinal", title: "The final teams for The Heist", sub: "You are on Team " + teamName(hall.heist.mine + 1) + ".", act: "teamsNow", go: "See" });
     if (hall.race && hall.race.ended && !raceSeen()) out.push({ key: "raceresult", title: "The Labyrinth is over: see the result", sub: "Who won the coins, who is out of the game, and where everyone came.", walk: "Walk to the arena." });
     if (raceOn() && hall.race.on && hall.race.state !== "done") out.push({ key: "race", title: hall.race.state === "zone" ? "You are inside a zone: its clock is running" : hall.race.state === "gate" ? "Go on with the Labyrinth" : "Run the Labyrinth", sub: hall.race.state ? "Game 2. " + hall.race.zone + " of " + hall.race.total + " zones " + (hall.race.state === "zone" ? "reached." : "done. The clock is standing still.") : "Game 2 is open. " + hall.race.total + " zones in the dark, against the clock.", walk: "Walk to the arena." });
     // news of the player's own zone in the race: only when more runners have come through it than they last saw
@@ -3195,18 +3196,22 @@
   var RACE_END = "race2end", TEAM_COLORS = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"];
   function teamName(t) { return "ABCD".charAt(t - 1) || String(t); }
   function raceEndDue() { return !!(raceOver() && !heard(RACE_END)); }
+  // The GM set the final teams after some players had watched the ending with the first ones: those players are
+  // shown the teams card alone, once.
+  var TEAMS_FINAL = "heistteam2";
+  function teamsRedo() { return !!(raceOver() && heard(RACE_END) && !heard(TEAMS_FINAL) && hall.heist && hall.heist.mine >= 0); }
   function raceEndCheck() {
-    if (!raceEndDue() || mega || document.hidden) return;
+    if ((!raceEndDue() && !teamsRedo()) || mega || document.hidden) return;
     if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
-    raceEndNow();
+    raceEndNow(!raceEndDue());
   }
-  function raceEndNow() {
+  function raceEndNow(teamsOnly) {
     if (mega) return;
     mega = { loading: true };
-    api("GET", "/api/race").then(function (v) { mega = null; if (!v || v.state !== "result" || !v.rows) return toast("The Labyrinth is not over yet."); raceEndPlay(v); }).catch(function (err) { mega = null; toast(err.message); });
+    api("GET", "/api/race").then(function (v) { mega = null; if (!v || v.state !== "result" || !v.rows) return toast("The Labyrinth is not over yet."); raceEndPlay(v, teamsOnly); }).catch(function (err) { mega = null; toast(err.message); });
   }
   function lapTime(ms) { var t = Math.max(0, ms) / 1000, s = (t % 60).toFixed(1); return Math.floor(t / 60) + ":" + (s.length < 4 ? "0" : "") + s; }
-  function raceEndPlay(v) {
+  function raceEndPlay(v, teamsOnly) {
     if (mega && mega.box) return;
     var rows = v.rows, you = v.you, box = document.createElement("div");
     box.id = "mega"; box.className = "finale lb-end";
@@ -3283,16 +3288,16 @@
       if (!heist || !heist.teams) {
         body.innerHTML = '<div class="fn-next lb-next"><i>Game 3</i><h1>The Heist</h1>' + VAULT_SVG + '<p>Coming soon</p><div class="mg-foot" style="--d:.6s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
       } else {
-        markHeard("heistteam");
-        body.innerHTML = '<div class="lb-teams"><i>Game 3 · The Heist</i><h2>' + (heist.mine >= 0 ? "Your team is Team " + teamName(heist.mine + 1) : "The four teams") + '</h2><div class="lb-grid">' + heist.teams.map(function (t, i) {
+        markHeard("heistteam"); markHeard(TEAMS_FINAL);
+        body.innerHTML = '<div class="lb-teams"><i>Game 3 · The Heist' + (teamsOnly ? " · the final teams" : "") + '</i><h2>' + (heist.mine >= 0 ? "Your team is Team " + teamName(heist.mine + 1) : "The four teams") + '</h2><div class="lb-grid">' + heist.teams.map(function (t, i) {
           return '<div class="lb-team' + (i === heist.mine ? " mine" : "") + '" style="--tc:' + TEAM_COLORS[i % 4] + ";--d:" + (0.2 + i * 0.25).toFixed(2) + 's"><b>Team ' + teamName(i + 1) + "</b>" + (i === heist.mine ? "<em>Your team</em>" : "") + '<div class="lb-mates">' +
             t.map(function (k) { return '<span class="lb-mate' + (k === you ? " me" : "") + '"><span class="mg-bigface">' + faceHTML(k) + "</span><small>" + (k === you ? "You" : "P" + k) + "</small></span>"; }).join("") + "</div></div>";
-        }).join("") + '</div><p class="lb-note">Dealt from the Labyrinth\u2019s order, so every team has one of the four fastest.</p><div class="mg-foot" style="--d:1.4s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
+        }).join("") + '</div><p class="lb-note">' + (teamsOnly ? "The GM has set the final teams. " : "Picked by the GM. ") + "Your team has its own group chat in Messages.</p>" + '<div class="mg-foot" style="--d:1.4s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
       }
       box.querySelector("#mega-skip").style.display = "none";
       box.querySelector("#mega-done").onclick = function () { close(); };
     }
-    title();
+    if (teamsOnly) teams(); else title();
   }
   // the vault door of The Heist: teal steel, a brass rim, a wheel that turns, and two laser beams
   var VAULT_SVG = '<svg class="lb-vault" viewBox="0 0 220 170" aria-hidden="true"><defs><radialGradient id="lbv-s" cx=".4" cy=".35"><stop offset="0" stop-color="#3f6e68"/><stop offset="1" stop-color="#17302e"/></radialGradient><linearGradient id="lbv-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d38a"/><stop offset=".5" stop-color="#b8913f"/><stop offset="1" stop-color="#6f511b"/></linearGradient></defs>' +
@@ -5725,6 +5730,7 @@
     else if (name === "hall") go("hall");
     else if (name === "megaNow") megaNow();
     else if (name === "raceEndNow") { setMenu(false); raceEndNow(); }
+    else if (name === "teamsNow") { setMenu(false); raceEndNow(true); }
     else if (name === "trOpenNow") trOpenNow();
     else if (name === "trOverClose") { var ov = $("tr-over"); if (ov) ov.parentNode.removeChild(ov); }
     else if (name === "trOverAgain") trOpenNow();
