@@ -72,6 +72,15 @@ const HEIST_TEAMS = 4;
 // The GM's own pick for The Heist, Teams A to D. Used while all twelve are still in; otherwise the snake draft below.
 const HEIST_TEAMS_GM = [[3, 5, 6], [16, 7, 13], [15, 2, 12], [8, 9, 1]];
 const HEIST_TEAMS_GM_V = "gm-1";
+// How The Heist is played. Three rounds; in each, every player opens one vault (the server rolls what is inside, one
+// equally likely result from the vault's list) and splits the find between their crew's bag and their own pocket.
+// Players are only ever shown each vault's range, never these lists. At the count the two heaviest bags escape and the
+// first crew's three biggest givers win 5, 3 and 1 coins. The crews ranked 3rd and 4th are caught together: the fullest
+// pocket is arrested, the other five pay a secret bribe from their pocket and the smallest bribe is eliminated. In a tie
+// the player with more coins is safe. Everyone who gets out turns what is left in their pocket into coins, 3 for 1.
+// HEIST_GAME is the mark in a player's "out" column for going out here.
+const HEIST_ROUNDS = 3, HEIST_RATE = 3, HEIST_BONUS = [5, 3, 1], HEIST_GAME = 3;
+const HEIST_VAULTS = { G: [0, 3, 3, 3, 3, 3, 3, 3, 3, 6], B: [0, 2, 3, 4, 5, 6, 8, 10], R: [0, 0, 0, 0, 0, 12, 15, 18] };
 // the GM's first line in every team's group chat, written once when the chats open
 const TEAM_CHAT_HELLO = "Group chat is now enabled for your team. Happy strategising!";
 // The Game Master's zone as designed (tools/gm_zone.js): ten squares by ten where every player's is six, the way out
@@ -462,6 +471,10 @@ export class Game extends DurableObject {
       if (path === "/api/maze" && method === "POST") return this.mazeSave(request);
       if (path === "/api/maze/new" && method === "POST") return this.mazeNew(request);
       if (path === "/api/race" && method === "GET") return this.raceGet(request);
+      if (path === "/api/heist" && method === "GET") return this.heistGet(request);
+      if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
+      if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
+      if (path === "/api/heist/bribe" && method === "POST") return this.heistBribe(request);
       if (path === "/api/race/enter" && method === "POST") return this.raceEnter(request);
       if (path === "/api/race/step" && method === "POST") return this.raceStep(request);
       if (path === "/api/race/pull" && method === "POST") return this.racePull(request);
@@ -504,6 +517,8 @@ export class Game extends DurableObject {
         if (path === "/api/host/race" && method === "POST") return this.hostRace(request);
         if (path === "/api/host/race/rig" && method === "POST") return this.hostRaceRig(request);
         if (path === "/api/host/heist/deal" && method === "POST") return this.hostHeistDeal();
+        if (path === "/api/host/heist" && method === "GET") return json(this.hostHeistView());
+        if (path === "/api/host/heist" && method === "POST") return this.hostHeist(request);
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
         if (path === "/api/host/walk/step" && method === "POST") return this.hostWalk(request, "step");
@@ -3435,7 +3450,231 @@ export class Game extends DurableObject {
     const teams = this.heistTeams();
     if (!teams) return null;
     this.teamChatsSeed();
-    return { name: "The Heist", game: 3, teams, mine: teams.findIndex((t) => t.includes(inv.number)) };
+    const mine = teams.findIndex((t) => t.includes(inv.number)), h = this.heist(), me = this.heistMine(h, inv.number);
+    return {
+      name: "The Heist", game: 3, teams, mine,
+      status: h.status, round: h.round, rounds: HEIST_ROUNDS,
+      // this player's own part only: whether they have opened and split this round, and their own totals so far
+      opened: !!(me && me.opened), done: !!(me && me.done), gave: me ? me.gave : 0, pocket: me ? me.pocket : 0,
+      bribeDue: !!(h.end && h.status === "bribe" && h.end.bribers.includes(inv.number) && h.end.bribes[inv.number] == null),
+      out: !!(h.end && (h.end.arrested === inv.number || h.end.loser === inv.number)),
+      coins: h.status === "done" && h.end && h.end.paid ? h.end.paid[inv.number] || 0 : null,
+    };
+  }
+
+  // ---------- Game 3, The Heist ----------
+  // Its whole state is one record: { status, round, picks: { n: [round...] }, pending: { n: {col, found} }, end }.
+  //   status: "soon" (teams dealt, not started), "open" (a round is being played), "closed" (round 3 is over, the count
+  //   not yet run), "bribe" (counted; the caught pay their bribes), "done" (paid out).
+  heist() {
+    let h = null;
+    try { h = JSON.parse(this.get("heist", "null")); } catch (e) {}
+    if (!h || typeof h !== "object") h = { status: "soon", round: 0, picks: {}, pending: {}, end: null };
+    h.picks = h.picks || {}; h.pending = h.pending || {};
+    return h;
+  }
+  heistSave(h) { this.set("heist", JSON.stringify(h)); }
+  // the players of The Heist: every member of the four teams who is still in the game, with their team (0 to 3)
+  heistPlayers() {
+    const teams = this.heistTeams();
+    if (!teams) return [];
+    const out = new Map(this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND number IS NOT NULL`).toArray().map((r) => [r.number, r.out]));
+    const list = [];
+    teams.forEach((t, ti) => t.forEach((n) => list.push({ n, ti, gone: !!out.get(n) && out.get(n) !== HEIST_GAME })));
+    return list;
+  }
+  // one player's rounds and totals; opened/done refer to the round being played now
+  heistMine(h, n) {
+    if (!this.heistPlayers().some((p) => p.n === n && !p.gone)) return null;
+    const rounds = (h.picks[n] || []).slice(), pending = h.pending[n] || null;
+    const gave = rounds.reduce((a, r) => a + (r.gave || 0), 0), pocket = rounds.reduce((a, r) => a + (r.kept || 0), 0);
+    const now = h.status === "open" ? h.round : 0;
+    return { rounds, pending, gave, pocket, opened: !!now && (!!pending || rounds.length >= now), done: !!now && rounds.length >= now };
+  }
+  heistBalance(n) { const r = this.playerByNumber(n); return r ? (r.coins || 0) + (r.extra || 0) : 0; }
+  heistRoll(col) {
+    const faces = HEIST_VAULTS[col], x = new Uint32Array(1);
+    crypto.getRandomValues(x);
+    return faces[x[0] % faces.length];
+  }
+  heistActor(request) {
+    const inv = this.inHall(request);
+    if (!inv) return { error: json({ error: "You are not in the hall yet." }, 403) };
+    const h = this.heist(), me = this.heistMine(h, inv.number);
+    return { inv, h, me };
+  }
+  // What a player may see. Before the count: their own rounds only. At the count: every bag, the caught, their pockets
+  // and who is arrested. Once paid out: every bribe, who is eliminated, what everyone was paid, and every round played.
+  heistView(inv, h) {
+    const teams = this.heistTeams(), me = this.heistMine(h, inv.number);
+    const v = { status: h.status, round: h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, teams, mine: teams ? teams.findIndex((t) => t.includes(inv.number)) : -1, you: inv.number, playing: !!me, me };
+    const e = h.end;
+    if (e && (h.status === "bribe" || h.status === "done")) {
+      v.end = { bags: e.bags, order: e.order, bonus: e.bonus, caught: e.caught, pockets: e.pockets, arrested: e.arrested, bribers: e.bribers, paidBribes: Object.keys(e.bribes).length, myBribe: e.bribes[inv.number] == null ? null : e.bribes[inv.number], tie: e.tie || null };
+      if (h.status === "done") {
+        Object.assign(v.end, { bribes: e.bribes, loser: e.loser, paid: e.paid, coinsAt: e.coinsAt, arrestBy: e.arrestBy, loserBy: e.loserBy });
+        v.end.truth = Object.fromEntries(this.heistPlayers().map((p) => [p.n, h.picks[p.n] || []]));
+      }
+    }
+    return v;
+  }
+  heistGet(request) {
+    const a = this.heistActor(request);
+    if (a.error) return a.error;
+    if (!this.heistTeams()) return json({ error: "The Heist has not been set up yet." }, 409);
+    return json(this.heistView(a.inv, a.h));
+  }
+  // Open a vault: the server rolls what is inside. One vault a round, and it cannot be changed.
+  async heistOpen(request) {
+    const a = this.heistActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request), col = String(body.col || ""), h = a.h, n = a.inv.number;
+    if (!HEIST_VAULTS[col]) return json({ error: "There is no such vault." }, 400);
+    if (h.status !== "open") return json({ error: "No round is open right now." }, 409);
+    if (!a.me) return json({ error: "You are not playing The Heist." }, 403);
+    if (a.me.opened) return json({ error: "You have already opened a vault this round." }, 409);
+    h.pending[n] = { col, found: this.heistRoll(col), at: Date.now() };
+    this.heistSave(h);
+    return json({ ok: true, col, found: h.pending[n].found, view: this.heistView(a.inv, h) });
+  }
+  // Split the find: so many into the crew's bag, the rest into the player's own pocket. Final.
+  async heistStash(request) {
+    const a = this.heistActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request), h = a.h, n = a.inv.number, p = h.pending[n];
+    if (h.status !== "open" || !p) return json({ error: "There is nothing to split right now." }, 409);
+    const gave = Math.round(Number(body.gave));
+    if (!Number.isFinite(gave) || gave < 0 || gave > p.found) return json({ error: "Put between 0 and " + p.found + " in the bag." }, 400);
+    (h.picks[n] = h.picks[n] || []).push({ col: p.col, found: p.found, gave, kept: p.found - gave, at: Date.now() });
+    delete h.pending[n];
+    this.heistSave(h);
+    return json({ ok: true, view: this.heistView(a.inv, h) });
+  }
+  // A caught player's bribe, from their own pocket. Secret until the GM closes the bribes. Final.
+  async heistBribe(request) {
+    const a = this.heistActor(request);
+    if (a.error) return a.error;
+    const body = await readJson(request), h = a.h, n = a.inv.number, e = h.end;
+    if (h.status !== "bribe" || !e || !e.bribers.includes(n)) return json({ error: "You have no bribe to pay." }, 409);
+    if (e.bribes[n] != null) return json({ error: "Your bribe is already paid." }, 409);
+    const amt = Math.round(Number(body.amount)), max = e.pockets[n] || 0;
+    if (!Number.isFinite(amt) || amt < 0 || amt > max) return json({ error: "Pay between 0 and " + max + "." }, 400);
+    e.bribes[n] = amt;
+    this.heistSave(h);
+    return json({ ok: true, view: this.heistView(a.inv, h) });
+  }
+  // Close the round being played. A player who opened a vault but never split it keeps the whole find; a player who
+  // opened nothing finds nothing.
+  heistCloseRound(h) {
+    for (const p of this.heistPlayers()) {
+      if (p.gone) continue;
+      const rows = (h.picks[p.n] = h.picks[p.n] || []), pend = h.pending[p.n];
+      if (rows.length >= h.round) continue;
+      rows.push(pend ? { col: pend.col, found: pend.found, gave: 0, kept: pend.found, at: Date.now(), auto: "kept" } : { col: null, found: 0, gave: 0, kept: 0, at: Date.now(), auto: "missed" });
+      delete h.pending[p.n];
+    }
+  }
+  // Where the bags stand, and who would be caught, arrested and eliminated if the count ran with the rounds played so
+  // far. Ties in the bags are listed for the GM, who decides them; ties between players go to whoever has fewer coins.
+  heistTally(h) {
+    const players = this.heistPlayers().filter((p) => !p.gone), teams = this.heistTeams() || [];
+    const tot = (n) => { const rows = h.picks[n] || []; return { gave: rows.reduce((a, r) => a + r.gave, 0), pocket: rows.reduce((a, r) => a + r.kept, 0) }; };
+    const bags = teams.map((t, ti) => players.filter((p) => p.ti === ti).reduce((a, p) => a + tot(p.n).gave, 0));
+    const order = [0, 1, 2, 3].slice(0, teams.length).sort((a, b) => bags[b] - bags[a] || a - b);
+    // a tie matters where it decides the bonus (1st against 2nd) or who escapes (2nd against 3rd)
+    const ties = [];
+    for (const k of [0, 1]) if (order[k + 1] != null && bags[order[k]] === bags[order[k + 1]]) ties.push(bags[order[k]]);
+    const tied = ties.length ? [...new Set(order.filter((t) => ties.includes(bags[t])))] : [];
+    return { bags, order, tied, tot, players };
+  }
+  // the player whose number comes first when ranked by value (most first, or least first), the fewer coins losing a tie
+  heistPick(ns, val, most, coins) {
+    const ranked = ns.slice().sort((a, b) => (most ? val[b] - val[a] : val[a] - val[b]) || coins[a] - coins[b]);
+    const top = ranked[0], tiedVal = ranked.filter((k) => val[k] === val[top]);
+    if (tiedVal.length === 1) return { n: top, by: null };
+    const fewest = Math.min(...tiedVal.map((k) => coins[k])), stillTied = tiedVal.filter((k) => coins[k] === fewest);
+    if (stillTied.length === 1) return { n: stillTied[0], by: "coins" };
+    const x = new Uint32Array(1); crypto.getRandomValues(x);
+    return { n: stillTied[x[0] % stillTied.length], by: "chance" };
+  }
+  async hostHeist(request) {
+    const body = await readJson(request), what = String(body.do || ""), h = this.heist();
+    const teams = this.heistTeams();
+    if (!teams) return json({ error: "The teams have not been dealt." }, 409);
+    if (what === "start") {
+      if (h.status !== "soon") return json({ error: "The Heist has already started." }, 409);
+      Object.assign(h, { status: "open", round: 1, startedAt: Date.now(), roundAt: Date.now() });
+    } else if (what === "next") {
+      if (h.status !== "open") return json({ error: "No round is open." }, 409);
+      this.heistCloseRound(h);
+      if (h.round < HEIST_ROUNDS) { h.round += 1; h.roundAt = Date.now(); }
+      else { h.status = "closed"; h.closedAt = Date.now(); }
+    } else if (what === "count") {
+      if (h.status !== "closed") return json({ error: "Close round " + HEIST_ROUNDS + " before the count." }, 409);
+      const t = this.heistTally(h);
+      let order = t.order;
+      if (t.tied.length) {
+        // the GM decides a tie between bags: the order must be a full order of the four teams that keeps the weights
+        const o = Array.isArray(body.order) ? body.order.map(Number) : null;
+        const valid = o && o.length === teams.length && new Set(o).size === o.length && o.every((x) => x >= 0 && x < teams.length) && o.every((x, i) => i === 0 || t.bags[o[i - 1]] >= t.bags[x]);
+        if (!valid) return json({ error: "Two bags weigh the same. Choose the order of the tied teams first.", tie: { teams: t.tied, bags: t.bags } }, 409);
+        order = o;
+      }
+      const coins = Object.fromEntries(t.players.map((p) => [p.n, this.heistBalance(p.n)]));
+      const tot = Object.fromEntries(t.players.map((p) => [p.n, t.tot(p.n)]));
+      const gave = Object.fromEntries(t.players.map((p) => [p.n, tot[p.n].gave])), pockets = Object.fromEntries(t.players.map((p) => [p.n, tot[p.n].pocket]));
+      // the first crew's three biggest givers: 5, 3 and 1 coins. Equal givers: the one with more coins ranks higher.
+      const first = t.players.filter((p) => p.ti === order[0]).map((p) => p.n).sort((a, b) => gave[b] - gave[a] || coins[b] - coins[a] || a - b);
+      const bonus = {}; first.forEach((n, i) => { if (HEIST_BONUS[i]) bonus[n] = HEIST_BONUS[i]; });
+      const caught = t.players.filter((p) => p.ti === order[2] || p.ti === order[3]).map((p) => p.n);
+      const arr = this.heistPick(caught, pockets, true, coins);
+      h.end = { bags: t.bags, order, tie: t.tied.length ? { teams: t.tied, by: "gm" } : null, first, bonus, caught, pockets, coinsAt: coins, arrested: arr.n, arrestBy: arr.by, bribers: caught.filter((n) => n !== arr.n), bribes: {}, countedAt: Date.now() };
+      h.status = "bribe";
+      this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted'`, HEIST_GAME, arr.n);
+    } else if (what === "settle") {
+      if (h.status !== "bribe" || !h.end) return json({ error: "Run the count first." }, 409);
+      const e = h.end;
+      for (const n of e.bribers) if (e.bribes[n] == null) { e.bribes[n] = 0; (e.autoBribe = e.autoBribe || []).push(n); }
+      const lo = this.heistPick(e.bribers, e.bribes, false, e.coinsAt);
+      e.loser = lo.n; e.loserBy = lo.by;
+      this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted'`, HEIST_GAME, lo.n);
+      // everyone who got out turns what is left in their pocket into coins, 3 for 1, plus any bonus
+      e.paid = {};
+      for (const p of this.heistPlayers()) {
+        if (p.gone || p.n === e.arrested || p.n === e.loser) continue;
+        const kept = (e.pockets[p.n] || 0) - (e.bribes[p.n] || 0), pay = (e.bonus[p.n] || 0) + Math.floor(Math.max(0, kept) / HEIST_RATE);
+        e.paid[p.n] = pay;
+        if (pay) this.addCoins(p.n, pay);
+      }
+      e.settledAt = Date.now();
+      h.status = "done";
+    } else if (what === "reset" && this.env.DP_TEST === "1") {
+      this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, HEIST_GAME);
+      this.sql.exec(`DELETE FROM settings WHERE key = 'heist'`);
+      this.broadcast({ t: "news" });
+      return json({ ok: true });
+    } else return json({ error: "Unknown step." }, 400);
+    this.heistSave(h);
+    this.broadcast({ t: "news" });
+    return json({ ok: true, view: this.hostHeistView() });
+  }
+  // For the GM: every round of every player, every bag, the coins each holds, and what the count would do right now.
+  hostHeistView() {
+    const teams = this.heistTeams();
+    if (!teams) return { teams: null };
+    const h = this.heist(), t = this.heistTally(h), online = new Set(this.onlineNumbers());
+    const seen = new Map(this.sql.exec(`SELECT number AS n, at FROM places`).toArray().map((r) => [r.n, r.at]));
+    const players = this.heistPlayers().map((p) => ({
+      n: p.n, team: p.ti, gone: p.gone, coins: this.heistBalance(p.n), online: online.has(p.n), seen: seen.get(p.n) || 0,
+      rounds: h.picks[p.n] || [], pending: h.pending[p.n] || null, gave: t.tot(p.n).gave, pocket: t.tot(p.n).pocket,
+    }));
+    let projection = null;
+    if (h.status === "open" || h.status === "closed") {
+      const coins = Object.fromEntries(players.map((p) => [p.n, p.coins])), pockets = Object.fromEntries(players.map((p) => [p.n, p.pocket]));
+      const caught = players.filter((p) => !p.gone && (p.team === t.order[2] || p.team === t.order[3])).map((p) => p.n);
+      projection = { order: t.order, tied: t.tied, caught, greediest: caught.length ? this.heistPick(caught, pockets, true, coins).n : null };
+    }
+    return { teams, status: h.status, round: h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, bonus: HEIST_BONUS, vaults: HEIST_VAULTS, startedAt: h.startedAt || null, roundAt: h.roundAt || null, bags: t.bags, players, projection, end: h.end || null };
   }
   raceResult() { try { const v = JSON.parse(this.get("race_result", "null")); return v && v.endedAt && Array.isArray(v.rows) ? v : null; } catch (e) { return null; } }
 

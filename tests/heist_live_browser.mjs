@@ -1,0 +1,44 @@
+// The live Heist page in a browser: Player N plays a round, tells the crew, and sees the next round arrive.
+// Run after heist_setup.mjs on a fresh local server started with DP_TEST=1. Args: width height player
+import fs from "fs";
+import puppeteer from "puppeteer-core";
+const BASE = "http://127.0.0.1:8787", W = +(process.argv[2] || 390), H = +(process.argv[3] || 844), N = +(process.argv[4] || 5);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failed = 0; const ok = (l, c) => { console.log((c ? "PASS " : "FAIL ") + l); if (!c) failed++; };
+const S = JSON.parse(fs.readFileSync("/tmp/hs/seats.json", "utf8"));
+const host = { Cookie: S.host }, tok = (n) => S.tokens[S.numOf.indexOf(n)];
+const call = async (method, path, body, headers = {}) => { const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => ({})); j.http = r.status; return j; };
+await call("POST", "/api/host/heist", { do: "reset" }, host);
+await call("POST", "/api/host/heist", { do: "start" }, host);
+const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await (await b.createBrowserContext()).newPage(); await p.setViewport({ width: W, height: H, deviceScaleFactor: W < 600 ? 2 : 1, isMobile: W < 600, hasTouch: W < 600 });
+const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/favicon|404|409/.test(m.text())) errs.push(m.text()); });
+await p.setCookie({ name: "dp_seat", value: tok(N), url: BASE });
+await p.goto(BASE + "/heist.html", { waitUntil: "networkidle0" }); await sleep(1200);
+await p.evaluate(() => window.VG_TEST.speed(0.15));
+ok("round 1: the vaults are offered", await p.evaluate(() => window.VG_TEST.S.phase === "pick" && !!document.querySelector(".vg-pick")));
+await p.screenshot({ path: `/tmp/hs/live-1-pick_${W}.png` });
+await p.click('.vg-pick[data-v="R"]');
+await p.waitForFunction(() => ["split", "talk"].includes(window.VG_TEST.S.phase), { timeout: 20000 });
+const found = await p.evaluate(() => window.VG_TEST.S.cur.found);
+const srv = await call("GET", "/api/heist", null, { "X-Seat": tok(N) });
+ok("the find on screen is the server's (" + found + ")", (srv.me.pending ? srv.me.pending.found : srv.me.rounds[0].found) === found);
+if (await p.evaluate(() => window.VG_TEST.S.phase === "split")) { await p.screenshot({ path: `/tmp/hs/live-2-split_${W}.png` }); await p.click("#vg-stash"); }
+await p.waitForFunction(() => window.VG_TEST.S.phase === "talk" && !window.VG_TEST.S.busy, { timeout: 20000 }); await sleep(400);
+const after = await call("GET", "/api/heist", null, { "X-Seat": tok(N) });
+ok("the split is saved on the server", after.me.done && after.me.rounds.length === 1 && after.me.rounds[0].found === found);
+await call("POST", "/api/messages", { room: "team", body: "Green, all 3 in." }, { "X-Seat": tok(N === 5 ? 3 : 5) });
+await p.screenshot({ path: `/tmp/hs/live-3-tell_${W}.png` });
+await p.click("#vg-say"); await sleep(1500);
+const chat = await call("GET", "/api/messages?room=team", null, { "X-Seat": tok(N) });
+ok("telling the crew posts in the real team chat", chat.messages.some((m) => m.from === N && /Red/.test(m.body)));
+await sleep(8600);
+ok("the crewmate's message shows in the page", await p.evaluate(() => /Green, all 3 in/.test(document.getElementById("vg-thread").textContent)));
+ok("after telling: waiting for round 2", await p.evaluate(() => /Round 1 done/.test(document.querySelector("#vg-action").textContent)));
+await p.screenshot({ path: `/tmp/hs/live-4-wait_${W}.png` });
+await call("POST", "/api/host/heist", { do: "next" }, host);
+await sleep(9000);
+ok("round 2 arrives by itself", await p.evaluate(() => window.VG_TEST.S.phase === "pick" && /Round 2/.test(document.querySelector(".vg-cue").textContent)));
+ok("no page errors " + JSON.stringify(errs.slice(0, 3)), errs.length === 0);
+await b.close();
+process.exit(failed ? 1 : 0);

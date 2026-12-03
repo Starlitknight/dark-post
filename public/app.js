@@ -896,7 +896,7 @@
           '<button type="button" class="btn hud-action" id="hud-action" data-act="use" hidden></button>' +
           '<button type="button" class="bell-btn" id="bell-btn" data-act="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" disabled>' + BELL + '<span id="bell-n"></span></button>' +
           '<button type="button" class="bell-btn msg-btn" id="msg-btn" data-act="go" data-scene="whispers" aria-label="Messages from other players">' + MSG_ICON + '<span id="msg-n"></span></button>' +
-          '<button type="button" class="bell-btn zone-btn" id="zone-btn" data-act="go" data-scene="maze" aria-label="Your zone in the race: the live standings, who has run your zone, and what your traps did" hidden>' + ZONE_ICON + '<span id="zone-n"></span></button>' +
+          '<button type="button" class="heist-chip" id="heist-chip" data-act="heistGo" hidden><span class="hc-part"><img src="/art/heist/sack.webp" alt=""><b id="hc-bag">0</b></span><span class="hc-part pocket"><img src="/art/heist/pocket.webp" alt=""><b id="hc-pocket">0</b></span><span class="hc-part coin" id="hc-coin" hidden><img src="/art/props/coin.webp" alt=""><b id="hc-coins">0</b></span><span id="hc-n"></span></button>' +
           '<button type="button" class="menu-btn" id="menu-btn" data-act="menu" aria-haspopup="dialog" aria-expanded="false" disabled>Menu<span id="menu-n"></span></button>' +
           "</div>" +
           '<div class="menu" id="menu" hidden></div>' +
@@ -1858,10 +1858,22 @@
       return { text: "The casino is closed right now, but feel free to look around. The Game Master opens it." };
     }
     if (id === "arena") {
+      // Game 3, The Heist: played on its own page; the attendant says where it stands and sends the player there
+      if (heistOn()) {
+        var hs = heistStep(), playingH = heistIn() && !hall.out, hl = { text: hs.line };
+        if (hs.practice) { hl.act = ["heistPractice", "Practice vs bots"]; hl.act2 = ["heistIntro", "How it works"]; }
+        else {
+          hl.act = ["heistGo", hs.cta];
+          if (playingH && hall.heist.status !== "done") hl.act2 = !hs.due && heistPracticeOK() && hall.heist.status !== "bribe" ? ["heistPractice", "Practice"] : ["heistIntro", "How it works"];
+        }
+        return hl;
+      }
       // The Labyrinth is open: this is where it is run
       if (raceOn()) {
         var rs = hall.race.state;
-        if (hall.race.ended) return { text: "The Labyrinth is over. " + (hall.race.out ? "You were among the last three, and you are out of the game." : hall.race.prize ? "You were among the three fastest, and won " + plural(hall.race.prize, "coin", "coins") + "." : hall.race.place ? "You are through to the next game." : "See how it ended."), go: ["race", "See the result"] };
+        if (hall.race.ended) return heistPracticeOK()
+          ? { text: "The Labyrinth is over. The Heist is next. Practice it against bots while you wait.", act: ["heistPractice", "Practice The Heist"], go: ["race", "See the result"] }
+          : { text: "The Labyrinth is over. " + (hall.race.out ? "You were among the last three, and you are out of the game." : hall.race.prize ? "You were among the three fastest, and won " + plural(hall.race.prize, "coin", "coins") + "." : hall.race.place ? "You are through to the next game." : "See how it ended."), go: ["race", "See the result"] };
         return rs === "done" ? { text: "You have run the whole Labyrinth. Your time is kept, and the Game Master will announce the result.", go: ["race", "See your time"] }
           : rs === "gate" || rs === "zone" ? { text: rs === "zone" ? "You are inside a zone, and its clock is running. Go back in." : "You stopped at a gate, after zone " + hall.race.zone + " of " + hall.race.total + ". The clock is standing still. Go on when you are ready.", go: ["race", "Back to the Labyrinth"] }
           : { text: "The Labyrinth is open. " + hall.race.total + " zones in the dark, against the clock. The three fastest win coins, and the three slowest are out.", go: ["race", "Run the Labyrinth"] };
@@ -1899,11 +1911,11 @@
       // until someone has heard Lily's story, the Clockkeeper offers it first
       return { text: heard("ck_story") ? CK[Math.floor(Date.now() / 6e5) % CK.length] : "You found the stair. Few do. This clock was built for a girl who could not see. Sit with me, and I will tell you about Lily.", go: ["clock", "Hear Lily’s story"] };
     }
-    if (id === "shop" && mazeOn()) {
+    if (id === "shop" && mazeOn() && !raceOver()) {
       if (hall.maze.report) return { text: "The race is on. See who has come through your zone, and what your traps did to them.", go: ["maze", "See your zone in the race"] };
       return { text: hall.maze.locked ? "The mazes are locked. You can still look at your zone." : "The workshop is open. Your zone of the maze is waiting: shape the hedges and set your traps.", go: ["maze", hall.maze.locked ? "See your zone" : "Build your zone"] };
     }
-    if (id === "shop" && trapsOn()) {
+    if (id === "shop" && trapsOn() && !raceOver()) {
       var tp = hall.traps;
       if (hall.out) return { text: "The trap shop is open for the players still in the game." };
       return { text: tp.owned.length ? "You have " + plural(tp.owned.length, "trap", "traps") + ". Buy as many as your coins allow. You set them in your zone after Stage 4." : "Traps for Game 2, The Labyrinth, are on sale. Buy as many as your coins allow.", go: ["shop", "Buy traps"] };
@@ -1970,6 +1982,7 @@
       '<div class="npc-words"><b>' + st.name + "<i>House staff</i></b><p>" + esc(line.text) + '</p><div class="npc-acts">' +
       (line.go ? '<button type="button" class="btn" data-act="go" data-scene="' + line.go[0] + '">' + line.go[1] + "</button>" : "") +
       (line.act ? '<button type="button" class="btn" data-act="' + line.act[0] + '">' + line.act[1] + "</button>" : "") +
+      (line.act2 ? '<button type="button" class="btn ghost" data-act="' + line.act2[0] + '">' + line.act2[1] + "</button>" : "") +
       (line.solo ? "" : '<button type="button" class="btn ghost" data-act="talkClose">' + (line.later || "OK") + "</button>") + "</div></div>";
     box.hidden = false;
     // the vaults are ringed while the attendant talks about them; the camera goes to them only on the first showing
@@ -1990,6 +2003,7 @@
   }
   function openTalk(id) {
     if (!STAFF[id]) return;
+    if (id === "arena" && heistIntroDue() && !mega) { setTimeout(function () { if (stage && stage.room === "arena" && heistIntroDue() && !mega) heistIntroPlay(); }, 700); }
     if (id !== "puzzle") return drawTalk(id);
     drawTalk(id, ui.pz && (ui.pz.held || ui.pz.resetAt > Date.now()) ? ui.pz : null);
     api("GET", "/api/puzzle").then(function (pz) { ui.pz = pz; if (stage && stage.room === id && !$("npc-talk").hidden) drawTalk(id, pz); }).catch(function () {});
@@ -2084,17 +2098,16 @@
         todo: hall.out ? outLine(hall.out) : isLadder() ? (night.opened ? "Your cards for this stage are submitted. Wait for the stage to close." : "Play your three cards at the table in the arena.") : night.opened ? "Your two vaults are sealed. Wait for the night to end." : "Collect clues. Then open two vaults in the arena.",
       };
     }
-    // the Labyrinth is over: Game 3, The Heist, is next, and the player's team is known
-    if (raceOver()) {
-      var hz = hall.heist, mine = hz && hz.mine >= 0 ? hz.teams[hz.mine] : null, nat = new Date(hall.nextAt).getTime(), nleft = nat - Date.now();
-      var mates = mine ? mine.filter(function (k) { return k !== hall.you; }).map(function (k) { return "Player " + k; }).join(" and ") : "";
+    // Game 3, The Heist: where it stands, and what this player should do
+    if (heistOn()) {
+      var hz = hall.heist, hs = heistStep(), nat = new Date(hall.nextAt).getTime(), nleft = nat - Date.now(), timed = hz.status === "soon" && nleft > 0;
       return {
         revealed: true,
-        now: "Game 2 is over",
-        next: "Game 3: The Heist",
-        at: nleft > 0 ? nat : NaN,
-        count: nleft > 0 ? span(nleft) : "Soon",
-        todo: hall.out ? outLine(hall.out) : mine ? "You are on Team " + teamName(hz.mine + 1) + (mates ? " with " + mates : "") + ". The Heist begins soon." : "The Heist begins soon.",
+        now: hs.now,
+        next: hs.next,
+        at: timed ? nat : NaN,
+        count: timed ? span(nleft) : hz.status === "done" ? "" : "When the GM says",
+        todo: hall.out && !hz.out ? outLine(hall.out) : hs.line,
       };
     }
     var revealed = hall.phase === "revealed";
@@ -2312,12 +2325,15 @@
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
-    if (raceEndDue()) out.push({ key: "raceend", title: "The Labyrinth is over", sub: "Who won, who left the estate, and your team for Game 3: The Heist.", act: "raceEndNow", go: "Watch" });
-    else if (teamsRedo()) out.push({ key: "teamsfinal", title: "The final teams for The Heist", sub: "You are on Team " + teamName(hall.heist.mine + 1) + ".", act: "teamsNow", go: "See" });
-    if (hall.race && hall.race.ended && !raceSeen()) out.push({ key: "raceresult", title: "The Labyrinth is over: see the result", sub: "Who won the coins, who is out of the game, and where everyone came.", walk: "Walk to the arena." });
+    if (heistIn()) {
+      var hb = hall.heist;
+      if (hb.status === "open" && !hb.done && !hall.out) out.push({ key: "heist:r" + hb.round, title: "Round " + hb.round + " of The Heist is open", sub: hb.opened ? "You opened a vault. Split what you found." : "Pick a vault.", act: "heistGo", go: hb.opened ? "Split" : "Play" });
+      if (hb.bribeDue) out.push({ key: "heist:bribe", title: "Your crew was caught", sub: "Pay your bribe before the Game Master closes the bribes.", act: "heistGo", go: "Pay" });
+      if (hb.status === "done") out.push({ key: "heist:done", title: "The Heist is over", sub: hb.out ? "See the count." : hb.coins != null ? "You took home " + plural(hb.coins, "coin", "coins") + ". See the count." : "See the count.", act: "heistGo", go: "See" });
+    }
     if (raceOn() && hall.race.on && hall.race.state !== "done") out.push({ key: "race", title: hall.race.state === "zone" ? "You are inside a zone: its clock is running" : hall.race.state === "gate" ? "Go on with the Labyrinth" : "Run the Labyrinth", sub: hall.race.state ? "Game 2. " + hall.race.zone + " of " + hall.race.total + " zones " + (hall.race.state === "zone" ? "reached." : "done. The clock is standing still.") : "Game 2 is open. " + hall.race.total + " zones in the dark, against the clock.", walk: "Walk to the arena." });
     // news of the player's own zone in the race: only when more runners have come through it than they last saw
-    if (mazeOn() && hall.maze.report && hall.maze.ran > zoneSeen()) out.push({ key: "zonereport", title: (hall.maze.ran - zoneSeen() === 1 ? "One more runner has" : (hall.maze.ran - zoneSeen()) + " more runners have") + " come through your zone", sub: "See how long it took them, and which of your traps caught them.", walk: "Walk to the shop." });
+    if (mazeOn() && hall.maze.report && hall.maze.ran > zoneSeen() && !raceOver()) out.push({ key: "zonereport", title: (hall.maze.ran - zoneSeen() === 1 ? "One more runner has" : (hall.maze.ran - zoneSeen()) + " more runners have") + " come through your zone", sub: "See how long it took them, and which of your traps caught them.", walk: "Walk to the shop." });
     if (mazeOn() && !hall.maze.locked && !hall.maze.touched && !raceOver()) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
     if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length && !raceOver()) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
@@ -2380,7 +2396,9 @@
   // News that is about this player: it counts on the bell and pops up. Other players' duels are only listed.
   // "Waiting for you" stops mattering once this player has submitted.
   function noticeLive(x) { return x.kind !== "wait" || (hall.night && hall.night.status === "open" && !hall.night.opened); }
-  function noticeMine(x) { return x.kind === "solved" || (x.kind === "duel" && x.mine) || (x.kind === "wait" && noticeLive(x)) || /^bet(won|lost|level)$/.test(x.kind) || x.kind === "tsolved" || x.kind === "topen" || x.kind === "newpz"; }
+  // Game 1's news (duels, players waiting on cards, bets on duels) is retired once The Heist is on
+  function noticeOld(x) { return heistOn() && /^(duel|wait|bet)/.test(x.kind); }
+  function noticeMine(x) { return !noticeOld(x) && (x.kind === "solved" || (x.kind === "duel" && x.mine) || (x.kind === "wait" && noticeLive(x)) || /^bet(won|lost|level)$/.test(x.kind) || x.kind === "tsolved" || x.kind === "topen" || x.kind === "newpz"); }
 
   function bellHTML() {
     var todo = todoList(), fresh = stage.bellMark || 0;
@@ -2391,7 +2409,7 @@
       return '<button type="button" class="bell-row todo" data-act="go" data-scene="' + t.scene + '"><span class="bell-text"><b>' + esc(t.title) + "</b><small>" + esc(t.sub) + '</small></span><em>' + t.go + "</em></button>";
     });
     // news is shown once: whatever was new when the bell was opened, and gone the next time
-    var news = (hall.notices || []).filter(function (x) { return x.id > fresh && noticeLive(x); }).map(function (x) {
+    var news = (hall.notices || []).filter(function (x) { return x.id > fresh && noticeLive(x) && !noticeOld(x); }).map(function (x) {
       var inner = '<span class="bell-face">' + (x.kind === "newpz" ? AV.executor() : faceHTML(x.n)) + '</span><span class="bell-text"><b>' + esc(noticeLine(x)) + "</b><small>" + esc(stamp(x.at, x.today)) + "</small></span>";
       if (x.kind === "newpz") return '<button type="button" class="bell-row news fresh" data-act="go" data-scene="puzzle">' + inner + "<em>Go</em></button>";
       // a duel of mine: the row opens the table, where both cards are shown
@@ -2432,14 +2450,24 @@
   var MSG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.2h15a1.6 1.6 0 0 1 1.6 1.6v9a1.6 1.6 0 0 1-1.6 1.6H12l-4.6 3.6v-3.6H4.5a1.6 1.6 0 0 1-1.6-1.6v-9a1.6 1.6 0 0 1 1.6-1.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.5 9.6h9M7.5 13h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
   // Once the race course is set, a player's own zone has a button beside the bell too: a small hedge maze, with the
   // number of runners who have come through since they last looked. It opens the report of their zone.
-  var ZONE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3.5h17v17h-17zM3.5 9h8M8 9v6.5M12.5 3.5v5.5M16.5 9v4M12 13h8.500M12 13v7.5M8 20.500v-1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  // The Heist: what this player has put in their crew's bag, and kept in their own pocket, in the real game.
+  // Only their own numbers: nobody else's bag or pocket is ever sent to them before the count.
   function drawZoneBtn() {
-    var btn = $("zone-btn");
-    if (!btn || !hall) return;
-    var on = !!(hall.maze && hall.maze.report), n = on ? Math.max(0, (hall.maze.ran || 0) - zoneSeen()) : 0;
-    btn.hidden = !on;
-    $("zone-n").innerHTML = n ? '<span class="badge" aria-label="' + (n === 1 ? "one more runner has" : n + " more runners have") + ' come through your zone">' + n + "</span>" : "";
-    btn.classList.toggle("has", n > 0);
+    var c = $("heist-chip");
+    if (!c || !hall) return;
+    var h = hall.heist, on = heistIn() && h.status !== "soon";
+    c.hidden = !on;
+    if (!on) return;
+    var st = heistStep(), paid = h.status === "done" && h.coins != null;
+    $("hc-bag").textContent = h.gave;
+    $("hc-pocket").textContent = h.pocket;
+    $("hc-coin").hidden = !paid;
+    if (paid) $("hc-coins").textContent = "+" + h.coins;
+    c.classList.toggle("has", !!st.due);
+    c.classList.toggle("out", !!h.out);
+    $("hc-n").innerHTML = st.due ? '<span class="badge" aria-hidden="true">!</span>' : "";
+    c.setAttribute("aria-label", "The Heist: " + plural(h.gave, "diamond", "diamonds") + " in your crew’s bag, " + h.pocket + " in your pocket" + (paid ? ", " + plural(h.coins, "coin", "coins") + " won" : "") + (st.due ? ". " + st.cta : ""));
+    c.title = "Your crew bag and your pocket in The Heist";
   }
   var msgSeen = null;
   function drawMsg() {
@@ -2555,7 +2583,7 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
-      (raceOver() ? '<button type="button" class="menu-night" data-act="go" data-scene="race"><span><i>Finished</i><b>Game 2 · The Labyrinth</b></span><small>See the result</small></button>' :
+      (heistOn() ? '<button type="button" class="menu-night" data-act="' + (heistStep().practice ? "heistPractice" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc(heistStep().cta) + "</small></button>" :
       hall.night ? '<button type="button" class="menu-night" data-act="go" data-scene="tonight"><span><i>' + (hall.night.status === "open" ? "Being played now" : "Finished") + "</i><b>Game " + hall.night.n + " · " + gameName() + "</b></span><small>" + (hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "Your cards are submitted" : "The ladder and the rules") : hall.night.opened ? "Your vaults are sealed" : "Your clue and the rules") : "See the result") + "</small></button>" : "") +
       menuNowHTML() +
       '<div class="menu-grid">' +
@@ -2710,7 +2738,7 @@
     var btn = $("hud-action");
     btn.hidden = !spot;
     if (spot) {
-      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
+      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
       btn.style.setProperty("--place", PLACES[stage.room].color);
     }
     measureStage();
@@ -2860,6 +2888,7 @@
     if (spot.act) return clockAct(spot.act);
     if (spot.cell) ui.cell = spot.cell;
     if (spot.ledger) ui.ledgerWho = 0; // opened from the book, the ledger shows everyone
+    if (spot.scene === "arena" && heistOn()) return heistStep().practice ? heistPractice() : heistGo(); // The Heist is played on its own page
     go(spot.scene === "arena" && raceOn() ? "race" : spot.scene); // while the Labyrinth is open, the arena is the way in to it
   }
 
@@ -3177,6 +3206,105 @@
   function finaleDue() { var b = hall && hall.night; return !!(b && b.game === "ladder" && b.status === "done" && !heard(finaleKey(b.n)) && !raceOver()); }
   // a later game has ended since: the night's result is old news, and nothing sends a player to it any more
   function raceOver() { return !!(hall && hall.race && hall.race.ended); }
+
+  // Practice for The Heist, on a page of its own, against bots, in the player's browser. Nothing is sent to the game:
+  // the page is handed the player's number, the four teams and their own disguise, and every other player is a bot.
+  function heistPracticeOK() { return !!(hall && !hall.out && hall.heist && hall.heist.mine >= 0 && me && me.number); }
+  function heistPractice() {
+    if (!heistPracticeOK()) return;
+    var hz = hall.heist;
+    try { sessionStorage.setItem("dpHeistPractice", JSON.stringify({ n: me.number, teams: hz.teams, avatar: me.avatar || null })); } catch (e) {}
+    location.href = "/heist-practice.html?n=" + me.number + "&t=" + hz.teams.map(function (t) { return t.join("."); }).join("-");
+  }
+  // ---------- Game 3, The Heist, in the estate ----------
+  // The game is played on its own page. The estate points the way: the arena attendant, the Current/Next ribbon,
+  // the menu, the bell, and the chip by the messages button with the player's own bag and pocket.
+  var HEIST_INTRO = "heist3intro";
+  function heistOn() { return !!(raceOver() && hall && hall.heist && hall.heist.teams); }
+  function heistIn() { return heistOn() && hall.heist.mine >= 0; } // on a crew (they may have been caught since)
+  function heistGo() { location.href = "/heist.html"; }
+  function heistIntroDue() { return heistIn() && !hall.out && !heard(HEIST_INTRO) && hall.heist.status !== "done"; }
+  // where The Heist stands for this player: the attendant's line, the button's label, and the ribbon
+  function heistStep() {
+    var h = hall.heist, r = h.round || 1, R = h.rounds || 3, playing = h.mine >= 0 && !hall.out;
+    if (h.status === "done") return { now: "Game 3 is over", next: "To be announced", cta: "See the count",
+      line: h.out ? "The Heist is over. You were caught, and you are out of the game." : h.mine >= 0 && h.coins != null ? "The Heist is over. You took home " + plural(h.coins, "coin", "coins") + ". See who escaped, and every round." : "The Heist is over. See who escaped, who was caught, and every round." };
+    if (h.status === "bribe") return { now: "Game 3 · The count", next: "The bribes close", cta: h.bribeDue ? "Pay your bribe" : "See the count", due: h.bribeDue,
+      line: h.out ? "You were arrested. Your part in The Heist is over." : h.bribeDue ? "Your crew was caught. Pay your bribe before the Game Master closes the bribes." : "The count has started. The caught are paying their bribes." };
+    if (!playing) return { now: h.status === "soon" ? "Game 3: The Heist" : "Game 3 · Round " + r + " of " + R, next: h.status === "soon" ? "Round 1" : "The count", cta: "Watch",
+      line: h.status === "soon" ? "Game 3, The Heist, begins soon: twelve players in four crews. You can watch the count when it comes." : "The Heist is being played. You can watch the count when it comes." };
+    if (h.status === "soon") return { now: "Game 3: The Heist", next: "Round 1 opens", cta: "Practice vs bots", practice: true,
+      line: "The Heist begins soon. Round 1 opens when the Game Master says. Practice against bots while you wait." };
+    if (h.status === "closed") return { now: "Game 3 · Rounds done", next: "The count", cta: "Go to The Heist",
+      line: "All three rounds are done. The count comes when the Game Master says." };
+    return { now: "Game 3 · Round " + r + " of " + R, next: r < R ? "Round " + (r + 1) : "The count", due: !h.done,
+      cta: !h.opened ? "Play round " + r : !h.done ? "Split your loot" : "Go to The Heist",
+      line: !h.opened ? "Round " + r + " of The Heist is open. Pick a vault." : !h.done ? "You opened a vault in round " + r + ". Split what you found." : "Round " + r + " is done. " + (r < R ? "Round " + (r + 1) : "The count") + " comes when the Game Master says." };
+  }
+  // The first time a player walks into the arena for The Heist: how it is played, in pictures, once.
+  // It ends by sending them to practise against bots before the real game.
+  function heistIntroPlay() {
+    if (mega && mega.box) return;
+    var hz = hall && hall.heist;
+    if (!hz || !hz.teams) return;
+    markHeard(HEIST_INTRO);
+    closeTalk();
+    var box = document.createElement("div");
+    box.id = "mega"; box.className = "finale hx";
+    box.innerHTML = '<button type="button" id="mega-skip">Skip</button><div class="hx-dots" id="hx-dots" aria-hidden="true"></div><div id="mega-body"></div>';
+    document.body.appendChild(box);
+    mega = { box: box, timers: [], finale: true };
+    var body = box.querySelector("#mega-body"), at = -1, A = "/art/heist/", you = hall.you;
+    var mineT = hz.mine >= 0 ? hz.mine : 0, crew = hz.teams[mineT] || [], tc = TEAM_COLORS[mineT % 4];
+    var mates = crew.filter(function (k) { return k !== you; });
+    var face = function (k, big) { return '<span class="mg-bigface' + (big ? " hx-big" : "") + '">' + faceHTML(k) + "</span>"; };
+    var gems = function (n) { var o = ""; for (var i = 0; i < n; i++) o += '<img class="hx-gem" src="' + A + 'gem.webp" alt="" style="--d:' + (0.9 + i * 0.12).toFixed(2) + 's">'; return o; };
+    var V = [["G", "Safe", 6, "#57d98a"], ["B", "Balanced", 10, "#6aa8ff"], ["R", "Danger", 18, "#ff6a5c"]];
+    var beats = [
+      { ms: 3600, html: '<div class="hx-beat hx-title"><img class="hx-hero" src="' + A + 'vault-open.webp" alt=""><i>Game 3</i><h1>The Heist</h1><p>3 rounds · 4 crews</p></div>' },
+      { ms: 3600, html: '<div class="hx-beat"><i>Your crew</i><h2 style="color:' + tc + '">Team ' + teamName(mineT + 1) + '</h2><div class="hx-crew">' + crew.map(function (k, i) { return '<span class="hx-mate' + (k === you ? " me" : "") + '" style="--d:' + (0.3 + i * 0.2).toFixed(1) + 's">' + face(k, true) + "<b>" + (k === you ? "You" : "P" + k) + "</b></span>"; }).join("") + '</div><p class="hx-cap">One bag between you</p></div>' },
+      { ms: 4200, html: '<div class="hx-beat"><i>Each round</i><h2>Pick a vault</h2><div class="hx-vaults">' + V.map(function (v, i) { return '<figure style="--d:' + (0.3 + i * 0.25).toFixed(2) + "s;--vc:" + v[3] + '"><img src="' + A + "vault-" + v[0] + '.webp" alt=""><figcaption><b>' + v[1] + "</b><span>0 – " + v[2] + "</span></figcaption></figure>"; }).join("") + '</div><p class="hx-cap">Higher top prize, more ways to find nothing</p></div>' },
+      { ms: 4600, html: '<div class="hx-beat"><i>Then</i><h2>Split the loot</h2><div class="hx-split"><figure class="hx-sack"><img src="' + A + 'sack.webp" alt=""><b>Crew bag</b></figure><div class="hx-flow"><span class="l">' + gems(3) + '</span><span class="r">' + gems(2) + '</span></div><figure class="hx-pocket"><img src="' + A + 'pocket.webp" alt=""><b>Your pocket</b></figure></div><p class="hx-cap">Nobody sees anyone’s bag</p></div>' },
+      { ms: 4200, html: '<div class="hx-beat"><i>Team chat</i><h2>Tell your crew</h2><div class="hx-chat">' +
+          '<p class="hx-say" style="--d:.4s">' + face(mates[0] || crew[0]) + "<span>Red. Put all 12 in.</span></p>" +
+          '<p class="hx-say" style="--d:1.2s">' + face(mates[1] || crew[1] || crew[0]) + "<span>Green. 3 in.</span></p>" +
+          '<p class="hx-say me" style="--d:2s"><span>…</span>' + face(you) + '</p></div><p class="hx-cap"><b>Anyone can lie</b></p></div>' },
+      { ms: 4800, html: '<div class="hx-beat"><i>After round 3</i><h2>The bags are weighed</h2><div class="hx-bags">' + [1, 0.82, 0.66, 0.5].map(function (z, i) { return '<figure class="' + (i < 2 ? "up" : "down") + '" style="--z:' + z + ";--d:" + (0.3 + (3 - i) * 0.3).toFixed(1) + 's"><img src="' + A + 'sack.webp" alt=""><b>' + (i + 1) + ORD(i + 1) + "</b><em>" + (i < 2 ? "Escape" : "Caught") + "</em></figure>"; }).join("") + '</div><p class="hx-cap">Top 3 givers in the 1st crew: <b class="gold">+5 · +3 · +1</b> coins</p></div>' },
+      { ms: 5200, html: '<div class="hx-beat"><i>Caught</i><h2>Two players go home</h2><img class="hx-caught" src="' + A + 'caught.webp" alt=""><ul class="hx-rules"><li style="--d:.8s"><img src="' + A + 'pocket.webp" alt=""><span><b>Greediest pocket</b> is arrested</span></li><li style="--d:1.6s"><img src="' + A + 'gem.webp" alt=""><span>The rest bribe. <b>Smallest bribe</b> is eliminated</span></li></ul><p class="hx-cap">A tie? More coins is safe</p></div>' },
+      { ms: 3800, html: '<div class="hx-beat"><i>Everyone still standing</i><h2>Cash out your pocket</h2><div class="hx-cash"><span>' + gems(3) + '</span><em>=</em><img class="hx-coin" src="/art/props/coin.webp" alt=""></div><p class="hx-cap">3 diamonds = 1 coin</p></div>' },
+      { end: true, html: '<div class="hx-beat hx-end"><img class="hx-hero sm" src="' + A + 'vault-R.webp" alt=""><i>Before the real thing</i><h2>Practice first</h2><p class="hx-cap">Play against 11 bots. Nothing there counts.</p>' +
+          '<div class="mg-foot" style="--d:.3s"><button type="button" class="btn" id="hx-practice">Practice vs bots</button></div>' +
+          '<div class="mg-foot" style="--d:.5s"><button type="button" class="btn ghost" id="hx-play">' + (hz.status === "open" ? "Play round " + hz.round : "Go to The Heist") + '</button></div><button type="button" class="hx-later" id="hx-later">Later</button></div>' },
+    ];
+    var dots = box.querySelector("#hx-dots");
+    dots.innerHTML = beats.map(function () { return "<s></s>"; }).join("");
+    function close() {
+      mega.timers.forEach(clearTimeout);
+      box.classList.add("out");
+      setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 350);
+      mega = null;
+      if (stage) { drawBell(); if (stage.room === "arena") openTalk("arena"); }
+    }
+    function show(i) {
+      if (!mega || mega.box !== box) return;
+      mega.timers.forEach(clearTimeout); mega.timers = [];
+      at = i;
+      body.innerHTML = beats[i].html;
+      [].forEach.call(dots.children, function (d, k) { d.className = k < i ? "done" : k === i ? "on" : ""; });
+      if (beats[i].end) {
+        box.querySelector("#mega-skip").style.display = "none";
+        box.querySelector("#hx-practice").onclick = function () { if (heistPracticeOK()) heistPractice(); else close(); };
+        box.querySelector("#hx-play").onclick = heistGo;
+        box.querySelector("#hx-later").onclick = close;
+        return;
+      }
+      mega.timers.push(setTimeout(function () { show(i + 1); }, reduced ? beats[i].ms + 1500 : beats[i].ms));
+    }
+    // a tap moves on; Skip goes to the end, where practice is offered
+    body.onclick = function (e) { if (e.target.closest("button") || at >= beats.length - 1) return; show(at + 1); };
+    box.querySelector("#mega-skip").onclick = function () { show(beats.length - 1); };
+    show(0);
+  }
   function nightUnseen() { return !!(hall && hall.night && hall.night.unseen && !raceOver()); }
   function finaleCheck() {
     if (!finaleDue() || mega || document.hidden) return;
@@ -3195,11 +3323,11 @@
   // straight to the teams. Until it has been seen, the bell offers it.
   var RACE_END = "race2end", TEAM_COLORS = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"];
   function teamName(t) { return "ABCD".charAt(t - 1) || String(t); }
-  function raceEndDue() { return !!(raceOver() && !heard(RACE_END)); }
+  function raceEndDue() { return false; } // retired once The Heist began: the estate is about Game 3 now
   // The GM set the final teams after some players had watched the ending with the first ones: those players are
   // shown the teams card alone, once.
   var TEAMS_FINAL = "heistteam2";
-  function teamsRedo() { return !!(raceOver() && heard(RACE_END) && !heard(TEAMS_FINAL) && hall.heist && hall.heist.mine >= 0); }
+  function teamsRedo() { return false; } // retired with it
   function raceEndCheck() {
     if ((!raceEndDue() && !teamsRedo()) || mega || document.hidden) return;
     if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
@@ -5607,6 +5735,8 @@
   }
 
   function go(scene) {
+    // Game 1's page of results is retired: once The Heist is on, Current/Next leads to it
+    if (scene === "tonight" && heistOn()) return heistGo();
     // back from the puzzle: the attendant has something new to say
     if (scene === "hall" && ui.scene === "puzzle") talkedIn = "";
     ui.scene = scene;
@@ -5748,6 +5878,9 @@
     }
     else if (name === "npc") { if (stage && STAFF[stage.room]) openTalk(stage.room); }
     else if (name === "talkClose") closeTalk();
+    else if (name === "heistPractice") heistPractice();
+    else if (name === "heistGo") heistGo();
+    else if (name === "heistIntro") heistIntroPlay();
     else if (name === "introNext") { ui.intro = 1; if (stage) drawTalk(stage.room); }
     else if (name === "introRules") { ui.vbBack = "hall"; go("vbrief"); }
     else if (name === "callDone") {

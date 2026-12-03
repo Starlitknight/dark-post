@@ -1,5 +1,15 @@
 # Dark Post
 
+## Game 3, The Heist, goes live, 3 Dec 2026
+
+- **The real game** is played at `/heist` (`public/heist.html`, `data-mode="live"`), drawn by the same code as practice (`tools/heist_practice/src_main.js`, built by `build.py` into `public/heist/vault.js`). Every find comes from the server (`/api/heist/open`, `/stash`, `/bribe`); "Tell your crew" posts into the real team chat; the page polls every 8 s and moves on by itself when the GM opens the next round. Before the count a player is only ever sent their own picks. Players who are not on a crew can watch the count. Practice is never switched on inside the live page.
+- **The server** (`src/worker.js`): state is one settings record `heist` (`soon` → `open` → `closed` → `bribe` → `done`). The GM runs every step from the console: start, close each round (an unsplit find is kept whole, an unopened vault finds 0), the count (tied bags: the GM sets the order), close the bribes (unpaid = 0) and pay out 3 diamonds to a coin. Bonus and elimination ties go to the player with more coins, then chance. `tests/heist_game.mjs` plays it through.
+- **Practice** settles tied bags with a coin flip, shown on the weigh-in; bonus ties follow coins as in the real game.
+- **The estate** (`public/app.js`): the first walk into the arena plays a picture explainer once (`heistIntroPlay`, heard key `heist3intro`) that ends on "Practice first". The arena attendant, the Current/Next ribbon, the menu and the bell follow The Heist (`heistStep`). Beside the messages button a chip shows the player's own crew bag and pocket from the real game (and coins won at the end), with a "!" when a round or a bribe is waiting.
+- **Retired from the estate**: the Labyrinth's end curtain and final-teams card (no longer played or offered), the race-zone button, the shop's race and trap lines, Game 1's results page behind Current/Next (it now opens The Heist), and Game 1's duel and bet news in the bell. Their tests are in `tests/retired/`.
+- **The console** (`public/host.js`): a Game 3 panel on top with the one button for the next step, who has not played this round, every player's every round, the four bags with the projected weigh-in and who would be arrested, a tie resolver, the bribes, payouts, vault statistics and the rules. Game 2's panel is folded into "Archive: Game 2"; the puzzle room, casino, clock tower and treasury into "The rest of the estate".
+- Tests: `tests/heist_live_browser.mjs`, `heist_live_count.mjs`, `heist_flip.mjs`, `estate_heist.mjs` (run after `heist_setup.mjs`, from a folder with `puppeteer-core`).
+
 ## Game 1 opening, NOT LIVE YET, 25 Nov 2026 (the GM's instructions, done outside this agent)
 
 This is on the local branch `night1-start` and has not been pushed. The GM asked to see mock-ups first.

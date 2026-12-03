@@ -39,6 +39,12 @@
 
   <div id="g2-top"></div>
 
+  <section class="panel g3-panel" id="g3-panel" hidden>
+    <h2>Game 3 · The Heist</h2>
+    <p class="help">Everything about The Heist, live: every round of every player, every bag, who has not played yet, and what the count would do right now. Only you see this. It refreshes every few seconds while a round or the bribes are open.</p>
+    <div id="g3-box"><p class="table-empty">Loading.</p></div>
+  </section>
+
   <section class="panel" id="board-panel">
     <h2>Live board</h2>
     <p class="help">Where every player stands right now. A gold ring means connected at this moment; dim means away. It refreshes every few seconds while this page is open. Players cannot see this page.</p>
@@ -129,6 +135,14 @@
     </form>
     <div id="treasury-box"></div>
   </section>
+
+  <details class="archive" id="estate-archive" hidden>
+  <summary>The rest of the estate (the puzzle room and casino, the clock tower, the treasury)</summary>
+  </details>
+
+  <details class="archive" id="g2-archive" hidden>
+  <summary>Archive: Game 2 · The Labyrinth (traps, zones, the race and its result)</summary>
+  </details>
 
   <details class="archive" id="g1-archive" hidden>
   <summary>Archive: Game 1 · The Ladder (the result, every card, the bets, who was active)</summary>
