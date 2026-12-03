@@ -12,6 +12,7 @@
   var confirmUndo = false;
   var refresher = null;
 
+  function ORDN(k) { return k % 10 === 1 && k !== 11 ? "st" : k % 10 === 2 && k !== 12 ? "nd" : k % 10 === 3 && k !== 13 ? "rd" : "th"; }
   function api(method, path, body) {
     return fetch(path, {
       method: method,
@@ -968,7 +969,12 @@
       '<div class="g2-zstats"><div class="g2-zrow head"><span>Zone</span><span>Ran it</span><span>Average</span><span>Traps</span></div>' + zoneRows.map(function (z) {
         return '<div class="g2-zrow' + (z.n === 0 ? " own" : "") + '"><b>' + esc(z.n ? hwho(z.n) : "The last zone \u00b7 yours") + "</b><span>" + z.runs + (z.inside ? " (+" + z.inside + " inside)" : "") + "</span><span>" + testTime(z.avg) + "</span><span>" + z.sprung + "</span></div>";
       }).join("") + "</div></details>";
-    var endedBox = !r.ended ? "" : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>The race is over.</b> It ended ' + esc(g2When(r.ended)) + ". " + r.finished + " of " + r.rows.length + " ran the whole maze. The three fastest have their coins, and the last three are out of the game. Every player can see this order.</p>" +
+    // Game 3, The Heist: the four teams the server dealt from the Labyrinth's order (1-4, 8-5, 9-12)
+    var TCOL = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"], hz = a.heist;
+    var heistBox = !r.ended || !hz ? "" : '<div class="night-box g2-ctl" id="g3-teams"><p><b>Game 3 \u00b7 The Heist: the four teams.</b> Dealt from the Labyrinth\u2019s order like a snake: places 1\u20134 to teams 1\u20134, 5\u20138 back from team 4 to team 1, 9\u201312 to teams 1\u20134 again. So every team has one of the four fastest and one of the four slowest. Every player has been shown their team.</p>' +
+      '<div class="g3-teams">' + hz.map(function (t, i) { return '<div class="g3-team" style="border-top:4px solid ' + TCOL[i % 4] + '"><b style="color:' + TCOL[i % 4] + '">Team ' + (i + 1) + "</b><span>" + t.map(function (k) { var row = r.rows.filter(function (x) { return x.n === k; })[0]; return esc(hwho(k)) + (row ? " <i>(" + row.place + ORDN(row.place) + ")</i>" : ""); }).join("<br>") + "</span></div>"; }).join("") + "</div>" +
+      '<p><button type="button" class="link quiet" data-heist="deal">Deal the teams again from the Labyrinth\u2019s order</button> <small>(only needed if you have sent a player home or brought one back since)</small></p></div>';
+    var endedBox = !r.ended ? "" : heistBox + '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>The race is over.</b> It ended ' + esc(g2When(r.ended)) + ". " + r.finished + " of " + r.rows.length + " ran the whole maze. The three fastest have their coins, and the last three are out of the game. Every player can see this order.</p>" +
       ((r.tied || []).length ? '<p class="g2-walk warn">The race could not tell ' + r.tied.length + " runners apart at the cut (" + esc(r.tied.map(hwho).join(", ")) + "): between them it went by player number. If you judge it otherwise, send home or bring back by hand.</p>" : "") +
       '<div class="g2-rlist">' + r.rows.map(raceRow).join("") + "</div>" + zoneFold + "</div>";
     var raceBox = !gm ? "" : r.ended ? endedBox : '<div class="night-box g2-ctl g2-race" id="g2-race"><p><b>' + (r.on ? "The race is open." : "The race is closed.") + "</b> " +
@@ -1020,6 +1026,11 @@
         body = b.getAttribute("data-traps") === "on" ? { on: !t.on } : { locked: !t.locked };
         if (!window.confirm(body.on !== undefined ? (body.on ? "Open the trap shop to players?" : "Close the trap shop? Players keep what they bought.") : (body.locked ? "Lock every player's traps in? Nobody can buy or return after this." : "Unlock the traps so players can buy and return again?"))) return;
         api("POST", "/api/host/traps", body).then(function () { toast("Done."); return refresh(); }).catch(function (err) { toast(err.message); });
+        return;
+      }
+      if (e.target.closest("[data-heist]")) {
+        if (!window.confirm("Deal the four teams again from the Labyrinth\u2019s order, among the players still in the game? Players see the new teams at once.")) return;
+        api("POST", "/api/host/heist/deal", {}).then(function () { toast("Dealt."); return refresh(); }).catch(function (err) { toast(err.message); });
         return;
       }
       b = e.target.closest("[data-race]");

@@ -326,3 +326,8 @@ body.mz-open { overflow: hidden; }
 .g2-rrow.gone { opacity: 0.78; }
 .g2-won { font-style: normal; color: #f0cc6a; font-weight: 700; }
 .g2-gone { font-style: normal; color: #ff8a7a; font-weight: 700; }
+.g3-teams { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:8px 0; }
+.g3-team { padding:8px 10px; border-radius:8px; background:#ffffff0a; border:1px solid #ffffff1a; }
+.g3-team b { display:block; font-weight:800; letter-spacing:.06em; text-transform:uppercase; font-size:13px; }
+.g3-team span { display:block; margin-top:4px; font-size:13px; line-height:1.5; }
+.g3-team i { opacity:.65; font-style:normal; }

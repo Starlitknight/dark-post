@@ -67,6 +67,8 @@ const GM_TRAPS = Object.keys(TRAPS).flatMap((k) => [k, k]);
 // Game 2 ends when the GM says: the three fastest through the whole maze win these coins, and the last three in the
 // order of the race are out of the game. RACE_GAME is the mark in a player's "out" column for going out here.
 const RACE_PRIZES = [5, 3, 1], RACE_OUT = 3, RACE_GAME = 2;
+// Game 3, The Heist, is played in four teams. They are dealt from the Labyrinth's order (see heistTeams).
+const HEIST_TEAMS = 4;
 // The Game Master's zone as designed (tools/gm_zone.js): ten squares by ten where every player's is six, the way out
 // in the corner below the way in, the true way 38 squares long, and all twelve traps set. The GM may change it.
 const GM_ZONE = {
@@ -496,6 +498,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/maze" && method === "POST") return this.hostMaze(request);
         if (path === "/api/host/race" && method === "POST") return this.hostRace(request);
         if (path === "/api/host/race/rig" && method === "POST") return this.hostRaceRig(request);
+        if (path === "/api/host/heist/deal" && method === "POST") return this.hostHeistDeal();
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
         if (path === "/api/host/walk/step" && method === "POST") return this.hostWalk(request, "step");
@@ -783,6 +786,8 @@ export class Game extends DurableObject {
       // the maze workshop for Game 2: only whether it is open. A player's zone is fetched by that player alone.
       maze: this.mazeBrief(inv),
       race: this.raceBrief(inv),
+      // Game 3's four teams, once the Labyrinth is over: who is on which, and this player's own
+      heist: this.heistBrief(inv),
       // the two leaderboards, on the wall of the puzzle room and of the betting room
       boards: this.boards(),
       // the casino in the betting room: whether it is open, and how many plays this player has left today
@@ -2821,6 +2826,7 @@ export class Game extends DurableObject {
       maze: this.hostMazeView(),
       ready: this.hostReadyView(),
       race: this.hostRaceView(),
+      heist: this.heistTeams(),
       walk: this.walkBrief(),
       casino: this.hostCasinoView(),
       ghosts: this.hostLastWordsView(),
@@ -3343,6 +3349,16 @@ export class Game extends DurableObject {
   async hostRaceRig(request) {
     if (this.env.DP_TEST !== "1") return json({ error: "Not found." }, 404);
     const body = await readJson(request);
+    // a whole finished race at once: [{ n, state, zones, ms }] in order. Paid and put out as raceEnd would.
+    if (Array.isArray(body.result)) {
+      const order = body.result.map((r) => ({ n: Number(r.n), state: String(r.state || "done"), zones: Number(r.zones) || 0, ms: Number(r.ms) || 0 })), v = this.raceVerdict(order);
+      const rows = order.map((r, i) => ({ n: r.n, place: i + 1, state: r.state, zones: r.zones, ms: r.ms, hits: 0, prize: v.prizes[r.n] || 0, out: v.out.includes(r.n) }));
+      this.set("race_result", JSON.stringify({ endedAt: Date.now(), total: Number(body.total) || 17, rows, tied: v.tied }));
+      this.set("race_on", "0");
+      for (const n of Object.keys(v.prizes)) this.addCoins(Number(n), v.prizes[n]);
+      for (const n of v.out) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted'`, RACE_GAME, n);
+      return json({ ok: true });
+    }
     this.raceSkew = (this.raceSkew || 0) + (Number(body.skew) || 0);
     return json({ ok: true, skew: this.raceSkew });
   }
@@ -3353,6 +3369,33 @@ export class Game extends DurableObject {
   raceRunners() {
     const res = this.raceResult(), gone = new Set(res ? res.rows.filter((r) => r.out).map((r) => r.n) : []);
     return this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray().filter((p) => !p.out || gone.has(p.number));
+  }
+  // ----- Game 3, The Heist: four teams -----
+  // Dealt once the Labyrinth is over, from its order, like a playground pick that snakes back: the 1st to the 4th
+  // go to teams 1 to 4, the 5th to the 8th to teams 4 to 1, the 9th to the 12th to teams 1 to 4 again. So every
+  // team has one of the fastest and one of the slowest. Only players still in the game are dealt. Written down the
+  // first time they are asked for, so they never shift after; the GM can deal them again from the console.
+  heistTeams() {
+    try { const v = JSON.parse(this.get("heist_teams", "null")); if (Array.isArray(v) && v.length === HEIST_TEAMS) return v; } catch (e) {}
+    const res = this.raceResult();
+    if (!res) return null;
+    const alive = new Set(this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => r.number));
+    const order = res.rows.filter((r) => !r.out && alive.has(r.n)).map((r) => r.n);
+    const teams = Array.from({ length: HEIST_TEAMS }, () => []);
+    order.forEach((n, i) => { const round = Math.floor(i / HEIST_TEAMS), pos = i % HEIST_TEAMS; teams[round % 2 ? HEIST_TEAMS - 1 - pos : pos].push(n); });
+    this.set("heist_teams", JSON.stringify(teams));
+    return teams;
+  }
+  // the GM deals the teams again from the Labyrinth's order (after putting a player back in, say)
+  hostHeistDeal() {
+    if (!this.raceResult()) return json({ error: "The Labyrinth is not over, so there is nothing to deal from." }, 409);
+    this.sql.exec(`DELETE FROM settings WHERE key = ?`, "heist_teams");
+    return json({ ok: true, teams: this.heistTeams() });
+  }
+  heistBrief(inv) {
+    const teams = this.heistTeams();
+    if (!teams) return null;
+    return { name: "The Heist", game: 3, teams, mine: teams.findIndex((t) => t.includes(inv.number)) };
   }
   raceResult() { try { const v = JSON.parse(this.get("race_result", "null")); return v && v.endedAt && Array.isArray(v.rows) ? v : null; } catch (e) { return null; } }
 

@@ -331,6 +331,7 @@
       syncWallet();
       setTimeout(megaCheck, 600);
       setTimeout(finaleCheck, 900);
+      setTimeout(raceEndCheck, 1200);
       return data;
     });
   }
@@ -2070,6 +2071,19 @@
         todo: hall.out ? outLine(hall.out) : isLadder() ? (night.opened ? "Your cards for this stage are submitted. Wait for the stage to close." : "Play your three cards at the table in the arena.") : night.opened ? "Your two vaults are sealed. Wait for the night to end." : "Collect clues. Then open two vaults in the arena.",
       };
     }
+    // the Labyrinth is over: Game 3, The Heist, is next, and the player's team is known
+    if (raceOver()) {
+      var hz = hall.heist, mine = hz && hz.mine >= 0 ? hz.teams[hz.mine] : null, nat = new Date(hall.nextAt).getTime(), nleft = nat - Date.now();
+      var mates = mine ? mine.filter(function (k) { return k !== hall.you; }).map(function (k) { return "Player " + k; }).join(" and ") : "";
+      return {
+        revealed: true,
+        now: "Game 2 is over",
+        next: "Game 3: The Heist",
+        at: nleft > 0 ? nat : NaN,
+        count: nleft > 0 ? span(nleft) : "Soon",
+        todo: hall.out ? outLine(hall.out) : mine ? "You are on Team " + (hz.mine + 1) + (mates ? " with " + mates : "") + ". The Heist begins soon." : "The Heist begins soon.",
+      };
+    }
     var revealed = hall.phase === "revealed";
     var name = revealed ? hall.nextName || "The first game" : "Bag choice reveal";
     // Before the bags open, a time is shown only when the bags will open by themselves at that time.
@@ -2079,7 +2093,7 @@
     var count = isNaN(at) ? "TBD" : left <= 0 ? (revealed ? "Starting" : "Any moment") : span(left);
     return {
       revealed: revealed,
-      now: revealed ? "The bags are open" : "Player onboarding",
+      now: !revealed ? "Player onboarding" : night && night.status === "done" ? "Game " + night.n + " is over" : "Waiting for the first game",
       next: name,
       at: at,
       count: count,
@@ -2285,12 +2299,13 @@
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
+    if (raceEndDue()) out.push({ key: "raceend", title: "The Labyrinth is over", sub: "Who won, who left the estate, and your team for Game 3: The Heist.", act: "raceEndNow", go: "Watch" });
     if (hall.race && hall.race.ended && !raceSeen()) out.push({ key: "raceresult", title: "The Labyrinth is over: see the result", sub: "Who won the coins, who is out of the game, and where everyone came.", walk: "Walk to the arena." });
     if (raceOn() && hall.race.on && hall.race.state !== "done") out.push({ key: "race", title: hall.race.state === "zone" ? "You are inside a zone: its clock is running" : hall.race.state === "gate" ? "Go on with the Labyrinth" : "Run the Labyrinth", sub: hall.race.state ? "Game 2. " + hall.race.zone + " of " + hall.race.total + " zones " + (hall.race.state === "zone" ? "reached." : "done. The clock is standing still.") : "Game 2 is open. " + hall.race.total + " zones in the dark, against the clock.", walk: "Walk to the arena." });
     // news of the player's own zone in the race: only when more runners have come through it than they last saw
     if (mazeOn() && hall.maze.report && hall.maze.ran > zoneSeen()) out.push({ key: "zonereport", title: (hall.maze.ran - zoneSeen() === 1 ? "One more runner has" : (hall.maze.ran - zoneSeen()) + " more runners have") + " come through your zone", sub: "See how long it took them, and which of your traps caught them.", walk: "Walk to the shop." });
-    if (mazeOn() && !hall.maze.locked && !hall.maze.touched) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
-    if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
+    if (mazeOn() && !hall.maze.locked && !hall.maze.touched && !raceOver()) out.push({ key: "maze", title: "Build your zone of the maze", sub: "Game 2: The Labyrinth. A layout is waiting for you. Shape the hedges and set your traps.", walk: "Walk to the shop." });
+    if (trapsOn() && !hall.out && !hall.traps.locked && !hall.traps.owned.length && !raceOver()) out.push({ key: "tshop", title: "The trap shop is open", sub: "Buy traps for Game 2: The Labyrinth. As many as your coins allow.", walk: "Walk to the shop." });
     if (puzzleOpen()) {
       var done = solvedToday().length;
       // named, and first on the list: a new puzzle is the news
@@ -2523,7 +2538,9 @@
     return '<div class="menu-sheet" role="dialog" aria-modal="true" aria-labelledby="menu-heading">' +
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
-      (hall.night ? '<button type="button" class="menu-night" data-act="go" data-scene="tonight"><span><i>' + (hall.night.status === "open" ? "Being played now" : "Finished") + "</i><b>Game " + hall.night.n + " · " + gameName() + "</b></span><small>" + (hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "Your cards are submitted" : "The ladder and the rules") : hall.night.opened ? "Your vaults are sealed" : "Your clue and the rules") : "See the result") + "</small></button>" : "") +
+      // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
+      (raceOver() ? '<button type="button" class="menu-night" data-act="go" data-scene="race"><span><i>Finished</i><b>Game 2 · The Labyrinth</b></span><small>See the result</small></button>' :
+      hall.night ? '<button type="button" class="menu-night" data-act="go" data-scene="tonight"><span><i>' + (hall.night.status === "open" ? "Being played now" : "Finished") + "</i><b>Game " + hall.night.n + " · " + gameName() + "</b></span><small>" + (hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "Your cards are submitted" : "The ladder and the rules") : hall.night.opened ? "Your vaults are sealed" : "Your clue and the rules") : "See the result") + "</small></button>" : "") +
       menuNowHTML() +
       '<div class="menu-grid">' +
       '<button type="button" class="menu-tile wide" data-act="go" data-scene="board"><span class="menu-icon">' + ICON.board + "</span><b>GM notices</b><small>" + (gmTotal ? plural(gmTotal, "notice", "notices") + ", old and new" : "Nothing posted yet") + "</small>" + badge(u.board) + "</button>" +
@@ -2837,7 +2854,7 @@
       (hall.online || []).forEach(function (n) { online[n] = true; });
     }
     // a night has ended and this player has not watched the result yet
-    if (hall.night && hall.night.unseen && ui.scene !== "vreveal") return go("vreveal");
+    if (nightUnseen() && ui.scene !== "vreveal") return go("vreveal");
     // out of the game, with last words still to leave: taken there once
     if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega) { ui.lwShown = true; return go("lastwords"); }
     // a game has begun and this player has not been told yet
@@ -3141,16 +3158,132 @@
   // Every player is shown it once, whatever room they are in and whatever phone they come back on (it is remembered
   // with the things they have heard). It can be skipped, and played again from the bell.
   function finaleKey(n) { return "finale" + n; }
-  function finaleDue() { var b = hall && hall.night; return !!(b && b.game === "ladder" && b.status === "done" && !heard(finaleKey(b.n))); }
+  function finaleDue() { var b = hall && hall.night; return !!(b && b.game === "ladder" && b.status === "done" && !heard(finaleKey(b.n)) && !raceOver()); }
+  // a later game has ended since: the night's result is old news, and nothing sends a player to it any more
+  function raceOver() { return !!(hall && hall.race && hall.race.ended); }
+  function nightUnseen() { return !!(hall && hall.night && hall.night.unseen && !raceOver()); }
   function finaleCheck() {
     if (!finaleDue() || mega || document.hidden) return;
     if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
-    if (hall.night.unseen && ui.scene !== "vreveal") return; // the end-of-game page is about to open, and plays it
+    if (nightUnseen() && ui.scene !== "vreveal") return; // the end-of-game page is about to open, and plays it
     if (ui.scene === "vreveal") return;                       // that page plays it itself
     mega = { loading: true };
     api("GET", "/api/night").then(function (v) { mega = null; if (v && v.mega && v.result && v.status === "done") megaPlay(v, true); }).catch(function () { mega = null; });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); } });
+
+  // ---------- the end of The Labyrinth: shown to every player, once ----------
+  // The race is over, the three fastest and their coins, the three who leave the estate, how many remain, then
+  // Game 3, The Heist, and its four teams with the player's own lit. Every player is shown it once, whatever room
+  // they are in and whatever phone they come back on (it is remembered with the things they have heard). Skip goes
+  // straight to the teams. Until it has been seen, the bell offers it.
+  var RACE_END = "race2end", TEAM_COLORS = ["#E0B040", "#35C2B0", "#A98BEA", "#FF7A5C"];
+  function raceEndDue() { return !!(raceOver() && !heard(RACE_END)); }
+  function raceEndCheck() {
+    if (!raceEndDue() || mega || document.hidden) return;
+    if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
+    raceEndNow();
+  }
+  function raceEndNow() {
+    if (mega) return;
+    mega = { loading: true };
+    api("GET", "/api/race").then(function (v) { mega = null; if (!v || v.state !== "result" || !v.rows) return toast("The Labyrinth is not over yet."); raceEndPlay(v); }).catch(function (err) { mega = null; toast(err.message); });
+  }
+  function lapTime(ms) { var t = Math.max(0, ms) / 1000, s = (t % 60).toFixed(1); return Math.floor(t / 60) + ":" + (s.length < 4 ? "0" : "") + s; }
+  function raceEndPlay(v) {
+    if (mega && mega.box) return;
+    var rows = v.rows, you = v.you, box = document.createElement("div");
+    box.id = "mega"; box.className = "finale lb-end";
+    markHeard(RACE_END);
+    box.innerHTML = '<button type="button" id="mega-skip">Skip</button><div id="mega-body"></div>';
+    document.body.appendChild(box);
+    mega = { box: box, timers: [], finale: true };
+    var body = box.querySelector("#mega-body"), atTeams = false;
+    function later(ms, fn) { mega.timers.push(setTimeout(function () { if (mega && mega.box === box) fn(); }, ms)); }
+    function close() {
+      mega.timers.forEach(clearTimeout);
+      box.classList.add("out");
+      setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 350);
+      mega = null;
+      if (stage) drawBell();
+    }
+    box.querySelector("#mega-skip").onclick = function () { if (atTeams) return close(); mega.timers.forEach(clearTimeout); mega.timers = []; teams(); };
+    var name = function (k) { return k === you ? "You" : esc(who(k)); };
+    var top = rows.filter(function (r) { return r.prize > 0; }), gone = rows.filter(function (r) { return r.out; }), mine = rows.filter(function (r) { return r.n === you; })[0];
+    var left = rows.length - gone.length, heist = hall && hall.heist;
+    var what = function (r) { return r.state === "done" ? lapTime(r.ms) : r.state === "ready" ? "Did not set off" : "Reached zone " + Math.min(v.total, r.zones + 1) + " of " + v.total; };
+
+    // 1. the race is over
+    function title() {
+      var hedge = "", cells = ["00", "40", "21", "41", "02", "12", "42", "03", "13", "04", "14", "24", "34"], motes = "";
+      cells.forEach(function (c, i) { hedge += '<rect x="' + (Number(c[0]) * 22 + 1) + '" y="' + (Number(c[1]) * 22 + 1) + '" width="20" height="20" rx="5" style="animation-delay:' + (0.3 + i * 0.06).toFixed(2) + 's"/>'; });
+      for (var i = 0; i < 18; i++) motes += '<s style="left:' + (6 + (i * 41) % 88) + "%;animation-delay:" + ((i * 0.29) % 2.6).toFixed(2) + "s;animation-duration:" + (2.8 + (i % 4) * 0.5) + 's"></s>';
+      body.innerHTML = '<div class="fn-over lb-title"><div class="fn-motes">' + motes + '</div><svg class="fn-maze" viewBox="0 0 110 110" aria-hidden="true"><rect width="110" height="110" rx="10" fill="#15130f"/><g class="fn-hedges">' + hedge + '</g>' +
+        '<circle r="9" fill="#ffd36a" opacity=".3"><animateMotion dur="3.2s" fill="freeze" path="M-6 33H33V11H77V55H55V77H99V99H116"/></circle><circle r="3.6" fill="#ffe9a8"><animateMotion dur="3.2s" fill="freeze" path="M-6 33H33V11H77V55H55V77H99V99H116"/></circle></svg>' +
+        '<i>Game 2 · The Labyrinth</i><div class="fn-rule"></div><h1><b>The race<br>is over</b></h1><div class="fn-rule low"></div><p>' + plural(rows.length, "runner", "runners") + " · " + plural(v.total, "zone", "zones") + " · one maze</p></div>";
+      later(4200, podium);
+    }
+    // 2. the three fastest, paid
+    function podium() {
+      if (!top.length) return outLead();
+      var order = top.length >= 3 ? [1, 0, 2] : top.map(function (_, i) { return i; });
+      var html = '<div class="fn-pay"><i>The three fastest</i><h2>' + (top.length === 3 ? "Through the dark first" : "The fastest") + '</h2><div class="fn-podium">';
+      order.forEach(function (ix) {
+        var r = top[ix], stack = "";
+        for (var c = 0; c < r.prize; c++) stack += '<s style="animation-delay:' + (1.1 + ix * 0.5 + c * 0.14).toFixed(2) + 's"></s>';
+        html += '<div class="fn-place p' + (ix + 1) + (r.n === you ? " you" : "") + '" style="--d:' + (0.3 + (2 - ix) * 0.5).toFixed(2) + 's"><span class="mg-bigface">' + faceHTML(r.n) + "</span><b>" + name(r.n) + '</b><span class="lb-time">' + lapTime(r.ms) + '</span><div class="fn-stack">' + stack + "</div><strong>+" + r.prize + "</strong><small>" + (r.prize === 1 ? "coin" : "coins") + '</small><div class="fn-step"><em>' + (ix + 1) + ORD(ix + 1) + "</em></div></div>";
+      });
+      body.innerHTML = html + "</div>" + (mine && mine.prize ? '<p class="fn-mine">' + plural(mine.prize, "coin", "coins") + " added to your purse.</p>" : "") + "</div>";
+      later(6400, outLead);
+    }
+    // 3. who leaves the estate
+    function outLead() {
+      if (!gone.length) return remain();
+      body.innerHTML = '<div class="fn-lead"><i>The last ' + (gone.length === 1 ? "runner" : gone.length) + '</i><h2>' + (gone.length === 1 ? "One player" : gone.length === 3 ? "Three players" : gone.length + " players") + "<br>leave the estate</h2>" + '<div class="fn-beat"><span></span><span></span><span></span></div></div>';
+      later(2600, outShow);
+    }
+    function outShow() {
+      var outMe = gone.some(function (r) { return r.n === you; });
+      body.innerHTML = '<div class="fn-out lb-out"><i>Out of the game</i><div class="lb-gone">' + gone.map(function (r, i) {
+        return '<div class="lb-lost" style="--d:' + (0.2 + i * 0.5).toFixed(1) + 's"><div class="lb-face"><span class="mg-bigface">' + faceHTML(r.n) + '</span><img class="fn-stamp" src="/art/night1/stamp-out.webp" alt="Out"></div><b>' + name(r.n) + "</b><small>" + what(r) + "</small></div>";
+      }).join("") + "</div><h2>" + (outMe ? "You are out" : "They are out") + '</h2><img class="fn-car" src="/art/night1/out-car.webp" alt="A car waiting at the gate"><small>A car is waiting at the gate.</small></div>';
+      later(7000, remain);
+    }
+    // 4. how many remain, and where this player came
+    function remain() {
+      var line = !mine ? "" : mine.out ? "You came " + mine.place + ORD(mine.place) + " of " + rows.length + "." : mine.prize ? "You came " + mine.place + ORD(mine.place) + " and won " + plural(mine.prize, "coin", "coins") + "." : "You came " + mine.place + ORD(mine.place) + ". You are through.";
+      body.innerHTML = '<div class="fn-over lb-remain"><i>Still in the game</i><h1><b class="lb-num">' + left + "</b><span>" + (left === 1 ? "player remains" : "players remain") + "</span></h1>" + (line ? '<p class="' + (mine && mine.out ? "bad" : "") + '">' + line + "</p>" : "") + "</div>";
+      later(3600, next);
+    }
+    // 5. what comes next: The Heist
+    function next() {
+      body.innerHTML = '<div class="fn-next lb-next"><i>Next</i><h1>Game 3</h1><h2>The Heist</h2>' + VAULT_SVG +
+        "<p>Four teams. One vault.</p><small>" + (heist ? "Three flags, four teams: the team that comes home without one is out." : "The Game Master is dealing the teams.") + "</small></div>";
+      later(4600, teams);
+    }
+    // 6. the four teams, the player's own lit
+    function teams() {
+      atTeams = true;
+      if (!heist || !heist.teams) {
+        body.innerHTML = '<div class="fn-next lb-next"><i>Game 3</i><h1>The Heist</h1>' + VAULT_SVG + '<p>Coming soon</p><div class="mg-foot" style="--d:.6s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
+      } else {
+        markHeard("heistteam");
+        body.innerHTML = '<div class="lb-teams"><i>Game 3 · The Heist</i><h2>' + (heist.mine >= 0 ? "Your team is Team " + (heist.mine + 1) : "The four teams") + '</h2><div class="lb-grid">' + heist.teams.map(function (t, i) {
+          return '<div class="lb-team' + (i === heist.mine ? " mine" : "") + '" style="--tc:' + TEAM_COLORS[i % 4] + ";--d:" + (0.2 + i * 0.25).toFixed(2) + 's"><b>Team ' + (i + 1) + "</b>" + (i === heist.mine ? "<em>Your team</em>" : "") + '<div class="lb-mates">' +
+            t.map(function (k) { return '<span class="lb-mate' + (k === you ? " me" : "") + '"><span class="mg-bigface">' + faceHTML(k) + "</span><small>" + (k === you ? "You" : "P" + k) + "</small></span>"; }).join("") + "</div></div>";
+        }).join("") + '</div><p class="lb-note">Dealt from the Labyrinth\u2019s order, so every team has one of the four fastest.</p><div class="mg-foot" style="--d:1.4s"><button type="button" class="btn" id="mega-done">Close</button></div></div>';
+      }
+      box.querySelector("#mega-skip").style.display = "none";
+      box.querySelector("#mega-done").onclick = function () { close(); };
+    }
+    title();
+  }
+  // the vault door of The Heist: teal steel, a brass rim, a wheel that turns, and two laser beams
+  var VAULT_SVG = '<svg class="lb-vault" viewBox="0 0 220 170" aria-hidden="true"><defs><radialGradient id="lbv-s" cx=".4" cy=".35"><stop offset="0" stop-color="#3f6e68"/><stop offset="1" stop-color="#17302e"/></radialGradient><linearGradient id="lbv-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0d38a"/><stop offset=".5" stop-color="#b8913f"/><stop offset="1" stop-color="#6f511b"/></linearGradient></defs>' +
+    '<ellipse cx="114" cy="160" rx="70" ry="8" fill="#000" opacity=".5"/><circle cx="110" cy="84" r="70" fill="url(#lbv-b)"/><circle cx="110" cy="84" r="62" fill="url(#lbv-s)"/><circle cx="110" cy="84" r="54" fill="none" stroke="#c9a24a" stroke-opacity=".5" stroke-width="1.5"/>' +
+    [0, 90, 180, 270].map(function (a) { var x = 110 + Math.cos(a * Math.PI / 180) * 66, y = 84 + Math.sin(a * Math.PI / 180) * 66; return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.4" fill="#5b4416"/>'; }).join("") +
+    '<g class="lb-wheel"><circle cx="110" cy="84" r="33" fill="none" stroke="url(#lbv-b)" stroke-width="7"/>' + [-90, 30, 150].map(function (a) { return '<path d="M110 84L' + (110 + Math.cos(a * Math.PI / 180) * 33).toFixed(1) + " " + (84 + Math.sin(a * Math.PI / 180) * 33).toFixed(1) + '" stroke="#d9b765" stroke-width="7" stroke-linecap="round"/>'; }).join("") + '<circle cx="110" cy="84" r="9" fill="url(#lbv-b)" stroke="#5b4416" stroke-width="1.5"/></g>' +
+    '<g class="lb-lasers"><line x1="-10" y1="46" x2="230" y2="64" stroke="#ff3b4a" stroke-opacity=".25" stroke-width="9"/><line x1="-10" y1="46" x2="230" y2="64" stroke="#ffd9dc" stroke-width="1.6"/><line class="b" x1="-10" y1="128" x2="230" y2="112" stroke="#ff3b4a" stroke-opacity=".25" stroke-width="9"/><line class="b" x1="-10" y1="128" x2="230" y2="112" stroke="#ffd9dc" stroke-width="1.6"/></g></svg>';
   // "an Ace", "a King", "an 8", "a Joker"
   function mgName(c, cap) {
     var w = LADDER.isJoker(c) ? "Joker" : ({ A: "Ace", K: "King", Q: "Queen", J: "Jack" })[c] || c;
@@ -3317,7 +3450,7 @@
         var sched = $("sched");
         if (sched && sched.offsetParent !== null && ui.night && ui.night.on && ui.matchMark !== matchMark()) {
           ui.matchMark = matchMark();
-          if (hall.night && hall.night.unseen) return go("vreveal");
+          if (nightUnseen()) return go("vreveal");
           if (hall.night) fetchNight().then(drawMatch);
         }
       }).catch(function () {});
@@ -4613,7 +4746,7 @@
           var now = matchMark(); // a stage of The Ladder closing counts as a change: the cards are turned on this screen
           ui.matchMark = now;
           if (now !== before) {
-            if (hall.night && hall.night.unseen) return go("vreveal");
+            if (nightUnseen()) return go("vreveal");
             if (hall.night) return fetchNight().then(drawMatch);
             $("sched").removeAttribute("data-sig");
             drawSched();
@@ -5564,6 +5697,7 @@
     else if (name === "seal") act("POST", "/api/seal", { bag: ui.pick }, function () { ui.scene = "sealed"; ui.stamped = true; });
     else if (name === "hall") go("hall");
     else if (name === "megaNow") megaNow();
+    else if (name === "raceEndNow") { setMenu(false); raceEndNow(); }
     else if (name === "trOpenNow") trOpenNow();
     else if (name === "trOverClose") { var ov = $("tr-over"); if (ov) ov.parentNode.removeChild(ov); }
     else if (name === "trOverAgain") trOpenNow();
