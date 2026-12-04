@@ -603,7 +603,7 @@
       g3on = !!(a.race && a.race.ended && a.heist);
       arrange(!!(a.night && a.night.game === "ladder" && a.night.status === "done"));
       if (g3on) g3Load();
-      drawNight1(a.night); gmInit(); drawActive(a.active); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
+      drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
       if (was !== g1done && !g1done) draw(); // the strip at the top goes back to the invitations
     }).catch(function () {});
   }
@@ -767,25 +767,45 @@
     setKeepingOpen(box, out);
   }
 
-  function drawActive(list) {
+  // Who is around: everyone, most recently online first, in plain groups (online now, the last hour, the last day,
+  // longer ago, never). Each line: face, number and name, crew, when last seen, and where they stand in The Heist.
+  var actLast = null, actGhosts = null;
+  function drawActive(list, ghosts) {
+    if (list) actLast = list; if (ghosts) actGhosts = ghosts;
+    list = actLast;
     var box = $("active-box");
     if (!box || !list) return;
     if (!list.length) { box.innerHTML = '<p class="table-empty">No players yet.</p>'; return; }
-    var et = function (at) { return at ? new Date(at).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + " ET" : "Never walked in"; };
-    var top = list[0].score || 1;
-    box.innerHTML = list.map(function (p, i) {
-      var did = [];
-      if (p.stages) did.push(p.stages + (p.stages === 1 ? " stage" : " stages") + " submitted");
-      if (p.bet) did.push("bet placed");
-      if (p.solved) did.push(p.solved + (p.solved === 1 ? " puzzle" : " puzzles") + " solved");
-      else if (p.tried) did.push("tried the puzzle");
-      if (p.whispers) did.push(p.whispers + (p.whispers === 1 ? " private message" : " private messages") + " to " + p.partners + (p.partners === 1 ? " player" : " players"));
-      if (p.casts) did.push(p.casts + (p.casts === 1 ? " broadcast" : " broadcasts"));
-      if (p.asks) did.push(p.asks + (p.asks === 1 ? " question" : " questions") + " to you");
-      if (p.deals) did.push(p.deals + (p.deals === 1 ? " deal" : " deals") + " offered");
-      return '<div class="act-row' + (p.score === 0 ? " none" : "") + '"><b class="act-rank">' + (i + 1) + '</b><div class="act-main"><div class="act-top"><b>' + esc(hwho(p.n)) + "</b><span>" + (p.online ? "Online now" : "Last online: " + esc(et(p.seen))) + "</span></div>" +
-        '<div class="act-bar"><i style="width:' + Math.round(p.score / top * 100) + '%"></i></div><div class="act-did">' + (did.length ? esc(did.join(" \u00b7 ")) : "Nothing yet") + '</div></div><b class="act-score">' + p.score + "</b></div>";
-    }).join("");
+    var out = {}; (actGhosts || []).forEach(function (g) { out[g.n] = g.game; });
+    var v = g3Last, team = {}, hp = {};
+    if (v && v.teams) { v.teams.forEach(function (t, i) { t.forEach(function (n) { team[n] = i; }); }); (v.players || []).forEach(function (p) { hp[p.n] = p; }); }
+    var now = Date.now(), at = function (t) { return new Date(t).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" }) + " ET"; };
+    var group = function (p) { if (p.online) return 0; if (!p.seen) return 4; var h = (now - p.seen) / 3600000; return h < 1 ? 1 : h < 24 ? 2 : 3; };
+    var NAMES = ["Online now", "In the last hour", "In the last 24 hours", "More than a day ago", "Never came in"];
+    var rows = list.slice().sort(function (a, b) { return group(a) - group(b) || (b.seen || 0) - (a.seen || 0) || a.n - b.n; });
+    // where they stand in The Heist, in a word or two
+    var heist = function (n) {
+      if (out[n] && !(n in team)) return '<span class="ac-tag grey">Out · Game ' + out[n] + "</span>";
+      var p = hp[n]; if (!v || !p) return "";
+      if (p.gone) return '<span class="ac-tag grey">Out</span>';
+      var e = v.end;
+      if (v.status === "open") return p.rounds.length >= v.round ? '<span class="ac-tag green">Played round ' + v.round + "</span>" : p.pending ? '<span class="ac-tag amber">Opened, not split</span>' : '<span class="ac-tag red">Round ' + v.round + " not played</span>";
+      if (v.status === "bribe" && e) { if (e.arrested === n) return '<span class="ac-tag grey">Arrested</span>'; if (e.bribers.indexOf(n) >= 0) return e.bribes[n] == null ? '<span class="ac-tag amber">Bribe not paid</span>' : '<span class="ac-tag green">Bribe paid</span>'; return '<span class="ac-tag green">Escaped</span>'; }
+      if (v.status === "done" && e) return e.arrested === n ? '<span class="ac-tag grey">Arrested</span>' : e.loser === n ? '<span class="ac-tag grey">Eliminated</span>' : "";
+      return "";
+    };
+    var html = "", last = -1, counts = [0, 0, 0, 0, 0];
+    rows.forEach(function (p) { counts[group(p)]++; });
+    rows.forEach(function (p) {
+      var g = group(p);
+      if (g !== last) { html += '<h3 class="ac-group g' + g + '">' + NAMES[g] + " <span>" + counts[g] + "</span></h3>"; last = g; }
+      var ti = team[p.n], name = (byNumber(p.n) || {}).name || "", gone = out[p.n] && !(p.n in team);
+      html += '<div class="ac-row' + (p.online ? " on" : "") + (gone ? " gone" : "") + '"><span class="ac-face">' + hface(p.n) + "</span>" +
+        '<div class="ac-who"><b>P' + p.n + "</b>" + (name ? "<span>" + esc(name) + "</span>" : "") + (ti != null ? '<em style="--tc:' + G3_TEAM[ti] + '">Team ' + "ABCD".charAt(ti) + "</em>" : "") + "</div>" +
+        '<div class="ac-when">' + (p.online ? '<b class="ac-now">Online now</b>' : p.seen ? "<b>" + g3Ago(p.seen) + "</b><small>" + esc(at(p.seen)) + "</small>" : "<b>Never</b>") + "</div>" +
+        '<div class="ac-heist">' + heist(p.n) + "</div></div>";
+    });
+    box.innerHTML = html;
   }
 
   // ----- the clock tower (secret) -----
@@ -967,6 +987,7 @@
 
     setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + bags + times + crews + practice + vstats + rules);
     box.onclick = g3Click;
+    drawActive();
   }
   function g3Do(body, done) {
     return api("POST", "/api/host/heist", body).then(function (r) { toast(done); if (r && r.view) drawG3(r.view); refresh().catch(function () {}); }).catch(function (err) { toast(err.message); g3Load(); });
@@ -1011,11 +1032,15 @@
   function arrange(done) {
     g1done = done;
     var arch = $("g1-archive"), rooms = $("rooms-panel"), g2 = $("g2-panel"), slot = $(done ? "g2-top" : "g2-mid");
-    ["active-panel", "night-panel"].forEach(function (id) {
+    ["night-panel"].forEach(function (id) {
       var el = $(id);
       if (done && el.parentNode !== arch) arch.appendChild(el);
       else if (!done && el.parentNode === arch) rooms.parentNode.insertBefore(el, rooms);
     });
+    // who is around is never archived: under The Heist while it is on
+    var act = $("active-panel");
+    if (g3on) { var g3p = $("g3-panel"); if (g3p.nextElementSibling !== act) g3p.parentNode.insertBefore(act, g3p.nextSibling); }
+    else if (act.parentNode === arch) rooms.parentNode.insertBefore(act, rooms);
     arch.hidden = !done;
     if (g3on) {
       // Game 3 is the game: Game 2's panel into its archive, the side rooms into a fold of their own

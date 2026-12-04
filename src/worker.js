@@ -2793,6 +2793,13 @@ export class Game extends DurableObject {
   hostActive(players) {
     const count = (sql, ...args) => new Map(this.sql.exec(sql, ...args).toArray().map((r) => [r.n, r.c]));
     const seen = new Map(this.sql.exec(`SELECT number, at FROM places`).toArray().map((r) => [r.number, r.at]));
+    // "last seen" is the latest sign of life anywhere: walking the estate, a message, a Heist move, a practice round
+    const bump = (n, at) => { if (at && at > (seen.get(n) || 0)) seen.set(n, at); };
+    for (const r of this.sql.exec(`SELECT from_n AS n, MAX(at) AS at FROM messages WHERE from_n != 0 GROUP BY from_n`).toArray()) bump(r.n, r.at);
+    const hz = this.heist();
+    for (const [n, list] of Object.entries(hz.picks || {})) for (const r of list) bump(Number(n), r.at);
+    for (const [n, p] of Object.entries(hz.pending || {})) bump(Number(n), p.at);
+    for (const [n, x] of Object.entries(this.heistPracticeAll())) bump(Number(n), x.last);
     const online = this.onlineNumbers();
     const whispers = count(`SELECT from_n AS n, COUNT(*) AS c FROM messages WHERE room = 'whisper' AND removed = 0 GROUP BY from_n`);
     const partners = count(`SELECT from_n AS n, COUNT(DISTINCT to_n) AS c FROM messages WHERE room = 'whisper' AND removed = 0 GROUP BY from_n`);

@@ -401,3 +401,28 @@ body.mz-open { overflow: hidden; }
 .g3-prlie { color: #ff9a8c !important; }
 .g3-prsafe { color: #7fdca3; } .g3-prout { color: #e58a7a; }
 .g3-prt tr.none td { opacity: .55; } .g3-prnone { font-style: italic; color: var(--muted); }
+
+/* who is around: most recently online first */
+.ac-group { display: flex; align-items: center; gap: 8px; margin: 16px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.ac-group:first-child { margin-top: 4px; }
+.ac-group span { padding: 2px 8px; border-radius: 999px; background: #ffffff12; color: #ddd; letter-spacing: 0; }
+.ac-group.g0 { color: #7fdca3; } .ac-group.g0 span { background: #1f4d36; color: #b8f5cf; }
+.ac-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(120px, auto) minmax(150px, auto); gap: 12px; align-items: center; padding: 9px 10px; border-radius: 8px; background: #ffffff06; margin-bottom: 4px; }
+.ac-row.on { background: #12261b; box-shadow: inset 3px 0 0 #7fdca3; }
+.ac-row.gone { opacity: .5; }
+.ac-face { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; border: 2px solid #333; }
+.ac-row.on .ac-face { border-color: #7fdca3; box-shadow: 0 0 0 3px #7fdca333; }
+.ac-face svg, .ac-face img { width: 100%; height: 100%; display: block; }
+.ac-who { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; min-width: 0; }
+.ac-who b { font-size: 18px; } .ac-who span { font-size: 15px; color: #ccc; }
+.ac-who em { font-style: normal; font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--tc); border: 1px solid var(--tc); border-radius: 999px; padding: 2px 7px; }
+.ac-when { text-align: right; } .ac-when b { display: block; font-size: 16px; } .ac-when b.ac-now { color: #7fdca3; }
+.ac-when small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.ac-heist { text-align: right; }
+.ac-tag { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; }
+.ac-tag.green { background: #1f4d36; color: #b8f5cf; } .ac-tag.amber { background: #4a3a12; color: #f7d98f; } .ac-tag.red { background: #5a2420; color: #ffd0c8; } .ac-tag.grey { background: #2a2a2a; color: #aaa; }
+@media (max-width: 640px) {
+  .ac-row { grid-template-columns: 36px minmax(0, 1fr) auto; }
+  .ac-heist { grid-column: 2 / -1; text-align: left; }
+  .ac-who b { font-size: 16px; } .ac-who span { font-size: 14px; }
+}
