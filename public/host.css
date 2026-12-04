@@ -387,3 +387,17 @@ body.mz-open { overflow: hidden; }
   .g3-bags { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary.g3 .st b { font-size: 18px; }
 }
+
+/* practice against bots */
+.g3-pr { margin-top: 18px; padding: 12px; border: 1px solid #ffffff1a; border-radius: 8px; background: #0b0b0b; }
+.g3-pr h3 { margin: 0 0 8px; font-size: 15px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+.g3-pr h3 small { margin-left: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.g3-prwrap { overflow-x: auto; }
+.g3-prt { min-width: 640px; }
+.g3-prt td { text-align: left; } .g3-prt td.num { text-align: center; font-size: 18px; }
+.g3-prsub { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); font-family: var(--sans, sans-serif); white-space: nowrap; }
+.g3-mix { display: flex; width: 120px; height: 10px; border-radius: 5px; overflow: hidden; background: #222; }
+.g3-mix i { display: block; height: 100%; }
+.g3-prlie { color: #ff9a8c !important; }
+.g3-prsafe { color: #7fdca3; } .g3-prout { color: #e58a7a; }
+.g3-prt tr.none td { opacity: .55; } .g3-prnone { font-style: italic; color: var(--muted); }

@@ -115,7 +115,7 @@
   if (PR) TEAMS.forEach((t, i) => { const k = t.nums.indexOf(PR.n); if (k >= 0) { choice.team = i; choice.slot = k; } });
   function newGame(ti, si) {
     const kinds = shuffle(["loyal", "loyal", "loyal", "hedger", "hedger", "hedger", "greedy", "greedy", "greedy", "gambler", "gambler"]);
-    S = { round: 1, phase: "pick", players: [], chat: [], cur: null, busy: false, end: null, step: 0 };
+    S = { round: 1, phase: "pick", players: [], chat: [], cur: null, busy: false, end: null, step: 0, gid: Math.random().toString(36).slice(2, 12) + Date.now().toString(36) };
     TEAMS.forEach((t, ti2) => t.nums.forEach((n, si2) => { const me = ti2 === ti && si2 === si;
       S.players.push({ ti: ti2, si: si2, n, me, type: me ? null : kinds.pop(), rounds: [], claims: [], gave: 0, pocket: 0, bonus: 0, kept: 0, coins: 0, wallet: 4 + Math.floor(rand() * 12), bribe: null, fate: "" }); }));
     S.me = S.players.find((p) => p.me);
@@ -180,6 +180,14 @@
     E.loser.fate = "broke";
     E.bribers.forEach((p) => { if (p !== E.loser) p.fate = "bribed"; });
     cashOut();
+    const me = S.me; // practice: tell the server how the game ended, for the GM's console
+    if (me) prLog({ kind: "end", game: S.gid, fate: me.fate, rank: E.order.indexOf(me.ti) + 1, gave: me.gave, pocket: me.pocket, coins: me.coins });
+  }
+  // Practice inside Dark Post reports each round and each finished game to the server, under the player's own login,
+  // so the Game Master can see who practises and how. Nothing is sent from the real game, and nothing comes back.
+  function prLog(body) {
+    if (!PR) return;
+    try { fetch("/api/heist/practice", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), keepalive: true }).catch(() => {}); } catch (e) {}
   }
   // whoever walks out turns what's left in their pocket into coins; the arrested and the left-behind get nothing
   function cashOut() {
@@ -389,6 +397,8 @@
     S.talked = true;
     if (c) { c.text = myText(c); S.me.claims.push(c); S.chat.push({ p: S.me, text: c.text, claim: c, round: S.round }); tone(700, 0.08, "sine", 0.03); }
     else S.me.claims.push(null);
+    const rd = S.me.rounds[S.me.rounds.length - 1];
+    if (rd) prLog({ kind: "round", game: S.gid, round: S.round, col: rd.col, found: rd.found, gave: rd.gave, claim: c ? { col: c.col, found: c.found, gave: c.gave } : null });
     panel();
   }
   function nextRound() {

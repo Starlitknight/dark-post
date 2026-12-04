@@ -475,6 +475,7 @@ export class Game extends DurableObject {
       if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
       if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
       if (path === "/api/heist/bribe" && method === "POST") return this.heistBribe(request);
+      if (path === "/api/heist/practice" && method === "POST") return this.heistPracticeLog(request);
       if (path === "/api/race/enter" && method === "POST") return this.raceEnter(request);
       if (path === "/api/race/step" && method === "POST") return this.raceStep(request);
       if (path === "/api/race/pull" && method === "POST") return this.racePull(request);
@@ -3563,6 +3564,41 @@ export class Game extends DurableObject {
     this.heistSave(h);
     return json({ ok: true, view: this.heistView(a.inv, h) });
   }
+  // Practice against bots runs in the player's browser and reports here, so the GM can see who practises and how they
+  // play: each round (vault, find, split, and whether what they told the crew was true) and each finished game.
+  // Only the GM's console shows it. Values are checked against the vaults, and each round of a game counts once.
+  async heistPracticeLog(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const b = await readJson(request), n = inv.number, gid = String(b.game || "");
+    if (!/^[a-z0-9]{6,32}$/.test(gid)) return json({ error: "Bad game." }, 400);
+    const int = (x) => Math.round(Number(x)), all = this.heistPracticeAll();
+    const me = all[n] || (all[n] = { games: 0, done: 0, rounds: 0, picks: { G: 0, B: 0, R: 0 }, found: 0, gave: 0, claims: 0, lies: 0, fates: {}, coins: 0, first: Date.now(), last: 0, seen: [], recent: [] });
+    const once = (key) => { if (me.seen.includes(key)) return false; me.seen.push(key); if (me.seen.length > 80) me.seen.splice(0, me.seen.length - 80); return true; };
+    if (b.kind === "round") {
+      const r = int(b.round), col = b.col, found = int(b.found), gave = int(b.gave), top = HEIST_VAULTS[col] ? Math.max(...HEIST_VAULTS[col]) : -1;
+      if (!(r >= 1 && r <= HEIST_ROUNDS) || top < 0 || !(found >= 0 && found <= top) || !(gave >= 0 && gave <= found)) return json({ error: "Bad round." }, 400);
+      if (!once(gid + ":" + r)) return json({ ok: true });
+      if (r === 1) me.games++;
+      me.rounds++; me.picks[col]++; me.found += found; me.gave += gave;
+      const c = b.claim;
+      if (c && typeof c === "object") { me.claims++; if (c.col !== col || int(c.found) !== found || int(c.gave) !== gave) me.lies++; }
+    } else if (b.kind === "end") {
+      const fate = String(b.fate || "");
+      if (!["away", "bribed", "arrested", "broke"].includes(fate)) return json({ error: "Bad end." }, 400);
+      if (!once(gid + ":end")) return json({ ok: true });
+      const cap = (x, m) => Math.max(0, Math.min(m, int(x) || 0)), rank = int(b.rank);
+      me.done++; me.fates[fate] = (me.fates[fate] || 0) + 1; me.coins += cap(b.coins, 60);
+      me.recent.unshift({ at: Date.now(), fate, rank: rank >= 1 && rank <= 4 ? rank : null, gave: cap(b.gave, 60), pocket: cap(b.pocket, 60), coins: cap(b.coins, 60) });
+      me.recent = me.recent.slice(0, 5);
+    } else return json({ error: "Bad report." }, 400);
+    me.last = Date.now();
+    this.set("heistPractice", JSON.stringify(all));
+    return json({ ok: true });
+  }
+  heistPracticeAll() {
+    try { const v = JSON.parse(this.get("heistPractice") || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
+  }
   // Close the round being played. A player who opened a vault but never split it keeps the whole find; a player who
   // opened nothing finds nothing.
   heistCloseRound(h) {
@@ -3674,7 +3710,8 @@ export class Game extends DurableObject {
       const caught = players.filter((p) => !p.gone && (p.team === t.order[2] || p.team === t.order[3])).map((p) => p.n);
       projection = { order: t.order, tied: t.tied, caught, greediest: caught.length ? this.heistPick(caught, pockets, true, coins).n : null };
     }
-    return { teams, status: h.status, round: h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, bonus: HEIST_BONUS, vaults: HEIST_VAULTS, startedAt: h.startedAt || null, roundAt: h.roundAt || null, bags: t.bags, players, projection, end: h.end || null };
+    return { teams, status: h.status, round: h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, bonus: HEIST_BONUS, vaults: HEIST_VAULTS, startedAt: h.startedAt || null, roundAt: h.roundAt || null, bags: t.bags, players, projection, end: h.end || null,
+      practice: Object.fromEntries(Object.entries(this.heistPracticeAll()).map(([k, v]) => [k, { ...v, seen: undefined }])) };
   }
   raceResult() { try { const v = JSON.parse(this.get("race_result", "null")); return v && v.endedAt && Array.isArray(v.rows) ? v : null; } catch (e) { return null; } }
 

@@ -922,6 +922,28 @@
         }).join("") + "</tbody></table></div>";
     }).join("") + "</div>";
 
+    // practice against bots: who has practised, how much, and how they play there (reported by each player's browser)
+    var PX = v.practice || {}, tOf = function (n) { for (var i = 0; i < v.teams.length; i++) if (v.teams[i].indexOf(n) >= 0) return i; return -1; };
+    var prRows = v.players.slice().sort(function (a, b) { return (((PX[b.n] || {}).rounds) || 0) - (((PX[a.n] || {}).rounds) || 0) || a.n - b.n; });
+    var practised = v.players.filter(function (p) { return PX[p.n] && PX[p.n].rounds; }), prGames = practised.reduce(function (t, p) { return t + PX[p.n].games; }, 0);
+    var pct = function (a, b) { return b ? Math.round((100 * a) / b) + "%" : "\u2013"; };
+    var prWho = function (p) { var ti = tOf(p.n); return '<td class="g3-who"><span class="g3-face' + (p.online ? " on" : "") + '">' + hface(p.n) + '</span><span><b>P' + p.n + '</b><small style="color:' + (G3_TEAM[ti] || "#999") + '">' + (ti >= 0 ? g3Team(ti) : "") + "</small></span></td>"; };
+    var practice = '<div class="g3-pr"><h3>Practice vs bots <small>' + practised.length + " of " + v.players.length + " have practised \u00b7 " + prGames + (prGames === 1 ? " game" : " games") + '</small></h3><div class="g3-prwrap"><table class="g3-t g3-prt"><thead><tr><th>Player</th><th>Games</th><th>Vaults picked</th><th>Into bag</th><th>Lied</th><th>Results</th><th>Last</th></tr></thead><tbody>' +
+      prRows.map(function (p) {
+        var x = PX[p.n];
+        if (!x || !x.rounds) return '<tr class="none">' + prWho(p) + '<td colspan="6" class="g3-prnone">Not yet</td></tr>';
+        var bar = '<span class="g3-mix">' + ["G", "B", "R"].map(function (c) { return x.picks[c] ? '<i style="flex:' + x.picks[c] + ";background:" + G3_VAULT[c][1] + '"></i>' : ""; }).join("") + "</span>";
+        var nums = ["G", "B", "R"].map(function (c) { return '<span style="color:' + G3_VAULT[c][1] + '">' + x.picks[c] + "</span>"; }).join(" \u00b7 ");
+        var safe = (x.fates.away || 0) + (x.fates.bribed || 0), out = (x.fates.arrested || 0) + (x.fates.broke || 0), open = x.games - x.done;
+        return "<tr>" + prWho(p) +
+          '<td class="num">' + x.done + (open > 0 ? '<small class="g3-prsub">+' + open + " unfinished</small>" : "") + "</td>" +
+          "<td>" + bar + '<small class="g3-prsub">' + nums + "</small></td>" +
+          '<td class="num g3b">' + pct(x.gave, x.found) + '<small class="g3-prsub">' + x.gave + " of " + x.found + "</small></td>" +
+          '<td class="num' + (x.lies ? " g3-prlie" : "") + '">' + x.lies + '<small class="g3-prsub">of ' + x.claims + " told</small></td>" +
+          "<td>" + (x.done ? '<span class="g3-prsafe">' + safe + " safe</span> \u00b7 " + '<span class="g3-prout">' + out + " out</span>" + (x.coins ? '<small class="g3-prsub">' + x.coins + " coins won</small>" : "") : "\u2013") + "</td>" +
+          '<td><small class="g3-prsub" style="margin:0">' + g3Ago(x.last) + "</small></td></tr>";
+      }).join("") + "</tbody></table></div></div>";
+
     // the vaults: how often each was opened, and what it gave, round by round
     var vstats = "";
     var all = []; v.players.forEach(function (p) { p.rounds.forEach(function (r, k) { if (r.col) all.push({ k: k, col: r.col, found: r.found, gave: r.gave }); }); });
@@ -943,7 +965,7 @@
     var times = '<p class="g3-small">' + [v.startedAt ? "Started " + htime(v.startedAt) : "", e && e.countedAt ? "Counted " + htime(e.countedAt) : "", e && e.settledAt ? "Paid out " + htime(e.settledAt) : ""].filter(Boolean).map(esc).join(" · ") +
       ' · <button type="button" class="link" data-g3="chats">Read the team chats</button> · <button type="button" class="link quiet" data-g3="reload">Refresh now</button></p>';
 
-    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + bags + times + crews + vstats + rules);
+    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + bags + times + crews + practice + vstats + rules);
     box.onclick = g3Click;
   }
   function g3Do(body, done) {
