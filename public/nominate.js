@@ -1,9 +1,9 @@
 // Dark Post · nominations, on the front page. Anyone can nominate anyone for the next season, themselves included:
-// a name, an email, one tap for why, and a seal. The letter is addressed to the Gamemaster. About ten seconds. Only the GM reads them.
+// a name, an email or IG handle, one tap for why, and a seal. The letter is addressed to the Gamemaster. About ten seconds. Only the GM reads them.
 window.DP_NOMINATE = (function () {
   var TAGS = [["brilliant", "Brilliant"], ["liar", "Lies beautifully"], ["winner", "Never loses"],
     ["reader", "Reads everyone"], ["chaos", "Pure chaos"], ["dangerous", "Dangerous"]];
-  var EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  var CONTACT = /^(?:[^\s@]+@[^\s@]+\.[^\s@]{2,}|@?[A-Za-z0-9._]{2,30})$/; // an email, or an Instagram handle with or without the @
   var st = { self: false, tag: "", busy: false, t0: 0 };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -28,8 +28,8 @@ window.DP_NOMINATE = (function () {
       '<p class="env-to"><span class="env-label">To</span><b>The GameMaster</b><i>The Crane Estate</i></p>' +
       '<label class="env-label" for="nm-name" id="nm-name-l">Their name</label>' +
       '<input class="env-in" id="nm-name" maxlength="40" autocomplete="off" placeholder="First and last name">' +
-      '<label class="env-label" for="nm-contact" id="nm-contact-l">Their email</label>' +
-      '<input class="env-in" id="nm-contact" type="email" maxlength="80" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="name@email.com">' +
+      '<label class="env-label" for="nm-contact" id="nm-contact-l">Their email or IG</label>' +
+      '<input class="env-in" id="nm-contact" maxlength="80" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="name@email.com or @handle">' +
       SEAL + "</div>" +
       '<p class="nom-q" id="nm-why-q">Why them?</p>' +
       '<div class="nom-tags" role="group" aria-labelledby="nm-why-q">' + TAGS.map(function (t) {
@@ -47,7 +47,7 @@ window.DP_NOMINATE = (function () {
     st.self = self;
     Array.prototype.forEach.call(box.querySelectorAll("[data-who]"), function (b) { var on = (b.getAttribute("data-who") === "self") === self; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
     q(box, "#nm-name-l").textContent = self ? "Your name" : "Their name";
-    q(box, "#nm-contact-l").textContent = self ? "Your email" : "Their email";
+    q(box, "#nm-contact-l").textContent = self ? "Your email or IG" : "Their email or IG";
     q(box, "#nm-why-q").textContent = self ? "Why you?" : "Why them?";
     q(box, "#nm-from").hidden = self;
     q(box, "#nm-err").textContent = "";
@@ -57,7 +57,8 @@ window.DP_NOMINATE = (function () {
     if (st.busy) return;
     var name = q(box, "#nm-name").value.trim(), contact = q(box, "#nm-contact").value.trim(), why = q(box, "#nm-why").value.trim(), err = q(box, "#nm-err");
     if (!name) { err.textContent = st.self ? "Your name?" : "Who are you nominating?"; return q(box, "#nm-name").focus(); }
-    if (!EMAIL.test(contact)) { err.textContent = st.self ? "Your email address?" : "Their email address?"; return q(box, "#nm-contact").focus(); }
+    if (!CONTACT.test(contact)) { err.textContent = st.self ? "Your email or IG handle?" : "Their email or IG handle?"; return q(box, "#nm-contact").focus(); }
+    if (contact.indexOf("@") < 0) contact = "@" + contact;
     if (!st.tag && !why) { err.textContent = (st.self ? "Why you?" : "Why them?") + " One tap is enough."; return; }
     st.busy = true;
     var btn = q(box, "#nm-send");

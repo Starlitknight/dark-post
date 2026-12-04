@@ -36,7 +36,7 @@ const SECURITY_HEADERS = {
 const MESSAGE_MAX = 600;
 // Nominations for the next season, from the front page: anyone can nominate anyone, themselves included.
 const NOMINATE_TAGS = ["brilliant", "liar", "winner", "reader", "chaos", "dangerous"];
-const NOMINATE_CONTACT = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/; // an email address
+const NOMINATE_CONTACT = /^(?:[^\s@]+@[^\s@]+\.[^\s@]{2,}|@?[A-Za-z0-9._]{2,30})$/; // an email, or an Instagram handle with or without the @
 const NOMINATE_PER_DAY = 10, NOMINATE_PER_HOUR = 300, NOMINATE_MAX = 10000;
 const LAST_WORDS_MAX = 80; // a player who is out leaves one line, shown over their head for the rest of the game
 const MESSAGE_GAP_MS = 700;
@@ -1312,10 +1312,12 @@ export class Game extends DurableObject {
     // a field no person can see, and a letter sealed faster than anyone can type: bots, thanked and forgotten
     if (clean(body.website, 50)) return json({ ok: true });
     if (Math.round(Number(body.secs) || 0) < 3) return json({ ok: true });
-    const name = clean(body.name, 40), contact = clean(body.contact, 80), why = clean(body.why, 120), fromName = clean(body.from, 40);
+    const name = clean(body.name, 40), why = clean(body.why, 120), fromName = clean(body.from, 40);
+    let contact = clean(body.contact, 80);
     const tag = NOMINATE_TAGS.includes(body.tag) ? body.tag : "", self = body.self === true ? 1 : 0;
     if (!name) return json({ error: self ? "Your name?" : "Who are you nominating?" }, 400);
-    if (!NOMINATE_CONTACT.test(contact)) return json({ error: "An email address, please." }, 400);
+    if (!NOMINATE_CONTACT.test(contact)) return json({ error: "An email or an IG handle, please." }, 400);
+    if (!contact.includes("@")) contact = "@" + contact; // a bare handle is stored as @handle
     if (!tag && !why) return json({ error: self ? "Why you? One tap is enough." : "Why them? One tap is enough." }, 400);
     const ip = (request.headers.get("CF-Connecting-IP") || "local").replace(/[^0-9A-Fa-f:.]/g, "").slice(0, 45) || "local";
     let salt = this.get("nominate_salt", "");

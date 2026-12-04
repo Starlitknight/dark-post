@@ -36,7 +36,7 @@ await p.type("#nm-name", "Maya"); await p.keyboard.press("Enter");
 ok("Enter goes to the address", await p.evaluate(() => document.activeElement.id === "nm-contact"));
 await p.type("#nm-contact", "maya@example");
 await p.click("#nm-send"); await sleep(200);
-ok("a bad address is caught", /their email address/i.test(await p.$eval("#nm-err", (el) => el.textContent)));
+ok("a bad address is caught", /their email or IG handle/i.test(await p.$eval("#nm-err", (el) => el.textContent)));
 await clear(p, "#nm-contact"); await p.type("#nm-contact", "maya" + run + "@example.com");
 await p.click("#nm-send"); await sleep(200);
 ok("a reason is asked for", /why them/i.test(await p.$eval("#nm-err", (el) => el.textContent)));
@@ -54,7 +54,7 @@ ok("Nominate someone else clears the letter", (await p.$eval("#nm-name", (el) =>
 
 // myself
 await p.click('[data-who="self"]'); await sleep(150);
-ok("Myself turns it around", /why you/i.test(await p.$eval("#nm-why-q", (el) => el.textContent)) && (await p.$eval("#nm-name-l", (el) => el.textContent)) === "Your name" && (await p.$eval("#nm-contact-l", (el) => el.textContent)) === "Your email" && await p.$eval("#nm-from", (el) => el.hidden));
+ok("Myself turns it around", /why you/i.test(await p.$eval("#nm-why-q", (el) => el.textContent)) && (await p.$eval("#nm-name-l", (el) => el.textContent)) === "Your name" && (await p.$eval("#nm-contact-l", (el) => el.textContent)) === "Your email or IG" && await p.$eval("#nm-from", (el) => el.hidden));
 ok("the letter is addressed to the GameMaster", /To\s*The GameMaster/i.test(await p.$eval(".env-to", (el) => el.innerText)));
 const t1 = Date.now();
 await p.type("#nm-name", "Sam"); await p.type("#nm-contact", "sam" + run + "@example.com"); await p.type("#nm-why", "I have never lost a game of Mafia. Not once.");
@@ -89,7 +89,10 @@ const good = { name: "Bot", contact: "bot@example.com", tag: "chaos", secs: 9 };
 let r = await post({ ...good, website: "x" }); ok("a bot that fills the hidden field is dropped", r.ok && (await noms()).length === list.length);
 r = await post({ ...good, secs: 1 }); ok("a letter sealed in a second is dropped", r.ok && (await noms()).length === list.length);
 r = await post({ ...good, tag: "sneaky" }); ok("a reason that was never offered, with no words, is refused", r.status === 400);
-r = await post({ ...good, contact: "@handle" }); ok("an @handle is not an email", r.status === 400);
+r = await post({ ...good, name: "Handle", contact: "ig" + run + ".k" }, "198.51.100.3");
+ok("an IG handle works, and a bare one is kept as @handle", r.ok && (await noms()).some((x) => x.name === "Handle" && x.contact === "@ig" + run + ".k"));
+r = await post({ ...good, contact: "not a handle!" }); ok("something that is neither is refused", r.status === 400);
+list = await noms();
 r = await post({ name: "Maya", contact: "MAYA" + run + "@example.com", tag: "winner", secs: 8 }, "198.51.100." + (10 + Number(run) % 200));
 list = await noms();
 ok("someone else nominating Maya counts twice", by("Maya") && list.filter((x) => x.contact.toLowerCase() === "maya" + run + "@example.com").every((x) => x.times === 2));
