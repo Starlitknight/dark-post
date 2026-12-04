@@ -1,5 +1,13 @@
 # Dark Post
 
+## Nominations on the front page, 4 Dec 2026
+
+- **The front page** now carries a letter anyone can send: "Who deserves a seat?", Someone else or Myself, a name, an email or @handle, one tap for why (Brilliant, Lies beautifully, Never loses, Reads everyone, Pure chaos, Dangerous) or a line in their own words, and, for someone else, the sender's name if they want. "Seal & send" stamps a wax seal on it. The word box for invited players sits under it, headed "Invited?" (`public/nominate.js`, `public/nominate.css`).
+- **The share link** is `/?nominate`: it opens the front page with the letter even for a player who is signed in on that phone (without it, players still walk straight into the game). A player who nominates is credited by their number, with nothing to fill in.
+- **The server** (`src/worker.js`): `POST /api/nominate` stores letters in `nominations` (the sender's address only as a salted hash). Bots are dropped quietly (a hidden field filled in, or sealed in under 3 seconds). One address can send ten a day, and the same person only once a day; at most 300 an hour and 10,000 in all.
+- **The console**: a Nominations panel under Reviews, with New / Shortlist / Passed / All, who nominated them (a player's number, a signed name, or themselves), "Nominated N times" when several people name the same contact, copy-the-contact, and Shortlist / Pass / Undo (`/api/host/nomination`). Only the host can read them.
+- Test: `tests/nominate_browser.mjs`.
+
 ## Game 3, The Heist, goes live, 3 Dec 2026
 
 - **The real game** is played at `/heist` (`public/heist.html`, `data-mode="live"`), drawn by the same code as practice (`tools/heist_practice/src_main.js`, built by `build.py` into `public/heist/vault.js`). Every find comes from the server (`/api/heist/open`, `/stash`, `/bribe`); "Tell your crew" posts into the real team chat; the page polls every 8 s and moves on by itself when the GM opens the next round. Before the count a player is only ever sent their own picks. Players who are not on a crew can watch the count. Practice is never switched on inside the live page.

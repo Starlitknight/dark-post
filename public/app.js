@@ -556,6 +556,8 @@
         return (
           '<section class="screen center word-door">' + ART.wordmark() +
           '<p class="caps">By invitation only.</p>' +
+          // anyone can nominate someone (or themselves) for the next season; invited players type their word below
+          (window.DP_NOMINATE ? window.DP_NOMINATE.html() + '<p class="or-line">Invited?</p>' : "") +
           '<div class="word-box"><label for="word">Enter your word</label>' +
           '<input type="text" id="word" maxlength="5" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="•••••" aria-describedby="word-note">' +
           '<button type="button" class="btn" id="word-go" data-act="claim">Enter</button>' +
@@ -563,6 +565,7 @@
         );
       },
       mount: function () {
+        if (window.DP_NOMINATE) window.DP_NOMINATE.mount($("nom"));
         var input = $("word");
         input.addEventListener("input", function () { input.value = input.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5); });
         input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); claimWord(); } });
@@ -6517,6 +6520,8 @@
 
   function start() {
     if (switching && !demo) { me = { state: "none" }; return render(); }
+    // ?nominate: the front page with its letter, even for a player who is signed in on this phone
+    if (query.has("nominate") && !demo) { me = { state: "none" }; render(); var nm = $("nom"); if (nm && nm.scrollIntoView) nm.scrollIntoView({ block: "start" }); return; }
     if (demo) {
       me = demo === "word" ? { state: "none" } : demoMake(demo); // ?demo=word starts the preview on the front page
       if (query.get("scene")) ui.scene = query.get("scene");

@@ -34,6 +34,10 @@ const SECURITY_HEADERS = {
   "Referrer-Policy": "no-referrer",
 };
 const MESSAGE_MAX = 600;
+// Nominations for the next season, from the front page: anyone can nominate anyone, themselves included.
+const NOMINATE_TAGS = ["brilliant", "liar", "winner", "reader", "chaos", "dangerous"];
+const NOMINATE_CONTACT = /^(?:[^\s@]+@[^\s@]+\.[^\s@]{2,}|@[A-Za-z0-9._]{2,30})$/;
+const NOMINATE_PER_DAY = 10, NOMINATE_PER_HOUR = 300, NOMINATE_MAX = 10000;
 const LAST_WORDS_MAX = 80; // a player who is out leaves one line, shown over their head for the rest of the game
 const MESSAGE_GAP_MS = 700;
 const AVATAR_LIMITS = { s: 6, h: 24, c: 9, g: 4, b: 5, m: 4, o: 9, t: 4, x: 9, e: 2, f: 2 };
@@ -186,6 +190,9 @@ export class Game extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, n INTEGER NOT NULL, day INTEGER NOT NULL, at INTEGER NOT NULL)`);
     // what players think of Dark Post: one review each (stars out of 5, and a message), which they can change
     this.sql.exec(`CREATE TABLE IF NOT EXISTS reviews (n INTEGER PRIMARY KEY, stars INTEGER NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, first INTEGER NOT NULL, edits INTEGER NOT NULL DEFAULT 0)`);
+    // nominations for next season, sent from the front page by anyone. Only the GM reads them. The sender's address is
+    // kept only as a salted hash, to stop one person flooding it; a player who nominates is known by their number.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS nominations (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, name TEXT NOT NULL, contact TEXT NOT NULL, tag TEXT NOT NULL DEFAULT '', why TEXT NOT NULL DEFAULT '', self INTEGER NOT NULL DEFAULT 0, from_name TEXT NOT NULL DEFAULT '', from_n INTEGER, who TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new')`);
     // The puzzle can be held: it then stays the same until the GM releases it, instead of changing at midnight.
     // Decided once, the first time this code runs. A game that already has players starts held, because the GM
     // asked on 24 Nov 2026 that the puzzle in play stays until he says so. A new game starts with the daily change.
@@ -488,6 +495,7 @@ export class Game extends DurableObject {
       if (path === "/api/night/reveal-seen" && method === "POST") return this.ladderRevealSeen(request);
 
       if (path === "/api/claim" && method === "POST") return this.claim(request, url);
+      if (path === "/api/nominate" && method === "POST") return this.nominate(request);
       if (path === "/api/commit" && method === "POST") return this.commit(request);
       if (path === "/api/host/login" && method === "POST") return this.hostLogin(request, url);
       if (path === "/api/host/logout" && method === "POST") return this.hostLogout(request, url);
@@ -495,6 +503,7 @@ export class Game extends DurableObject {
       if (path.startsWith("/api/host/")) {
         if (!this.hostAuthed(request)) return json({ error: "Sign in as host first." }, 401);
         if (path === "/api/host/invites" && method === "POST") return this.hostCreateInvites(request);
+        if (path === "/api/host/nomination" && method === "POST") return this.hostNominationMark(request);
         if (path === "/api/host/invite/update" && method === "POST") return this.hostUpdateInvite(request);
         if (path === "/api/host/invite/delete" && method === "POST") return this.hostDeleteInvite(request);
         if (path === "/api/host/invite/reset" && method === "POST") return this.hostResetInvite(request);
@@ -1294,6 +1303,53 @@ export class Game extends DurableObject {
     const now = Date.now();
     this.sql.exec(`INSERT INTO reviews (n, stars, body, at, first) VALUES (?, ?, ?, ?, ?) ON CONFLICT(n) DO UPDATE SET stars = excluded.stars, body = excluded.body, at = excluded.at, edits = edits + 1`, inv.number, stars, text, now, now);
     return json({ ok: true, review: { stars, body: text } });
+  }
+
+  // ---------- nominations: anyone, from the front page, for the next season ----------
+  async nominate(request) {
+    const body = await readJson(request);
+    const clean = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
+    // a field no person can see, and a letter sealed faster than anyone can type: bots, thanked and forgotten
+    if (clean(body.website, 50)) return json({ ok: true });
+    if (Math.round(Number(body.secs) || 0) < 3) return json({ ok: true });
+    const name = clean(body.name, 40), contact = clean(body.contact, 80), why = clean(body.why, 120), fromName = clean(body.from, 40);
+    const tag = NOMINATE_TAGS.includes(body.tag) ? body.tag : "", self = body.self === true ? 1 : 0;
+    if (!name) return json({ error: self ? "Your name?" : "Who is the letter for?" }, 400);
+    if (!NOMINATE_CONTACT.test(contact)) return json({ error: "An email, or an @handle." }, 400);
+    if (!tag && !why) return json({ error: self ? "Why you? One tap is enough." : "Why them? One tap is enough." }, 400);
+    const ip = (request.headers.get("CF-Connecting-IP") || "local").replace(/[^0-9A-Fa-f:.]/g, "").slice(0, 45) || "local";
+    let salt = this.get("nominate_salt", "");
+    if (!salt) { salt = crypto.randomUUID(); this.set("nominate_salt", salt); }
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salt + ip)));
+    const who = [...digest.slice(0, 12)].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const now = Date.now();
+    const today = this.sql.exec(`SELECT contact FROM nominations WHERE who = ? AND at > ?`, who, now - 86400000).toArray();
+    if (today.some((r) => r.contact.toLowerCase() === contact.toLowerCase())) return json({ ok: true, again: true });
+    if (today.length >= NOMINATE_PER_DAY) return json({ error: "That is plenty of letters for one day. Come back tomorrow." }, 429);
+    if (this.sql.exec(`SELECT COUNT(*) AS c FROM nominations WHERE at > ?`, now - 3600000).one().c >= NOMINATE_PER_HOUR ||
+        this.sql.exec(`SELECT COUNT(*) AS c FROM nominations`).one().c >= NOMINATE_MAX)
+      return json({ error: "The post is full for now. Try again later." }, 503);
+    // a player who nominates from their own phone is known by their number, with nothing to fill in
+    const seat = this.seat(request), fromN = seat && seat.status === "accepted" && seat.number != null ? seat.number : null;
+    this.sql.exec(`INSERT INTO nominations (at, name, contact, tag, why, self, from_name, from_n, who) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      now, name, contact, tag, why, self, self ? "" : fromName, fromN, who);
+    return json({ ok: true });
+  }
+
+  hostNominations() {
+    const rows = this.sql.exec(`SELECT n.id, n.at, n.name, n.contact, n.tag, n.why, n.self, n.from_name AS fromName, n.from_n AS fromN, n.status, i.name AS playerName FROM nominations n LEFT JOIN invites i ON i.number = n.from_n AND i.status = 'accepted' ORDER BY n.id DESC LIMIT 500`).toArray();
+    // the same person nominated more than once counts for something
+    const count = {};
+    rows.forEach((r) => { const k = r.contact.toLowerCase(); count[k] = (count[k] || 0) + 1; });
+    return rows.map((r) => ({ ...r, times: count[r.contact.toLowerCase()] }));
+  }
+
+  async hostNominationMark(request) {
+    const body = await readJson(request), id = Math.floor(Number(body.id)), status = String(body.status || "");
+    if (!["new", "shortlist", "pass"].includes(status)) return json({ error: "Unknown status." }, 400);
+    if (!this.sql.exec(`SELECT id FROM nominations WHERE id = ?`, id).toArray().length) return json({ error: "No such nomination." }, 404);
+    this.sql.exec(`UPDATE nominations SET status = ? WHERE id = ?`, status, id);
+    return json({ ok: true });
   }
 
   async noticesSeen(request) {
@@ -2880,6 +2936,7 @@ export class Game extends DurableObject {
       night: this.hostNightView(),
       active: this.hostActive(players),
       reviews: this.sql.exec(`SELECT n, stars, body, at, first, edits FROM reviews ORDER BY at DESC`).toArray(),
+      nominations: this.hostNominations(),
       treasury: this.hostTreasuryView(),
       traps: this.hostTrapsView(),
       maze: this.hostMazeView(),

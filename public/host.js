@@ -603,7 +603,7 @@
       g3on = !!(a.race && a.race.ended && a.heist);
       arrange(!!(a.night && a.night.game === "ladder" && a.night.status === "done"));
       if (g3on) g3Load();
-      drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawReviews(a.reviews); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
+      drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawReviews(a.reviews); drawNominations(a.nominations); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
       if (was !== g1done && !g1done) draw(); // the strip at the top goes back to the invitations
     }).catch(function () {});
   }
@@ -824,6 +824,52 @@
       return '<div class="rv-item"><span class="g3-face">' + hface(r.n) + '</span><div class="rv-body"><div class="rv-top"><b>' + esc(hwho(r.n)) + '</b><span class="rv-st">' + stars(r.stars) + '</span><small>' + esc(g3Ago(r.at)) + (r.edits ? " · changed " + r.edits + (r.edits === 1 ? " time" : " times") : "") + "</small></div>" +
         (r.body ? '<p class="rv-msg">' + esc(r.body).replace(/\n/g, "<br>") + "</p>" : '<p class="rv-msg none">No message</p>') + "</div></div>";
     }).join("");
+  }
+
+  // ----- nominations: who people want at the table next season -----
+  var nomFilter = "new", nomList = [];
+  var NOM_TAG = { brilliant: "Brilliant", liar: "Lies beautifully", winner: "Never loses", reader: "Reads everyone", chaos: "Pure chaos", dangerous: "Dangerous" };
+  function drawNominations(list) {
+    var box = $("noms-box");
+    if (!box || !list) return;
+    nomList = list;
+    if (!list.length) { box.innerHTML = '<p class="table-empty">No nominations yet. Anyone who opens the front page can send one.</p>'; return; }
+    var count = { all: list.length, new: 0, shortlist: 0, pass: 0 };
+    list.forEach(function (r) { count[r.status] = (count[r.status] || 0) + 1; });
+    var shown = list.filter(function (r) { return nomFilter === "all" || r.status === nomFilter; });
+    var tabs = [["new", "New"], ["shortlist", "Shortlist"], ["pass", "Passed"], ["all", "All"]].map(function (t) {
+      return '<button type="button" class="nm-tab' + (nomFilter === t[0] ? " on" : "") + '" data-nom-filter="' + t[0] + '">' + t[1] + " <b>" + (count[t[0]] || 0) + "</b></button>";
+    }).join("");
+    box.innerHTML = '<div class="nm-tabs">' + tabs + "</div>" + (shown.length ? shown.map(function (r) {
+      var by = r.self ? '<span class="nm-badge self">Nominated themselves</span>' :
+        '<span class="nm-by">Nominated by ' + (r.fromN ? "<b>Player " + r.fromN + (r.playerName ? " · " + esc(r.playerName) : "") + "</b>" + (r.fromName ? " (signed " + esc(r.fromName) + ")" : "") : r.fromName ? "<b>" + esc(r.fromName) + "</b>" : "someone who didn\u2019t sign") + "</span>";
+      return '<div class="nm-item s-' + r.status + '">' +
+        '<div class="nm-head"><b>' + esc(r.name) + '</b><button type="button" class="nm-contact" data-nom-copy="' + r.id + '" title="Copy">' + esc(r.contact) + "</button>" +
+        (r.times > 1 ? '<span class="nm-badge many">Nominated ' + r.times + " times</span>" : "") + "<small>" + esc(g3Ago(r.at)) + "</small></div>" +
+        '<div class="nm-line">' + by + "</div>" +
+        '<div class="nm-why">' + (r.tag ? '<span class="nm-tag">' + esc(NOM_TAG[r.tag] || r.tag) + "</span>" : "") + (r.why ? "<span>\u201C" + esc(r.why) + "\u201D</span>" : "") + "</div>" +
+        '<div class="nm-acts">' +
+        (r.status !== "shortlist" ? '<button type="button" class="btn small" data-nom-mark="' + r.id + '" data-to="shortlist">Shortlist</button>' : '<span class="nm-state good">Shortlisted</span>') +
+        (r.status !== "pass" ? '<button type="button" class="btn small ghost" data-nom-mark="' + r.id + '" data-to="pass">Pass</button>' : '<span class="nm-state">Passed</span>') +
+        (r.status !== "new" ? '<button type="button" class="link quiet" data-nom-mark="' + r.id + '" data-to="new">Undo</button>' : "") +
+        "</div></div>";
+    }).join("") : '<p class="table-empty">None here.</p>');
+    box.onclick = function (e) {
+      var f = e.target.closest("[data-nom-filter]");
+      if (f) { nomFilter = f.getAttribute("data-nom-filter"); return drawNominations(nomList); }
+      var c = e.target.closest("[data-nom-copy]");
+      if (c) {
+        var r = nomList.filter(function (x) { return x.id === Number(c.getAttribute("data-nom-copy")); })[0];
+        if (r && navigator.clipboard) navigator.clipboard.writeText(r.contact).then(function () { toast("Copied " + r.contact); }, function () { toast(r.contact); });
+        else if (r) toast(r.contact);
+        return;
+      }
+      var m = e.target.closest("[data-nom-mark]");
+      if (!m) return;
+      m.disabled = true;
+      api("POST", "/api/host/nomination", { id: Number(m.getAttribute("data-nom-mark")), status: m.getAttribute("data-to") })
+        .then(function () { return refresh(); }).catch(function (err) { m.disabled = false; toast(err.message); });
+    };
   }
 
   // ----- the clock tower (secret) -----
@@ -1061,6 +1107,7 @@
     var act = $("active-panel");
     if (g3on) { var g3p = $("g3-panel"); if (g3p.nextElementSibling !== act) g3p.parentNode.insertBefore(act, g3p.nextSibling); }
     var rv = $("reviews-panel"); if (rv && act.nextElementSibling !== rv) act.parentNode.insertBefore(rv, act.nextSibling);
+    var np = $("noms-panel"); if (np && rv && rv.nextElementSibling !== np) rv.parentNode.insertBefore(np, rv.nextSibling);
     else if (act.parentNode === arch) rooms.parentNode.insertBefore(act, rooms);
     arch.hidden = !done;
     if (g3on) {
