@@ -671,7 +671,7 @@
     if (!S.me) return headline("You are not playing The Heist", "You can watch the count when it comes", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a></div>`;
     if (v.status === "soon") return headline("The Heist begins soon", "Round 1 opens when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="${practiceHref()}">Practice vs bots</a><a class="vg-skip" href="/">Estate</a></div>`;
     if (v.status === "closed") return headline("All 3 rounds are done", "The count comes when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
-    return headline("Your 3 rounds are done", "The count comes when the Game Master says", "good") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
+    return headline("Your 3 rounds are done", "Results come when all players have submitted their choices", "good") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
   }
   function practiceHref() {
     const v = L.view; if (!v) return "/heist-practice.html";

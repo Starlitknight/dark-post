@@ -2107,7 +2107,7 @@
         now: hs.now,
         next: hs.next,
         at: timed ? nat : NaN,
-        count: timed ? span(nleft) : hz.status === "done" ? "" : "When the GM says",
+        count: timed ? span(nleft) : hz.status === "done" ? "" : hs.count || "When the GM says",
         todo: hall.out && !hz.out ? outLine(hall.out) : hs.line,
       };
     }
@@ -3259,7 +3259,7 @@
     if (h.status === "closed") return { now: "Game 3 · Rounds done", next: "The count", cta: "Go to The Heist",
       line: "All three rounds are done. The count comes when the Game Master says." };
     // rounds are self-paced: each player's next round opens as soon as they split the last one
-    if (h.done) return { now: "Game 3 · Your rounds are done", next: "The count", cta: "Go to The Heist", line: "Your three rounds are done. The count comes when the Game Master says." };
+    if (h.done) return { now: "Game 3 · Your rounds are done", next: "Results", count: "When everyone has played", cta: "Go to The Heist", line: "Your three rounds are done. Results come when all players have submitted their choices." };
     return { now: "Game 3 · Round " + r + " of " + R, next: r < R ? "Round " + (r + 1) : "The count", due: !h.done,
       cta: !h.opened ? "Play round " + r : !h.done ? "Split your loot" : "Go to The Heist",
       line: !h.opened ? "Round " + r + " of The Heist is open. Pick a vault." : !h.done ? "You opened a vault in round " + r + ". Split what you found." : "Round " + r + " is done. " + (r < R ? "Round " + (r + 1) : "The count") + " comes when the Game Master says." };
