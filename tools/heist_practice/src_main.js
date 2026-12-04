@@ -519,7 +519,7 @@
   // load the game's view (and, once, every player's disguise); then put the right screen up
   async function liveLoad(force) {
     try {
-      if (!L.looks) { const hall = await api("GET", "/api/hall"); L.looks = Object.fromEntries((hall.seats || []).filter((x) => x.avatar).map((x) => [x.number, x.avatar])); L.you = hall.you; }
+      if (!L.looks) { const hall = await api("GET", "/api/hall"); L.looks = Object.fromEntries((hall.seats || []).filter((x) => x.avatar).map((x) => [x.number, x.avatar])); L.you = hall.you; L.review = hall.review || null; }
       L.view = await api("GET", "/api/heist");
     } catch (e) {
       app.innerHTML = `<section class="vg-screen vg-home"><div class="vg-dock" style="grid-row:1/-1;justify-content:center;text-align:center"><div class="vg-headline"><h2>${e.http === 403 ? "Open Dark Post first" : "The Heist is not open"}</h2><p>${esc(e.message)}</p></div><a class="btn" href="/">Go to the estate</a></div></section>`;
@@ -561,6 +561,46 @@
     }
     S.end = { bags: e.bags, order: e.order, caught: e.caught.map(P), arrested, bribers, loser: done ? P(e.loser) : null, arrestBy: e.arrestBy, loserBy: e.loserBy, done, myBribe: e.myBribe, flips: [] };
   }
+  // "Enjoying Dark Post?": the same review the estate asks for, offered here the moment a player has played all three
+  // rounds. "Not now" waits two days (on either page); one review per player, which they can change from the menu.
+  const RV_WORDS = ["Tap a star", "Not for me", "It’s okay", "Good", "Really good", "Loving it"];
+  const RV_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>';
+  function rvLater() { try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.indexOf("dp_review_later_") === 0 && Date.now() < Number(localStorage.getItem(k) || 0)) return true; } } catch (e) {} return false; }
+  function reviewMaybe() {
+    if (!LIVE || L.review || L.asked || rvLater() || $("review")) return;
+    L.asked = true;
+    setTimeout(reviewOpen, 1600);
+  }
+  function reviewOpen() {
+    if ($("review")) return;
+    let pick = 0;
+    let gm = ""; try { gm = typeof AV !== "undefined" && AV.executor ? AV.executor() : ""; } catch (e) {}
+    const box = document.createElement("div"); box.id = "review"; box.className = "rv-back";
+    box.innerHTML = `<div class="rv-card" role="dialog" aria-modal="true" aria-labelledby="rv-h"><span class="rv-gm">${gm}</span><h2 id="rv-h">Enjoying Dark Post?</h2><p>Tell the Game Master how it’s going. Only they read it.</p>` +
+      `<div class="rv-stars" role="radiogroup" aria-label="Your rating, out of 5">${[1, 2, 3, 4, 5].map((k) => `<button type="button" class="rv-star" role="radio" aria-checked="false" aria-label="${k} ${k === 1 ? "star" : "stars"}" data-star="${k}">${RV_STAR}</button>`).join("")}</div>` +
+      `<b class="rv-word" id="rv-word" aria-live="polite"></b><textarea id="rv-text" maxlength="800" rows="3" placeholder="Anything you’d like to tell the GM? (optional)"></textarea>` +
+      `<div class="rv-row"><button type="button" class="btn" id="rv-send">Send</button><button type="button" class="btn ghost" id="rv-later">Not now</button></div></div>`;
+    document.body.appendChild(box);
+    const paint = () => { box.querySelectorAll(".rv-star").forEach((b) => { const k = +b.dataset.star; b.classList.toggle("on", k <= pick); b.setAttribute("aria-checked", k === pick ? "true" : "false"); }); box.querySelector("#rv-word").textContent = RV_WORDS[pick]; box.querySelector("#rv-send").disabled = !pick; };
+    const close = (later) => { if (later) { try { localStorage.setItem("dp_review_later_heist", String(Date.now() + 2 * 86400000)); } catch (e) {} } box.classList.add("out"); setTimeout(() => box.remove(), 250); };
+    box.addEventListener("click", async (e) => {
+      const st = e.target.closest("[data-star]");
+      if (st) { pick = +st.dataset.star; return paint(); }
+      if (e.target.closest("#rv-later") || e.target === box) return close(true);
+      if (e.target.closest("#rv-send") && pick) {
+        const btn = box.querySelector("#rv-send"); btn.disabled = true; btn.textContent = "Sending";
+        try {
+          const r = await api("POST", "/api/review", { stars: pick, text: box.querySelector("#rv-text").value });
+          L.review = r.review;
+          box.querySelector(".rv-card").innerHTML = `<span class="rv-gm">${gm}</span><h2>Thank you</h2><p>The Game Master reads every one.</p><div class="rv-stars done">${[1, 2, 3, 4, 5].map((k) => `<span class="rv-star${k <= pick ? " on" : ""}">${RV_STAR}</span>`).join("")}</div>`;
+          setTimeout(() => close(false), 2200);
+        } catch (err) { btn.disabled = false; btn.textContent = "Send"; toast(err.message); }
+      }
+    });
+    box.addEventListener("keydown", (e) => { if (e.key === "Escape") close(true); });
+    paint();
+    setTimeout(() => { const f = box.querySelector(".rv-star"); if (f) f.focus(); }, 60);
+  }
   function liveWaitHTML() {
     const v = L.view; if (!v) return "";
     const practice = `<a class="vg-skip" href="${practiceHref()}" id="vg-practice">Practice vs bots</a>`;
@@ -568,6 +608,7 @@
     if (!S.me) return headline("You are not playing The Heist", "You can watch the count when it comes", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a></div>`;
     if (v.status === "soon") return headline("The Heist begins soon", "Round 1 opens when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="${practiceHref()}">Practice vs bots</a><a class="vg-skip" href="/">Estate</a></div>`;
     if (v.status === "closed") return headline("All 3 rounds are done", "The count comes when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
+    reviewMaybe();
     return headline("Your 3 rounds are done", "Results come when all players have submitted their choices", "good") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
   }
   function practiceHref() {

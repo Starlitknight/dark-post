@@ -380,3 +380,26 @@
 #app .vg-tellrow.two .vg-st { width: 34px; height: 34px; flex: 0 0 34px; }
 #app .vg-tellrow.two .vg-step small { width: 38px; line-height: 1.1; }
 #app .vg-tellrow.two .vg-step + .vg-step { padding-left: 8px; border-left: 1px solid #ffffff1a; }
+
+/* the review card (same as the estate's), on The Heist page */
+.rv-back { position: fixed; inset: 0; z-index: 2000; display: grid; place-items: center; padding: 20px; background: #000b; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: rv-in .25s ease-out both; }
+.rv-back.out { opacity: 0; transition: opacity .25s; }
+.rv-card { width: min(380px, 100%); padding: 22px 20px 18px; border-radius: 16px; text-align: center; background: linear-gradient(180deg, #1d1a12, #0f0e0a); border: 1px solid #c9a24a88; box-shadow: 0 24px 60px #000c, inset 0 1px #ffffff12; animation: rv-pop .35s cubic-bezier(.2,1.4,.4,1) both; font-family: Manrope, sans-serif; }
+.rv-gm { display: block; width: 64px; height: 64px; margin: -54px auto 8px; border-radius: 50%; overflow: hidden; border: 3px solid #c9a24a; background: #0b0b0b; box-shadow: 0 8px 20px #000a; }
+.rv-gm svg { width: 100%; height: 100%; display: block; }
+.rv-card h2 { margin: 0; font: 400 30px/1.1 "Bodoni Moda", Georgia, serif; color: #f3d98f; }
+.rv-card p { margin: 8px 0 14px; font: 500 14px/1.4 Manrope, sans-serif; color: #cfcabb; }
+.rv-stars { display: flex; justify-content: center; gap: 6px; }
+.rv-star { width: 48px; height: 48px; padding: 4px; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.rv-star svg { width: 100%; height: 100%; fill: #3a3527; stroke: #6f5c2c; stroke-width: 1; transition: fill .15s, transform .15s; }
+.rv-star.on svg { fill: #f3c74a; stroke: #fff0b8; filter: drop-shadow(0 0 8px #f3c74a88); }
+.rv-star:active svg { transform: scale(.88); }
+.rv-stars.done .rv-star { width: 34px; height: 34px; }
+.rv-word { display: block; min-height: 18px; margin: 6px 0 12px; font: 700 12px/1.4 "Barlow Condensed", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: #c9a85a; }
+.rv-card textarea { width: 100%; box-sizing: border-box; resize: none; padding: 11px 12px; border-radius: 10px; border: 1px solid #ffffff24; background: #0a0a08; color: #f1ecdd; font: 500 15px/1.4 Manrope, sans-serif; }
+.rv-card textarea:focus { outline: none; border-color: #c9a24a; }
+.rv-row { display: flex; gap: 8px; margin-top: 14px; }
+.rv-row .btn { flex: 1; }
+.rv-row .btn[disabled] { opacity: .4; }
+@keyframes rv-in { from { opacity: 0; } }
+@keyframes rv-pop { from { transform: translateY(18px) scale(.96); opacity: 0; } }

@@ -3224,14 +3224,16 @@
     location.href = "/heist-practice.html?n=" + me.number + "&t=" + hz.teams.map(function (t) { return t.join("."); }).join("-");
   }
   // ---------- "Enjoying Dark Post?": a review for the Game Master ----------
-  // Offered once, after a player has spent a minute in the estate, and never over a game, a curtain or an open panel.
+  // Offered once, after a player has spent 15 seconds in the estate (or on The Heist page after their third round), and
+  // never over a game, a curtain or an open panel.
   // "Not now" waits two days. Always in the menu too. One review per player; sending again replaces it.
   var REVIEW_WORDS = ["Tap a star", "Not for me", "It’s okay", "Good", "Really good", "Loving it"];
   var reviewTimer = 0, reviewPick = 0;
   var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>';
   function reviewLaterKey() { return "dp_review_later_" + (token || "seat"); }
-  function reviewLater() { try { return Date.now() < Number(window.localStorage.getItem(reviewLaterKey()) || 0); } catch (e) { return false; } }
-  function reviewArm() { if (reviewTimer || demo || !hall || hall.review || reviewLater()) return; reviewTimer = setTimeout(reviewCheck, 60000); }
+  // "Not now" from either page (the estate or The Heist) counts: any later-mark still in the future
+  function reviewLater() { try { for (var i = 0; i < window.localStorage.length; i++) { var k = window.localStorage.key(i); if (k && k.indexOf("dp_review_later_") === 0 && Date.now() < Number(window.localStorage.getItem(k) || 0)) return true; } } catch (e) {} return false; }
+  function reviewArm() { if (reviewTimer || demo || !hall || hall.review || reviewLater()) return; reviewTimer = setTimeout(reviewCheck, 15000); }
   function reviewCheck() {
     reviewTimer = 0;
     if (!hall || hall.review || reviewLater() || $("review")) return;
