@@ -184,6 +184,8 @@ export class Game extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS puzzle_tries (number INTEGER NOT NULL, day INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, solved INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (number, day))`);
     // News every player is told about, shown behind the bell. So far: a player solved the day's puzzle.
     this.sql.exec(`CREATE TABLE IF NOT EXISTS notices (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, n INTEGER NOT NULL, day INTEGER NOT NULL, at INTEGER NOT NULL)`);
+    // what players think of Dark Post: one review each (stars out of 5, and a message), which they can change
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS reviews (n INTEGER PRIMARY KEY, stars INTEGER NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, first INTEGER NOT NULL, edits INTEGER NOT NULL DEFAULT 0)`);
     // The puzzle can be held: it then stays the same until the GM releases it, instead of changing at midnight.
     // Decided once, the first time this code runs. A game that already has players starts held, because the GM
     // asked on 24 Nov 2026 that the puzzle in play stays until he says so. A new game starts with the daily change.
@@ -438,6 +440,7 @@ export class Game extends DurableObject {
       if (path === "/api/puzzle" && method === "POST") return this.puzzleAnswer(request);
       if (path === "/api/puzzle/weigh" && method === "POST") return this.forgerWeigh(request);
       if (path === "/api/notices/seen" && method === "POST") return this.noticesSeen(request);
+      if (path === "/api/review" && method === "POST") return this.saveReview(request);
       if (path === "/api/bell/seen" && method === "POST") return this.bellSeen(request);
       if (path === "/api/heard" && method === "POST") return this.heardSave(request);
       if (path === "/api/clock/solve" && method === "POST") return this.clockSolve(request);
@@ -831,6 +834,7 @@ export class Game extends DurableObject {
       },
       notices: this.noticesFor(inv),
       noticeMark: mark("notices"),
+      review: this.sql.exec(`SELECT stars, body FROM reviews WHERE n = ?`, inv.number).toArray()[0] || null,
       // the bell's to-do rows this player has already seen: each is shown once, on any browser
       bellSeen: JSON.parse(this.get("bell_seen:" + inv.number, "[]")),
       // what this player has already been shown (the rules, the calls, the welcomes), on any browser
@@ -1279,6 +1283,17 @@ export class Game extends DurableObject {
       if (this.get("clock_solved:" + p.number, "")) solved.push(p.number);
     }
     return { found, solved };
+  }
+
+  // A player's review of Dark Post: 1 to 5 stars and an optional message. Sending again replaces it. Only the GM sees them.
+  async saveReview(request) {
+    const body = await readJson(request), inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const stars = Math.round(Number(body.stars)), text = String(body.text || "").replace(/\r/g, "").trim().slice(0, 800);
+    if (!(stars >= 1 && stars <= 5)) return json({ error: "Choose from one to five stars." }, 400);
+    const now = Date.now();
+    this.sql.exec(`INSERT INTO reviews (n, stars, body, at, first) VALUES (?, ?, ?, ?, ?) ON CONFLICT(n) DO UPDATE SET stars = excluded.stars, body = excluded.body, at = excluded.at, edits = edits + 1`, inv.number, stars, text, now, now);
+    return json({ ok: true, review: { stars, body: text } });
   }
 
   async noticesSeen(request) {
@@ -2864,6 +2879,7 @@ export class Game extends DurableObject {
       },
       night: this.hostNightView(),
       active: this.hostActive(players),
+      reviews: this.sql.exec(`SELECT n, stars, body, at, first, edits FROM reviews ORDER BY at DESC`).toArray(),
       treasury: this.hostTreasuryView(),
       traps: this.hostTrapsView(),
       maze: this.hostMazeView(),

@@ -311,6 +311,7 @@
   function loadHall() {
     return api("GET", "/api/hall").then(function (data) {
       hall = data;
+      reviewArm();
       // a player who has already played this game has had its rules, even if this browser has forgotten
       if (data.night && data.night.played) ["vb", "vbB", "table", "call"].forEach(function (k) { if (!heard(k + data.night.n)) markHeard(k + data.night.n); });
       // what this browser already knows, the game now remembers too, once
@@ -2593,6 +2594,7 @@
       '<div class="menu-grid">' +
       '<button type="button" class="menu-tile wide" data-act="go" data-scene="board"><span class="menu-icon">' + ICON.board + "</span><b>GM notices</b><small>" + (gmTotal ? plural(gmTotal, "notice", "notices") + ", old and new" : "Nothing posted yet") + "</small>" + badge(u.board) + "</button>" +
       items.join("") + '</div>' +
+      '<button type="button" class="menu-review" data-act="review"><span class="rv-mini">' + [1, 2, 3, 4, 5].map(function (k) { return '<i class="' + (hall.review && k <= hall.review.stars ? "on" : "") + '">' + STAR + "</i>"; }).join("") + "</span><b>" + (hall.review ? "Your review \u00b7 change it" : "Enjoying Dark Post? Leave a review") + "</b></button>" +
       '</div>';
   }
 
@@ -3221,6 +3223,67 @@
     try { sessionStorage.setItem("dpHeistPractice", JSON.stringify({ n: me.number, teams: hz.teams, avatar: me.avatar || null })); } catch (e) {}
     location.href = "/heist-practice.html?n=" + me.number + "&t=" + hz.teams.map(function (t) { return t.join("."); }).join("-");
   }
+  // ---------- "Enjoying Dark Post?": a review for the Game Master ----------
+  // Offered once, after a player has spent a minute in the estate, and never over a game, a curtain or an open panel.
+  // "Not now" waits two days. Always in the menu too. One review per player; sending again replaces it.
+  var REVIEW_WORDS = ["Tap a star", "Not for me", "It’s okay", "Good", "Really good", "Loving it"];
+  var reviewTimer = 0, reviewPick = 0;
+  var STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.5l-5.9 3.1 1.2-6.5L2.5 9.5l6.6-.9z"/></svg>';
+  function reviewLaterKey() { return "dp_review_later_" + (token || "seat"); }
+  function reviewLater() { try { return Date.now() < Number(window.localStorage.getItem(reviewLaterKey()) || 0); } catch (e) { return false; } }
+  function reviewArm() { if (reviewTimer || demo || !hall || hall.review || reviewLater()) return; reviewTimer = setTimeout(reviewCheck, 60000); }
+  function reviewCheck() {
+    reviewTimer = 0;
+    if (!hall || hall.review || reviewLater() || $("review")) return;
+    // busy: away from the estate, in a curtain, with the menu or bell open, or the tab hidden (an attendant's line is not busy)
+    var busy = !stage || $("app").dataset.scene !== "hall" || mega || document.hidden || ($("menu") && !$("menu").hidden);
+    if (busy) { reviewTimer = setTimeout(reviewCheck, 30000); return; }
+    reviewOpen();
+  }
+  function reviewOpen() {
+    if ($("review")) return;
+    if ($("menu") && !$("menu").hidden) setMenu(false);
+    var had = hall && hall.review;
+    reviewPick = had ? had.stars : 0;
+    var box = document.createElement("div");
+    box.id = "review"; box.className = "rv-back";
+    box.innerHTML = '<div class="rv-card" role="dialog" aria-modal="true" aria-labelledby="rv-h">' +
+      '<span class="rv-gm">' + AV.executor() + "</span>" +
+      '<h2 id="rv-h">' + (had ? "Your review" : "Enjoying Dark Post?") + "</h2>" +
+      "<p>" + (had ? "Change it whenever you like. Only the Game Master reads it." : "Tell the Game Master how it’s going. Only they read it.") + "</p>" +
+      '<div class="rv-stars" role="radiogroup" aria-label="Your rating, out of 5">' + [1, 2, 3, 4, 5].map(function (k) { return '<button type="button" class="rv-star" role="radio" aria-checked="false" aria-label="' + k + (k === 1 ? " star" : " stars") + '" data-star="' + k + '">' + STAR + "</button>"; }).join("") + "</div>" +
+      '<b class="rv-word" id="rv-word" aria-live="polite"></b>' +
+      '<textarea id="rv-text" maxlength="800" rows="3" placeholder="Anything you’d like to tell the GM? (optional)"></textarea>' +
+      '<div class="rv-row"><button type="button" class="btn" id="rv-send">Send</button><button type="button" class="btn ghost" id="rv-later">' + (had ? "Close" : "Not now") + "</button></div></div>";
+    $("app").appendChild(box);
+    if (had) box.querySelector("#rv-text").value = had.body || "";
+    function paint() {
+      [].forEach.call(box.querySelectorAll(".rv-star"), function (b) { var k = +b.getAttribute("data-star"); b.classList.toggle("on", k <= reviewPick); b.setAttribute("aria-checked", k === reviewPick ? "true" : "false"); });
+      box.querySelector("#rv-word").textContent = REVIEW_WORDS[reviewPick];
+      box.querySelector("#rv-send").disabled = !reviewPick;
+    }
+    function close(later) {
+      if (later && !(hall && hall.review)) { try { window.localStorage.setItem(reviewLaterKey(), String(Date.now() + 2 * 86400000)); } catch (e) {} }
+      box.classList.add("out"); setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 250);
+    }
+    box.addEventListener("click", function (e) {
+      var st = e.target.closest("[data-star]");
+      if (st) { reviewPick = +st.getAttribute("data-star"); paint(); return; }
+      if (e.target.closest("#rv-later") || e.target === box) return close(true);
+      if (e.target.closest("#rv-send") && reviewPick) {
+        var btn = box.querySelector("#rv-send"); btn.disabled = true; btn.textContent = "Sending";
+        api("POST", "/api/review", { stars: reviewPick, text: box.querySelector("#rv-text").value }).then(function (r) {
+          if (hall) hall.review = r.review;
+          box.querySelector(".rv-card").innerHTML = '<span class="rv-gm">' + AV.executor() + '</span><h2>Thank you</h2><p>The Game Master reads every one.</p><div class="rv-stars done">' + [1, 2, 3, 4, 5].map(function (k) { return '<span class="rv-star' + (k <= reviewPick ? " on" : "") + '">' + STAR + "</span>"; }).join("") + "</div>";
+          setTimeout(function () { close(false); }, 2200);
+        }).catch(function (err) { btn.disabled = false; btn.textContent = "Send"; toast(err.message); });
+      }
+    });
+    box.addEventListener("keydown", function (e) { if (e.key === "Escape") close(true); });
+    paint();
+    setTimeout(function () { var f = box.querySelector(".rv-star"); if (f) f.focus(); }, 60);
+  }
+
   // ---------- Game 3, The Heist, in the estate ----------
   // The game is played on its own page. The estate points the way: the arena attendant, the Current/Next ribbon,
   // the menu, the bell, and the chip by the messages button with the player's own bag and pocket.
@@ -3260,7 +3323,7 @@
       line: "All three rounds are done. The count comes when the Game Master says." };
     // rounds are self-paced: each player's next round opens as soon as they split the last one
     if (h.done) return { now: "Game 3 · Your rounds are done", next: "Results", count: "When everyone has played", cta: "Go to The Heist", line: "Your three rounds are done. Results come when all players have submitted their choices." };
-    return { now: "Game 3 · Round " + r + " of " + R, next: r < R ? "Round " + (r + 1) : "The count", due: !h.done,
+    return { now: "Game 3 · Round " + r + " of " + R, next: r < R ? "Round " + (r + 1) : "Results", count: r < R ? "Straight after" : "When everyone has played", due: !h.done,
       cta: !h.opened ? "Play round " + r : !h.done ? "Split your loot" : "Go to The Heist",
       line: !h.opened ? "Round " + r + " of The Heist is open. Pick a vault." : !h.done ? "You opened a vault in round " + r + ". Split what you found." : "Round " + r + " is done. " + (r < R ? "Round " + (r + 1) : "The count") + " comes when the Game Master says." };
   }
@@ -5905,6 +5968,7 @@
     else if (name === "heistPractice") heistPractice();
     else if (name === "heistGo") heistGo();
     else if (name === "heistWalk") heistWalk();
+    else if (name === "review") reviewOpen();
     else if (name === "heistIntro") heistIntroPlay();
     else if (name === "introNext") { ui.intro = 1; if (stage) drawTalk(stage.room); }
     else if (name === "introRules") { ui.vbBack = "hall"; go("vbrief"); }

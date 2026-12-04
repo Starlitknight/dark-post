@@ -603,7 +603,7 @@
       g3on = !!(a.race && a.race.ended && a.heist);
       arrange(!!(a.night && a.night.game === "ladder" && a.night.status === "done"));
       if (g3on) g3Load();
-      drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
+      drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawReviews(a.reviews); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
       if (was !== g1done && !g1done) draw(); // the strip at the top goes back to the invitations
     }).catch(function () {});
   }
@@ -806,6 +806,24 @@
         '<div class="ac-heist">' + heist(p.n) + "</div></div>";
     });
     box.innerHTML = html;
+  }
+
+  // ----- reviews: what players think of Dark Post -----
+  function drawReviews(list) {
+    var box = $("reviews-box");
+    if (!box || !list) return;
+    if (!list.length) { box.innerHTML = '<p class="table-empty">No reviews yet. Players are asked once, after a minute in the estate, and can leave one from the menu any time.</p>'; return; }
+    var star = function (k, on) { return '<i class="rvs' + (on ? " on" : "") + '">★</i>'; };
+    var stars = function (n) { var o = ""; for (var k = 1; k <= 5; k++) o += star(k, k <= n); return o; };
+    var avg = list.reduce(function (t, r) { return t + r.stars; }, 0) / list.length, by = [0, 0, 0, 0, 0, 0];
+    list.forEach(function (r) { by[r.stars]++; });
+    var top = Math.max.apply(null, by);
+    var head = '<div class="rv-sum"><div class="rv-avg"><b>' + avg.toFixed(1) + "</b><span>" + stars(Math.round(avg)) + "</span><small>" + list.length + (list.length === 1 ? " review" : " reviews") + "</small></div>" +
+      '<div class="rv-dist">' + [5, 4, 3, 2, 1].map(function (k) { return '<div><span>' + k + " ★</span><i><em style=\"width:" + (top ? Math.round((100 * by[k]) / top) : 0) + '%"></em></i><b>' + by[k] + "</b></div>"; }).join("") + "</div></div>";
+    box.innerHTML = head + list.map(function (r) {
+      return '<div class="rv-item"><span class="g3-face">' + hface(r.n) + '</span><div class="rv-body"><div class="rv-top"><b>' + esc(hwho(r.n)) + '</b><span class="rv-st">' + stars(r.stars) + '</span><small>' + esc(g3Ago(r.at)) + (r.edits ? " · changed " + r.edits + (r.edits === 1 ? " time" : " times") : "") + "</small></div>" +
+        (r.body ? '<p class="rv-msg">' + esc(r.body).replace(/\n/g, "<br>") + "</p>" : '<p class="rv-msg none">No message</p>') + "</div></div>";
+    }).join("");
   }
 
   // ----- the clock tower (secret) -----
@@ -1042,6 +1060,7 @@
     // who is around is never archived: under The Heist while it is on
     var act = $("active-panel");
     if (g3on) { var g3p = $("g3-panel"); if (g3p.nextElementSibling !== act) g3p.parentNode.insertBefore(act, g3p.nextSibling); }
+    var rv = $("reviews-panel"); if (rv && act.nextElementSibling !== rv) act.parentNode.insertBefore(rv, act.nextSibling);
     else if (act.parentNode === arch) rooms.parentNode.insertBefore(act, rooms);
     arch.hidden = !done;
     if (g3on) {
