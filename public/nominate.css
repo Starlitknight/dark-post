@@ -19,6 +19,10 @@
 #app .env-postage { position: absolute; z-index: 1; top: 10px; right: 12px; width: 46px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #1f2529; box-shadow: 0 0 0 3px #EFE6D0, 0 0 0 4.5px #bfae86; transform: rotate(4deg); }
 #app .env-postage b { font-family: var(--serif); font-weight: 700; font-size: 18px; line-height: 1; color: var(--gold-hi); }
 #app .env-postage i { margin-top: 3px; font-style: normal; font-family: var(--label); font-weight: 700; font-size: 8.5px; letter-spacing: .16em; text-transform: uppercase; color: #c9a24a; }
+#app .env-to { display: flex; flex-direction: column; margin: 0 0 6px; padding-bottom: 10px; border-bottom: 1.5px dashed #c6b48b; }
+#app .env-to .env-label { margin-top: 0; }
+#app .env-to b { margin-top: 2px; font-family: var(--serif); font-weight: 700; font-size: 24px; line-height: 1.1; color: #2A2420; }
+#app .env-to i { font-style: normal; font-family: var(--typed); font-size: 14px; color: #7a6a4f; }
 #app .env-label { display: block; margin-top: 8px; font-family: var(--label); font-weight: 700; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: #8A6A2F; }
 #app .env-in { width: 100%; padding: 6px 2px 8px; background: transparent; border: 0; border-bottom: 1.5px solid #b8a57c; border-radius: 0; color: #2A2420; font-family: var(--typed); font-weight: 700; font-size: 20px; }
 #app .env-in::placeholder { color: #ab9d7f; font-weight: 400; }
@@ -38,7 +42,7 @@
 #app .nom-line:focus { outline: none; border-color: #ebd19a; }
 #app .nom-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 #app .nom-err { min-height: 0; margin: 10px 0 0; font-size: 14px; color: #ff8a7a; text-align: center; }
-#app .nom-btn { margin-top: 14px; width: 100%; }
+#app .nom-btn { margin-top: 14px; width: 100%; font-size: 14px; letter-spacing: .1em; }
 
 /* sealed */
 #app .nom-card.sealed .nom-q, #app .nom-card.sealed .nom-tags, #app .nom-card.sealed .nom-line, #app .nom-card.sealed .nom-err, #app .nom-card.sealed #nm-send, #app .nom-card.sealed .nom-who { display: none; }
