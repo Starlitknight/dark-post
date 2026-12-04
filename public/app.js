@@ -2389,6 +2389,7 @@
     if (x.kind === "tsolved") return "Player " + x.n + " solved your puzzle. Your letter is waiting";
     if (x.kind === "topen") return "Player " + x.n + " opened the treasury: 5 coins for everyone";
     if (x.kind === "newpz") return "A new puzzle has started. Visit the puzzle room";
+    if (x.kind === "heistfree") return "Rounds 2 and 3 of The Heist are open now. Play them right away";
     if (x.kind === "betwon") return "Your bet on Player " + x.n + " won: +2 coins";
     if (x.kind === "betlost") return "Your bet on Player " + x.n + " lost";
     if (x.kind === "betlevel") return "The duel you bet on was level: your coin is back";
@@ -2399,7 +2400,7 @@
   function noticeLive(x) { return x.kind !== "wait" || (hall.night && hall.night.status === "open" && !hall.night.opened); }
   // Game 1's news (duels, players waiting on cards, bets on duels) is retired once The Heist is on
   function noticeOld(x) { return heistOn() && /^(duel|wait|bet)/.test(x.kind); }
-  function noticeMine(x) { return !noticeOld(x) && (x.kind === "solved" || (x.kind === "duel" && x.mine) || (x.kind === "wait" && noticeLive(x)) || /^bet(won|lost|level)$/.test(x.kind) || x.kind === "tsolved" || x.kind === "topen" || x.kind === "newpz"); }
+  function noticeMine(x) { return !noticeOld(x) && (x.kind === "solved" || (x.kind === "duel" && x.mine) || (x.kind === "wait" && noticeLive(x)) || /^bet(won|lost|level)$/.test(x.kind) || x.kind === "tsolved" || x.kind === "topen" || x.kind === "newpz" || (x.kind === "heistfree" && heistIn() && !hall.out)); }
 
   function bellHTML() {
     var todo = todoList(), fresh = stage.bellMark || 0;
@@ -2411,8 +2412,9 @@
     });
     // news is shown once: whatever was new when the bell was opened, and gone the next time
     var news = (hall.notices || []).filter(function (x) { return x.id > fresh && noticeLive(x) && !noticeOld(x); }).map(function (x) {
-      var inner = '<span class="bell-face">' + (x.kind === "newpz" ? AV.executor() : faceHTML(x.n)) + '</span><span class="bell-text"><b>' + esc(noticeLine(x)) + "</b><small>" + esc(stamp(x.at, x.today)) + "</small></span>";
+      var inner = '<span class="bell-face">' + (x.kind === "newpz" || x.kind === "heistfree" ? AV.executor() : faceHTML(x.n)) + '</span><span class="bell-text"><b>' + esc(noticeLine(x)) + "</b><small>" + esc(stamp(x.at, x.today)) + "</small></span>";
       if (x.kind === "newpz") return '<button type="button" class="bell-row news fresh" data-act="go" data-scene="puzzle">' + inner + "<em>Go</em></button>";
+      if (x.kind === "heistfree") return '<button type="button" class="bell-row news fresh" data-act="heistWalk">' + inner + "<em>Go</em></button>";
       // a duel of mine: the row opens the table, where both cards are shown
       if (x.kind === "duel" && x.mine) return '<button type="button" class="bell-row news fresh" data-act="go" data-scene="arena">' + inner + "<em>See</em></button>";
       return '<div class="bell-row news' + (x.id > fresh ? " fresh" : "") + '">' + inner + (x.id > fresh ? '<i class="bell-new">New</i>' : "") + "</div>";
@@ -2521,13 +2523,14 @@
       return;
     }
     var fresh = list.filter(function (x) { return x.id > noteSeen && x.kind === "solved" && x.today; });
-    var tnews = list.filter(function (x) { return x.id > noteSeen && (x.kind === "topen" || x.kind === "tsolved" || x.kind === "thelp" || x.kind === "newpz"); });
+    var tnews = list.filter(function (x) { return x.id > noteSeen && (x.kind === "topen" || x.kind === "tsolved" || x.kind === "thelp" || x.kind === "newpz" || (x.kind === "heistfree" && heistIn() && !hall.out)); });
     if (tnews.length && stage && $("note")) {
       var tn = tnews[0], elT = $("note");
       noteSeen = top;
       if ($("onair")) $("onair").hidden = true;
-      elT.innerHTML = '<span class="onair-face">' + (tn.kind === "newpz" ? AV.executor() : faceHTML(tn.n)) + '</span><span class="onair-text"><i>' + (tn.kind === "newpz" ? "New puzzle" : "The treasury") + "</i><b>" + esc(noticeLine(tn)) + ".</b><small>" + (tn.kind === "thelp" ? "Tap to help them." : tn.kind === "newpz" ? "Tap to go there." : "Tap to see.") + "</small></span>";
-      elT.setAttribute("data-to", "puzzle");
+      var hf = tn.kind === "heistfree";
+      elT.innerHTML = '<span class="onair-face">' + (tn.kind === "newpz" || hf ? AV.executor() : faceHTML(tn.n)) + '</span><span class="onair-text"><i>' + (hf ? "The Heist" : tn.kind === "newpz" ? "New puzzle" : "The treasury") + "</i><b>" + esc(noticeLine(tn)) + ".</b><small>" + (tn.kind === "thelp" ? "Tap to help them." : tn.kind === "newpz" || hf ? "Tap to go there." : "Tap to see.") + "</small></span>";
+      elT.setAttribute("data-to", hf ? "heist" : "puzzle");
       elT.hidden = false; elT.classList.remove("on"); void elT.offsetWidth; elT.classList.add("on");
       clearTimeout(noteTimer);
       noteTimer = setTimeout(function () { var x = $("note"); if (x) x.hidden = true; }, 9000);
@@ -3255,6 +3258,8 @@
       line: "The Heist begins soon. Round 1 opens when the Game Master says. Practice against bots while you wait." };
     if (h.status === "closed") return { now: "Game 3 · Rounds done", next: "The count", cta: "Go to The Heist",
       line: "All three rounds are done. The count comes when the Game Master says." };
+    // rounds are self-paced: each player's next round opens as soon as they split the last one
+    if (h.done) return { now: "Game 3 · Your rounds are done", next: "The count", cta: "Go to The Heist", line: "Your three rounds are done. The count comes when the Game Master says." };
     return { now: "Game 3 · Round " + r + " of " + R, next: r < R ? "Round " + (r + 1) : "The count", due: !h.done,
       cta: !h.opened ? "Play round " + r : !h.done ? "Split your loot" : "Go to The Heist",
       line: !h.opened ? "Round " + r + " of The Heist is open. Pick a vault." : !h.done ? "You opened a vault in round " + r + ". Split what you found." : "Round " + r + " is done. " + (r < R ? "Round " + (r + 1) : "The count") + " comes when the Game Master says." };
@@ -5988,6 +5993,7 @@
       else if (to === "whispers") go("whispers");
       else if (to === "team") go("team");
       else if (to === "puzzle") { readNotices(true); toast("Walk to the puzzle room. The treasury is there."); }
+      else if (to === "heist") { readNotices(true); heistWalk(); }
       else setMenu(true, "bell");
     }
     else if (name === "menuClose") setMenu(false);

@@ -568,7 +568,7 @@
     if (!S.me) return headline("You are not playing The Heist", "You can watch the count when it comes", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a></div>`;
     if (v.status === "soon") return headline("The Heist begins soon", "Round 1 opens when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="${practiceHref()}">Practice vs bots</a><a class="vg-skip" href="/">Estate</a></div>`;
     if (v.status === "closed") return headline("All 3 rounds are done", "The count comes when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
-    return headline(`Round ${v.round} done`, v.round < ROUNDS ? `Round ${v.round + 1} opens when the Game Master says` : "The count comes when the Game Master says", "good") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
+    return headline("Your 3 rounds are done", "The count comes when the Game Master says", "good") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
   }
   function practiceHref() {
     const v = L.view; if (!v) return "/heist-practice.html";
@@ -579,6 +579,7 @@
   async function liveSay(c) {
     if (c) { try { await api("POST", "/api/messages", { room: "team", body: myText(c) }); tone(700, 0.08, "sine", 0.03); } catch (e) { return toast(e.message); } }
     sessionSet(toldKey(), "1"); S.talked = true; S.phase = "wait"; panel(); liveChat();
+    L.view = null; liveLoad(true); // rounds are self-paced: the next one opens at once
   }
   async function liveChat() {
     if (!S || !S.me) return;
@@ -597,7 +598,8 @@
       const v = await api("GET", "/api/heist"), sig = [v.status, v.round, v.me && v.me.opened, v.me && v.me.done, v.end && v.end.paidBribes].join("|"), was = [L.view.status, L.view.round, L.view.me && L.view.me.opened, L.view.me && L.view.me.done, L.view.end && L.view.end.paidBribes].join("|");
       if (sig === was) return;
       L.view = v;
-      if (screen === "play" && (S.phase === "wait" || (S.phase === "talk" && S.talked) || v.round !== S.round)) { liveBuild(v); renderPlay(); }
+      // never while they are telling their crew about the round they just played
+      if (screen === "play" && !(S.phase === "talk" && !S.talked) && !S.confirm && (S.phase === "wait" || (S.phase === "talk" && S.talked) || v.round !== S.round)) { liveBuild(v); renderPlay(); }
       else if (screen === "count" && v.status === "done" && !S.end.done) { liveBuild(v); }
     } catch (e) {}
   }

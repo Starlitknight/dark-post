@@ -789,7 +789,7 @@
       var p = hp[n]; if (!v || !p) return "";
       if (p.gone) return '<span class="ac-tag grey">Out</span>';
       var e = v.end;
-      if (v.status === "open") return p.rounds.length >= v.round ? '<span class="ac-tag green">Played round ' + v.round + "</span>" : p.pending ? '<span class="ac-tag amber">Opened, not split</span>' : '<span class="ac-tag red">Round ' + v.round + " not played</span>";
+      if (v.status === "open") return p.pending ? '<span class="ac-tag amber">Round ' + (p.rounds.length + 1) + ": opened, not split</span>" : p.rounds.length >= v.rounds ? '<span class="ac-tag green">All 3 played</span>' : '<span class="ac-tag ' + (p.rounds.length ? "amber" : "red") + '">Played ' + p.rounds.length + " of 3</span>";
       if (v.status === "bribe" && e) { if (e.arrested === n) return '<span class="ac-tag grey">Arrested</span>'; if (e.bribers.indexOf(n) >= 0) return e.bribes[n] == null ? '<span class="ac-tag amber">Bribe not paid</span>' : '<span class="ac-tag green">Bribe paid</span>'; return '<span class="ac-tag green">Escaped</span>'; }
       if (v.status === "done" && e) return e.arrested === n ? '<span class="ac-tag grey">Arrested</span>' : e.loser === n ? '<span class="ac-tag grey">Eliminated</span>' : "";
       return "";
@@ -851,7 +851,7 @@
   function g3Dot(col) { return col ? '<i class="g3-dot" style="--vc:' + G3_VAULT[col][1] + '" title="' + G3_VAULT[col][0] + '"></i>' : '<i class="g3-dot none"></i>'; }
   // one round of one player, as a cell: the vault, what they found, and how it was split
   function g3Cell(v, p, k) {
-    var r = p.rounds[k], cur = v.status === "open" && v.round === k + 1;
+    var r = p.rounds[k], cur = v.status === "open" && k === p.rounds.length; // self-paced: their own next round
     if (r) {
       if (r.auto === "missed") return '<td class="g3-c miss" title="Did not open a vault: found nothing">' + g3Dot(null) + "<b>–</b><small>missed</small></td>";
       return '<td class="g3-c' + (r.auto ? " auto" : "") + '" title="' + G3_VAULT[r.col][0] + ": found " + r.found + ", " + r.gave + " to the bag, " + r.kept + " kept" + (r.auto ? " (never split: all kept)" : "") + '">' + g3Dot(r.col) + "<b>" + r.found + '</b><small><span class="g3b">' + r.gave + '</span> · <span class="g3p">' + r.kept + "</span>" + (r.auto ? " auto" : "") + "</small></td>";
@@ -867,18 +867,20 @@
     g3Tick();
     var P = {}; v.players.forEach(function (p) { P[p.n] = p; });
     var live = v.players.filter(function (p) { return !p.gone; });
-    var doneNow = v.status === "open" ? live.filter(function (p) { return p.rounds.length >= v.round; }) : [];
-    var opened = v.status === "open" ? live.filter(function (p) { return p.pending && p.rounds.length < v.round; }) : [];
-    var idle = v.status === "open" ? live.filter(function (p) { return !p.pending && p.rounds.length < v.round; }) : [];
+    // rounds are self-paced: "done" is all three played, "idle" is anyone with a round left and nothing open
+    var doneNow = v.status === "open" ? live.filter(function (p) { return p.rounds.length >= v.rounds; }) : [];
+    var opened = v.status === "open" ? live.filter(function (p) { return p.pending; }) : [];
+    var idle = v.status === "open" ? live.filter(function (p) { return !p.pending && p.rounds.length < v.rounds; }) : [];
+    var perRound = [1, 2, 3].map(function (r) { return live.filter(function (p) { return p.rounds.length >= r; }).length; });
     var e = v.end, pr = v.projection, sum = function (k) { return live.reduce(function (s, p) { return s + p[k]; }, 0); };
     var order = e ? e.order : pr ? pr.order : [0, 1, 2, 3];
-    var STATUS = { soon: "Not started", open: "Round " + v.round + " open", closed: "Rounds done", bribe: "Bribes open", done: "Finished" };
+    var STATUS = { soon: "Not started", open: "Rounds open", closed: "Rounds done", bribe: "Bribes open", done: "Finished" };
 
     // the strip at the top of the console: The Heist at a glance
     $("summary").className = "summary g3";
     $("summary").innerHTML = '<div class="st"><b>' + STATUS[v.status] + "</b><span>The Heist</span></div>" +
       "<div><b>" + (v.status === "soon" ? 0 : Math.min(v.round, v.rounds)) + "/" + v.rounds + "</b><span>Rounds</span></div>" +
-      (v.status === "open" ? '<div class="' + (idle.length ? "warn" : "ok") + '"><b>' + doneNow.length + "/" + live.length + "</b><span>Done this round</span></div>"
+      (v.status === "open" ? '<div class="' + (idle.length || opened.length ? "warn" : "ok") + '"><b>' + doneNow.length + "/" + live.length + "</b><span>Played all 3</span></div>"
         : v.status === "bribe" ? '<div><b>' + Object.keys(e.bribes).length + "/" + e.bribers.length + "</b><span>Bribes paid</span></div>"
         : "<div><b>" + live.filter(function (p) { return p.online; }).length + "</b><span>Online now</span></div>") +
       '<div class="g3b"><b>' + sum("gave") + "</b><span>In the bags</span></div>" +
@@ -890,11 +892,11 @@
       '<div class="row"><button type="button" class="btn" data-g3="start">Start The Heist: open round 1</button></div>' +
       '<p class="g3-small"><button type="button" class="link quiet" data-heist="deal">Set the teams again</button> (only if you have sent a player home or brought one back)</p>';
     else if (v.status === "open") {
-      ctl = "<p><b>Round " + v.round + " of " + v.rounds + " is open</b>" + (v.roundAt ? " (since " + esc(htime(v.roundAt)) + ", " + g3Ago(v.roundAt) + ")" : "") + ". " +
-        doneNow.length + " of " + live.length + " have opened a vault and split it." + "</p>" +
-        (opened.length ? '<p class="g3-warn"><b>Opened, not split (' + opened.length + "):</b> " + opened.map(function (p) { return esc(hwho(p.n)) + " (" + p.pending.found + ")"; }).join(", ") + ". If you close now they keep all of it.</p>" : "") +
-        (idle.length ? '<p class="g3-warn"><b>Not opened yet (' + idle.length + "):</b> " + idle.map(function (p) { return esc(hwho(p.n)) + (p.online ? " ●" : ""); }).join(", ") + ". If you close now they find nothing this round.</p>" : '<p class="g3-ok">Everyone has played this round.</p>') +
-        '<div class="row"><button type="button" class="btn" data-g3="next">' + (v.round < v.rounds ? "Close round " + v.round + ", open round " + (v.round + 1) : "Close round " + v.round + ", the last") + "</button>" +
+      ctl = "<p><b>All three rounds are open.</b> Each player plays them at their own pace: the next round opens as soon as they split the last one. " +
+        "Round 1: " + perRound[0] + " of " + live.length + " \u00b7 Round 2: " + perRound[1] + " \u00b7 Round 3: " + perRound[2] + ". " + doneNow.length + " have played all three.</p>" +
+        (opened.length ? '<p class="g3-warn"><b>Opened, not split (' + opened.length + "):</b> " + opened.map(function (p) { return esc(hwho(p.n)) + " (round " + (p.rounds.length + 1) + ", found " + p.pending.found + ")"; }).join(", ") + ". If you close now they keep all of it.</p>" : "") +
+        (idle.length ? '<p class="g3-warn"><b>Rounds still to play (' + idle.length + "):</b> " + idle.map(function (p) { return esc(hwho(p.n)) + " (" + (v.rounds - p.rounds.length) + " left)" + (p.online ? " ●" : ""); }).join(", ") + ". If you close now, every round they have not played finds nothing.</p>" : opened.length ? "" : '<p class="g3-ok">Everyone has played all three rounds.</p>') +
+        '<div class="row"><button type="button" class="btn" data-g3="next">Close the rounds</button>' +
         (idle.length ? '<button type="button" class="btn ghost" data-g3="nudge">Copy a reminder for the ' + idle.length + "</button>" : "") + "</div>";
     } else if (v.status === "closed") {
       var tiedNow = pr && pr.tied && pr.tied.length;
@@ -931,7 +933,7 @@
       } else if (pr && pr.greediest === n) out.push('<span class="g3-tag red">Greediest if counted now</span>');
       return out.join("");
     };
-    var heads = "<tr><th>Player</th>" + [1, 2, 3].map(function (r) { return '<th class="' + (v.status === "open" && v.round === r ? "g3now" : "") + '">R' + r + "</th>"; }).join("") + '<th class="g3b">Bag</th><th class="g3p">Pocket</th><th>Coins</th></tr>';
+    var heads = "<tr><th>Player</th>" + [1, 2, 3].map(function (r) { return "<th>R" + r + "</th>"; }).join("") + '<th class="g3b">Bag</th><th class="g3p">Pocket</th><th>Coins</th></tr>';
     var crews = '<div class="g3-crews">' + v.teams.map(function (t, ti) {
       var k = order.indexOf(ti);
       return '<div class="g3-crew" style="--tc:' + G3_TEAM[ti] + '"><div class="g3-crewh"><b>' + g3Team(ti) + '</b><span>' + (v.status === "soon" ? "" : (k + 1) + ORDN(k + 1) + " · ") + "bag " + v.bags[ti] + "</span></div>" +
@@ -978,7 +980,7 @@
     var rules = '<details class="archive" data-k="g3rules"><summary>The rules as the game plays them</summary><ul class="g3-rules">' +
       "<li>3 rounds. Each round a player opens one vault and splits the find between the crew bag and their pocket. Players see only the range: Safe 0–6, Balanced 0–10, Danger 0–18.</li>" +
       "<li>Real odds: Safe " + v.vaults.G.join(", ") + "; Balanced " + v.vaults.B.join(", ") + "; Danger " + v.vaults.R.join(", ") + " (one picked at random).</li>" +
-      "<li>Closing a round: a player who opened but did not split keeps all of it; a player who did not open finds nothing.</li>" +
+      "<li>Rounds are self-paced: a player\u2019s next round opens as soon as they split the last one. When you close the rounds, a find that was never split is kept whole, and every round not played finds nothing.</li>" +
       "<li>The count: the two heaviest bags escape; the first crew’s three biggest givers get +" + v.bonus.join(", +") + " coins (equal givers: more coins first). Tied bags: you choose the order.</li>" +
       "<li>The caught: the greediest pocket is arrested and out. The other five pay a secret bribe from their pocket; the smallest bribe is eliminated. Ties: the player with more coins is safe; still tied, chance.</li>" +
       "<li>Everyone still standing turns pocket minus bribe into coins, " + v.rate + " diamonds to a coin, rounded down.</li></ul></details>";
@@ -1004,13 +1006,13 @@
     var what = b.getAttribute("data-g3"), live = v.players.filter(function (p) { return !p.gone; });
     if (what === "reload") return g3Load();
     if (what === "chats") { var tab = document.querySelector('#mtabs [data-mtab="teams"]'); if (tab) tab.click(); $("messages-panel").scrollIntoView({ behavior: "smooth" }); return; }
-    if (what === "nudge") { var idle = live.filter(function (p) { return !p.pending && p.rounds.length < v.round; }).map(function (p) { return "Player " + p.n; }); return copy("Round " + v.round + " of The Heist is open, and " + idle.join(", ") + (idle.length === 1 ? " has" : " have") + " not opened a vault yet. Play it here: " + location.origin + "/heist", "Reminder copied."); }
+    if (what === "nudge") { var idle = live.filter(function (p) { return !p.pending && p.rounds.length < v.rounds; }).map(function (p) { return "Player " + p.n; }); return copy("All three rounds of The Heist are open, and you can play them right now, one after another. Still to play: " + idle.join(", ") + ". Play here: " + location.origin + "/heist", "Reminder copied."); }
     if (what === "nudgeb") { var up = v.end.bribers.filter(function (n) { return v.end.bribes[n] == null; }).map(function (n) { return "Player " + n; }); return copy("The Heist: " + up.join(", ") + (up.length === 1 ? " has" : " have") + " not paid a bribe yet. An unpaid bribe counts as 0. Pay it here: " + location.origin + "/heist", "Reminder copied."); }
     if (what === "start") { if (!window.confirm("Start The Heist now? Round 1 opens for all twelve players at once.")) return; return g3Do({ do: "start" }, "Round 1 is open."); }
     if (what === "next") {
-      var idle2 = live.filter(function (p) { return !p.pending && p.rounds.length < v.round; }).length, half = live.filter(function (p) { return p.pending && p.rounds.length < v.round; }).length;
-      if (!window.confirm("Close round " + v.round + (v.round < v.rounds ? " and open round " + (v.round + 1) : ", the last") + "?" + (idle2 ? "\n\n" + idle2 + (idle2 === 1 ? " player has" : " players have") + " not opened a vault: they find nothing this round." : "") + (half ? "\n" + half + (half === 1 ? " player opened but has" : " players opened but have") + " not split: they keep all of it." : "") + "\n\nIt cannot be undone.")) return;
-      return g3Do({ do: "next" }, v.round < v.rounds ? "Round " + (v.round + 1) + " is open." : "The rounds are done.");
+      var left = live.reduce(function (t, p) { return t + Math.max(0, v.rounds - p.rounds.length - (p.pending ? 1 : 0)); }, 0), half = live.filter(function (p) { return p.pending; }).length;
+      if (!window.confirm("Close the rounds for everyone?" + (left ? "\n\n" + left + (left === 1 ? " round has" : " rounds have") + " not been played: each finds nothing." : "") + (half ? "\n" + half + (half === 1 ? " player opened but has" : " players opened but have") + " not split: they keep all of it." : "") + "\n\nThen you can run the count. It cannot be undone.")) return;
+      return g3Do({ do: "next" }, "The rounds are closed.");
     }
     if (what === "count") {
       var tied = v.projection && v.projection.tied && v.projection.tied.length, ord = tied ? g3Order : v.projection.order;

@@ -725,6 +725,7 @@ export class Game extends DurableObject {
   hall(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (this.heistTeams()) this.heistFreeOnce(this.heist()); // before the notices are read, so this visit carries the news
     const phase = this.phase();
     const reveal = phase === "revealed" ? this.publicReveal() : null;
     const showCoins = !!(reveal && reveal.showChoices);
@@ -1197,7 +1198,7 @@ export class Game extends DurableObject {
     const today = this.puzzleDay();
     const me = inv.number;
     return this.sql
-      .exec(`SELECT id, kind, n, m, day, at FROM notices WHERE (kind IN ('solved', 'tfound', 'thelp', 'topen', 'newpz') AND n != ?) OR kind = 'duel' OR (kind IN ('wait', 'betwon', 'betlost', 'betlevel', 'tsolved') AND m = ?) ORDER BY id DESC LIMIT 60`, me, me)
+      .exec(`SELECT id, kind, n, m, day, at FROM notices WHERE (kind IN ('solved', 'tfound', 'thelp', 'topen', 'newpz', 'heistfree') AND n != ?) OR kind = 'duel' OR (kind IN ('wait', 'betwon', 'betlost', 'betlevel', 'tsolved') AND m = ?) ORDER BY id DESC LIMIT 60`, me, me)
       .toArray()
       .map((r) => {
         const x = { id: r.id, kind: r.kind, n: r.n, at: r.at, today: r.day === today };
@@ -3459,9 +3460,10 @@ export class Game extends DurableObject {
     if (!teams) return null;
     this.teamChatsSeed();
     const mine = teams.findIndex((t) => t.includes(inv.number)), h = this.heist(), me = this.heistMine(h, inv.number);
+    this.heistFreeOnce(h);
     return {
       name: "The Heist", game: 3, teams, mine,
-      status: h.status, round: h.round, rounds: HEIST_ROUNDS,
+      status: h.status, round: me ? me.round : h.round, rounds: HEIST_ROUNDS,
       // this player's own part only: whether they have opened and split this round, and their own totals so far
       opened: !!(me && me.opened), done: !!(me && me.done), gave: me ? me.gave : 0, pocket: me ? me.pocket : 0,
       bribeDue: !!(h.end && h.status === "bribe" && h.end.bribers.includes(inv.number) && h.end.bribes[inv.number] == null),
@@ -3496,8 +3498,8 @@ export class Game extends DurableObject {
     if (!this.heistPlayers().some((p) => p.n === n && !p.gone)) return null;
     const rounds = (h.picks[n] || []).slice(), pending = h.pending[n] || null;
     const gave = rounds.reduce((a, r) => a + (r.gave || 0), 0), pocket = rounds.reduce((a, r) => a + (r.kept || 0), 0);
-    const now = h.status === "open" ? h.round : 0;
-    return { rounds, pending, gave, pocket, opened: !!now && (!!pending || rounds.length >= now), done: !!now && rounds.length >= now };
+    const open = h.status === "open", finished = rounds.length >= HEIST_ROUNDS, round = Math.min(HEIST_ROUNDS, rounds.length + 1);
+    return { rounds, pending, gave, pocket, round, opened: open && (!!pending || finished), done: open && finished && !pending };
   }
   heistBalance(n) { const r = this.playerByNumber(n); return r ? (r.coins || 0) + (r.extra || 0) : 0; }
   heistRoll(col) {
@@ -3515,7 +3517,8 @@ export class Game extends DurableObject {
   // and who is arrested. Once paid out: every bribe, who is eliminated, what everyone was paid, and every round played.
   heistView(inv, h) {
     const teams = this.heistTeams(), me = this.heistMine(h, inv.number);
-    const v = { status: h.status, round: h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, teams, mine: teams ? teams.findIndex((t) => t.includes(inv.number)) : -1, you: inv.number, playing: !!me, me };
+    this.heistFreeOnce(h);
+    const v = { status: h.status, round: me ? me.round : h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, teams, mine: teams ? teams.findIndex((t) => t.includes(inv.number)) : -1, you: inv.number, playing: !!me, me };
     const e = h.end;
     if (e && (h.status === "bribe" || h.status === "done")) {
       v.end = { bags: e.bags, order: e.order, bonus: e.bonus, caught: e.caught, pockets: e.pockets, arrested: e.arrested, bribers: e.bribers, paidBribes: Object.keys(e.bribes).length, myBribe: e.bribes[inv.number] == null ? null : e.bribes[inv.number], tie: e.tie || null };
@@ -3603,6 +3606,16 @@ export class Game extends DurableObject {
     this.set("heistPractice", JSON.stringify(all));
     return json({ ok: true });
   }
+  // Once, when self-paced rounds arrive in a Heist already being played: every round opens for everyone, and every
+  // player is told (the bell rings, and it pops up for anyone in the game now).
+  heistFreeOnce(h) {
+    if (h.status !== "open" || h.free) return;
+    h.free = true; h.round = HEIST_ROUNDS; h.freeAt = Date.now();
+    this.heistSave(h);
+    this.sql.exec(`DELETE FROM notices WHERE kind = 'heistfree'`);
+    this.sql.exec(`INSERT INTO notices (kind, n, m, day, at) VALUES ('heistfree', 0, 0, ?, ?)`, this.today(), Date.now());
+    this.broadcast({ t: "news" });
+  }
   heistPracticeAll() {
     try { const v = JSON.parse(this.get("heistPractice") || "{}"); return v && typeof v === "object" && !Array.isArray(v) ? v : {}; } catch (e) { return {}; }
   }
@@ -3611,10 +3624,12 @@ export class Game extends DurableObject {
   heistCloseRound(h) {
     for (const p of this.heistPlayers()) {
       if (p.gone) continue;
-      const rows = (h.picks[p.n] = h.picks[p.n] || []), pend = h.pending[p.n];
-      if (rows.length >= h.round) continue;
-      rows.push(pend ? { col: pend.col, found: pend.found, gave: 0, kept: pend.found, at: Date.now(), auto: "kept" } : { col: null, found: 0, gave: 0, kept: 0, at: Date.now(), auto: "missed" });
-      delete h.pending[p.n];
+      const rows = (h.picks[p.n] = h.picks[p.n] || []);
+      while (rows.length < HEIST_ROUNDS) {
+        const pend = h.pending[p.n];
+        rows.push(pend ? { col: pend.col, found: pend.found, gave: 0, kept: pend.found, at: Date.now(), auto: "kept" } : { col: null, found: 0, gave: 0, kept: 0, at: Date.now(), auto: "missed" });
+        delete h.pending[p.n];
+      }
     }
   }
   // Where the bags stand, and who would be caught, arrested and eliminated if the count ran with the rounds played so
@@ -3646,12 +3661,12 @@ export class Game extends DurableObject {
     if (!teams) return json({ error: "The teams have not been dealt." }, 409);
     if (what === "start") {
       if (h.status !== "soon") return json({ error: "The Heist has already started." }, 409);
-      Object.assign(h, { status: "open", round: 1, startedAt: Date.now(), roundAt: Date.now() });
+      Object.assign(h, { status: "open", round: HEIST_ROUNDS, free: true, startedAt: Date.now(), roundAt: Date.now() });
     } else if (what === "next") {
+      // close the rounds: whatever is still unplayed is settled, and the count can run
       if (h.status !== "open") return json({ error: "No round is open." }, 409);
       this.heistCloseRound(h);
-      if (h.round < HEIST_ROUNDS) { h.round += 1; h.roundAt = Date.now(); }
-      else { h.status = "closed"; h.closedAt = Date.now(); }
+      h.round = HEIST_ROUNDS; h.status = "closed"; h.closedAt = Date.now();
     } else if (what === "count") {
       if (h.status !== "closed") return json({ error: "Close round " + HEIST_ROUNDS + " before the count." }, 409);
       const t = this.heistTally(h);
@@ -3705,7 +3720,9 @@ export class Game extends DurableObject {
   hostHeistView() {
     const teams = this.heistTeams();
     if (!teams) return { teams: null };
-    const h = this.heist(), t = this.heistTally(h), online = new Set(this.onlineNumbers());
+    const h = this.heist();
+    this.heistFreeOnce(h);
+    const t = this.heistTally(h), online = new Set(this.onlineNumbers());
     const seen = new Map(this.sql.exec(`SELECT number AS n, at FROM places`).toArray().map((r) => [r.n, r.at]));
     const players = this.heistPlayers().map((p) => ({
       n: p.n, team: p.ti, gone: p.gone, coins: this.heistBalance(p.n), online: online.has(p.n), seen: seen.get(p.n) || 0,
