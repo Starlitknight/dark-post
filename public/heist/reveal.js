@@ -766,5 +766,58 @@
     return { close, film: film1, get t() { return t; } };
   }
 
-  root.DP_HEIST_REVEAL = { play, film, TEAMS };
+  // ---------- the ledger ----------
+  // Once The Heist is over: every thief of every crew, round by round, what they found, put in and kept, what they paid
+  // as a bribe and what they took home. Anyone who kept diamonds from their crew in any round is marked a liar.
+  function ledger(o) {
+    const F = film(Object.assign({}, o, { act: "both" })).F, E = F.E, tr = E.truth || {}, br = E.bribes || {}, paid = E.paid || {}, bon = E.bonus || {};
+    const S = sums(F), all = F.teams.flat();
+    const mark = (k) => (S[k].kept > 0 ? "liar" : S[k].found > 0 ? "honest" : "none");
+    const word = { liar: "Liar", honest: "Honest", none: "Found nothing" };
+    const liars = all.filter((k) => mark(k) === "liar").sort((a, b) => S[b].kept - S[a].kept), honest = all.filter((k) => mark(k) === "honest");
+    const chip = (k) => '<span class="hl-chip' + (k === F.you ? " me" : "") + '">' + F.face(k) + "<b>" + F.nm(k) + "</b>" + (mark(k) === "liar" ? "<small>" + S[k].kept + "</small>" : "") + "</span>";
+    const money = (k) => {
+      const bits = [];
+      if (k === E.arrested) bits.push('<span class="bad">Arrested · greediest pocket ' + GEM + (E.pockets[k] || 0) + "</span>");
+      else if (k === E.loser) bits.push('<span class="bad">Eliminated · ' + (E.loserBy === "gm" ? "the Game Master’s call" : "smallest bribe") + " · paid " + GEM + (br[k] || 0) + "</span>");
+      else if (E.bribers.includes(k)) bits.push("Caught · paid a bribe of " + GEM + "<b>" + (br[k] || 0) + "</b>");
+      else bits.push('<span class="good">Got away</span>');
+      if (paid[k] != null) bits.push("Took home " + COINI + "<b>" + paid[k] + "</b>" + (bon[k] ? " (bonus +" + bon[k] + ")" : ""));
+      return bits.join('<i class="hl-dot">·</i>');
+    };
+    const tile = (rd, c, team) => {
+      const [cls, label] = verdict(rd), vc = rd && rd.col ? VAULT_OF[rd.col] : ["#555", "No vault"], f = rd ? rd.found || 0 : 0, g = rd ? rd.gave || 0 : 0, kk = rd ? rd.kept || 0 : 0;
+      return '<div class="hl-r ' + cls + '"><i style="--vc:' + vc[0] + '">R' + (c + 1) + " · " + vc[1] + "</i><b>" + GEM + f + '</b><span class="hl-split" style="--tc:' + team.color + '"><i style="width:' + (f ? (100 * g / f).toFixed(1) : 0) + '%"></i><u style="width:' + (f ? (100 * kk / f).toFixed(1) : 0) + '%"></u></span><small>' + (f ? g + " in · " + kk + " kept" : "found nothing") + "</small><em>" + label + "</em></div>";
+    };
+    const teamsHTML = E.order.map((ti, rk) => {
+      const team = TEAMS[ti], crew = F.teams[ti], kept = crew.reduce((a, k) => a + S[k].kept, 0);
+      return '<section class="hl-team" data-team="' + ti + '" style="--tc:' + team.color + '"><header><b>' + ["1st", "2nd", "3rd", "4th"][rk] + "</b><h3>" + team.name + "</h3><em>" + (rk < 2 ? "Got away" : "Caught") + '</em><span><img src="' + ART.sack + '" alt="">' + E.bags[ti] + '<i>kept back ' + kept + "</i></span></header>" +
+        crew.map((k) => { const m = mark(k), s2 = S[k]; return '<article class="hl-p ' + m + (k === F.you ? " me" : "") + '" data-mark="' + m + '"><div class="hl-who"><span class="hl-face">' + F.face(k) + "</span><div><b>" + F.nm(k) + '</b><em class="hl-badge ' + m + '">' + word[m] + "</em>" + '<small>found ' + s2.found + " · put in " + s2.gave + " · kept <u>" + s2.kept + "</u></small></div></div>" +
+          '<div class="hl-rounds">' + [0, 1, 2].map((c) => tile((tr[k] || [])[c], c, team)).join("") + '</div><p class="hl-money">' + money(k) + "</p></article>"; }).join("") + "</section>";
+    }).join("");
+    const box = document.createElement("div");
+    box.id = "hl"; box.className = "hl"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "The Heist ledger");
+    box.innerHTML = '<div class="hl-top"><div><i>Game 3 · The Heist</i><h2>The ledger</h2></div><button type="button" class="hl-x" aria-label="Close">✕</button></div><div class="hl-body">' +
+      '<p class="hl-key"><em class="hl-badge liar">Liar</em> kept diamonds from their crew in at least one round. <em class="hl-badge honest">Honest</em> put in everything they found.</p>' +
+      '<div class="hl-sum"><h4>Liars <b>' + liars.length + "</b><small>most kept first</small></h4><div>" + (liars.map(chip).join("") || "<p>Nobody.</p>") + '</div><h4 class="ok">Honest <b>' + honest.length + "</b></h4><div>" + (honest.map(chip).join("") || "<p>Nobody.</p>") + "</div></div>" +
+      '<div class="hl-filter" role="group" aria-label="Show"><button type="button" class="on" data-f="all">All teams</button>' + E.order.map((ti) => '<button type="button" data-f="t' + ti + '" style="--tc:' + TEAMS[ti].color + '">' + TEAMS[ti].short + "</button>").join("") + '<button type="button" data-f="liars">Liars only</button></div>' +
+      teamsHTML + '<p class="hl-foot">Round by round: the vault opened, what was found, what went in the crew’s bag and what was kept.</p></div>';
+    document.body.appendChild(box);
+    const close = () => { box.remove(); removeEventListener("keydown", key); if (o.onClose) o.onClose(); };
+    const key = (e) => { if (e.key === "Escape") close(); };
+    addEventListener("keydown", key);
+    box.addEventListener("click", (e) => {
+      if (e.target.closest(".hl-x")) return close();
+      const b = e.target.closest("[data-f]"); if (!b) return;
+      box.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("on", x === b));
+      const f = b.getAttribute("data-f");
+      box.querySelectorAll(".hl-team").forEach((t) => { t.hidden = f[0] === "t" && t.getAttribute("data-team") !== f.slice(1); });
+      box.querySelectorAll(".hl-p").forEach((p2) => { p2.hidden = f === "liars" && p2.getAttribute("data-mark") !== "liar"; });
+      box.querySelectorAll(".hl-team").forEach((t) => { if (f === "liars") t.hidden = !t.querySelector('.hl-p[data-mark="liar"]'); });
+    });
+    box.querySelector(".hl-x").focus();
+    return { close };
+  }
+
+  root.DP_HEIST_REVEAL = { play, film, ledger, TEAMS };
 })(window);

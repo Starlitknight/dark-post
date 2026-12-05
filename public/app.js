@@ -901,6 +901,7 @@
           '<button type="button" class="btn hud-action" id="hud-action" data-act="use" hidden></button>' +
           '<button type="button" class="bell-btn" id="bell-btn" data-act="bell" aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" disabled>' + BELL + '<span id="bell-n"></span></button>' +
           '<button type="button" class="bell-btn msg-btn" id="msg-btn" data-act="go" data-scene="whispers" aria-label="Messages from other players">' + MSG_ICON + '<span id="msg-n"></span></button>' +
+          '<button type="button" class="bell-btn msg-btn ledger-btn" id="ledger-btn" data-act="heistLedger" aria-label="The Heist ledger: who kept what, round by round" title="The Heist ledger" hidden>' + LEDGER_ICON + "</button>" +
           '<button type="button" class="heist-chip" id="heist-chip" data-act="heistWalk" hidden><span class="hc-part"><img src="/art/heist/sack.webp" alt=""><b id="hc-bag">0</b></span><span class="hc-part pocket"><img src="/art/heist/pocket.webp" alt=""><b id="hc-pocket">0</b></span><span class="hc-part coin" id="hc-coin" hidden><img src="/art/props/coin.webp" alt=""><b id="hc-coins">0</b></span><span id="hc-n"></span></button>' +
           '<button type="button" class="menu-btn" id="menu-btn" data-act="menu" aria-haspopup="dialog" aria-expanded="false" disabled>Menu<span id="menu-n"></span></button>' +
           "</div>" +
@@ -2455,13 +2456,15 @@
 
   // Messages from other players have a button of their own beside the bell, with the number unread.
   // A new one also pops up once, and a tap on the pop-up opens the messages.
+  var LEDGER_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.2C10 4.9 7 4.6 3.8 5.2v13.1c3.2-.6 6.2-.3 8.2 1 2-1.3 5-1.6 8.2-1V5.2c-3.2-.6-6.2-.3-8.2 1Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 6.2v13.1M6.3 9.2c1.4-.2 2.8 0 3.8.4M6.3 12.4c1.4-.2 2.8 0 3.8.4M14 9.6c1-.4 2.4-.6 3.8-.4M14 12.8c1-.4 2.4-.6 3.8-.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   var MSG_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.2h15a1.6 1.6 0 0 1 1.6 1.6v9a1.6 1.6 0 0 1-1.6 1.6H12l-4.6 3.6v-3.6H4.5a1.6 1.6 0 0 1-1.6-1.6v-9a1.6 1.6 0 0 1 1.6-1.6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M7.5 9.6h9M7.5 13h5.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
   // Once the race course is set, a player's own zone has a button beside the bell too: a small hedge maze, with the
   // number of runners who have come through since they last looked. It opens the report of their zone.
   // The Heist: what this player has put in their crew's bag, and kept in their own pocket, in the real game.
   // Only their own numbers: nobody else's bag or pocket is ever sent to them before the count.
   function drawZoneBtn() {
-    var c = $("heist-chip");
+    var c = $("heist-chip"), lb = $("ledger-btn");
+    if (lb && hall) lb.hidden = !(hall.heist && hall.heist.status === "done" && window.DP_HEIST_REVEAL && window.DP_HEIST_REVEAL.ledger);
     if (!c || !hall) return;
     var h = hall.heist, on = heistIn() && h.status !== "soon";
     c.hidden = !on;
@@ -3445,6 +3448,17 @@
         onAction: function (a) { done(); if (a === "bribe") location.href = "/heist.html#bribe"; else if (a === "truth") location.href = "/heist.html#truth"; } });
       mega = { box: document.getElementById("hr"), timers: [], finale: true, film: film };
     }).catch(function (err) { mega = null; toast(err.message); });
+  }
+
+  // The Heist's ledger, beside the messages once the game is over: every thief, round by round, liars marked.
+  function heistLedger() {
+    if (!window.DP_HEIST_REVEAL || !window.DP_HEIST_REVEAL.ledger || document.getElementById("hl")) return;
+    api("GET", "/api/heist").then(function (v) {
+      if (!v || !v.end || v.status !== "done") return toast("The ledger opens when The Heist is over.");
+      var looks = {};
+      (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
+      window.DP_HEIST_REVEAL.ledger({ view: v, looks: looks });
+    }).catch(function (err) { toast(err.message); });
   }
 
   // ---------- the end of The Labyrinth: shown to every player, once ----------
@@ -6014,6 +6028,7 @@
     else if (name === "heistGo") heistGo();
     else if (name === "heistWalk") heistWalk();
     else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }
+    else if (name === "heistLedger") heistLedger();
     else if (name === "review") reviewOpen();
     else if (name === "heistIntro") heistIntroPlay();
     else if (name === "introNext") { ui.intro = 1; if (stage) drawTalk(stage.room); }

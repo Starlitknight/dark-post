@@ -1,5 +1,14 @@
 # Dark Post
 
+## The Heist ledger, beside the messages, 5 Dec 2026
+
+- **The ledger button.** Once The Heist is over, a ledger icon sits beside the messages icon for every player, spectators included. It opens the full ledger.
+- **Liars and honest, up top.** "Liar" means kept diamonds from their crew in at least one round; "Honest" means put in everything they found. Both lists come first, liars ordered by how much they kept.
+- **Every crew, then every thief.** Each crew shows its bag and how much was kept back. Each thief gets a Liar or Honest badge, their totals (found, put in, kept) and three round tiles (vault, found, a split of in against kept, and a stamp).
+- **The money.** Got away, or caught and the bribe they paid, or arrested, or eliminated, plus the coins they took home and any bonus.
+- **Filters.** All teams, one team, or "Liars only".
+- **Tests:** `tests/heist_ledger.mjs` (17 checks; run after `tests/heist_film.mjs`).
+
 ## The Heist: the GM's call, and a clearer ending, 5 Dec 2026
 
 - **The GM can make the call.** While bribes are open, the console lists every caught player (fewest diamonds first) with an "Eliminate P9 · pocket 0" button. One tap, after a confirmation, eliminates that player and pays out as "Close the bribes" does. Unpaid bribes count as 0. `POST /api/host/heist {do: "settle", loser}` accepts only one of the caught players who had to bribe; the result is recorded as `loserBy: "gm"`.
