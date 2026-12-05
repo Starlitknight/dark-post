@@ -1,5 +1,16 @@
 # Dark Post
 
+## The Heist: the GM's call, and a clearer ending, 5 Dec 2026
+
+- **The GM can make the call.** While bribes are open, the console lists every caught player (fewest diamonds first) with an "Eliminate P9 · pocket 0" button. One tap, after a confirmation, eliminates that player and pays out as "Close the bribes" does. Unpaid bribes count as 0. `POST /api/host/heist {do: "settle", loser}` accepts only one of the caught players who had to bribe; the result is recorded as `loserBy: "gm"`.
+- **The ending film follows it.** Part 2 is titled "The Verdict" ("Who leaves with P8"). It turns out the player's pocket ("P9 had nothing left to bribe with"), drops the bars, stamps OUT, and names both players: "P8 and P9 are eliminated". The estate's card reads "The verdict is in", and The Heist page and the console say "the Game Master's call".
+- **The verdict, drawn.** The player walks in under the lamp and turns out their pocket ("P9 had nothing left to bribe with"). Cell bars slam down over them and OUT is stamped.
+- **Pay day.** Every survivor's coins are stacked under their face, and the bonus is named ("Bonus to Team A's top givers: P3 +5 · P5 +3 · P6 +1").
+- **The truth, round by round.** Each crew gets its own case file: bag and "kept back" totals, then every thief's three rounds as tiles. A tile shows the vault (Safe, Balanced or Risky), what they found, a split bar of what went in the bag against what they kept, and a stamp: All in (green), Kept N (gold), Kept all (red), Empty or No-show. "Kept the most" closes each file.
+- **Who told the truth.** A board ranks all twelve, from most honest to whoever kept the biggest share of what they found, with "Most honest" and "Kept the most" tagged. "Every round, in full" still opens every round.
+- **Nobody misses part 1.** A part counts as seen only once it plays, so "Later" on its card brings it back next time. Anyone who hasn't watched part 1 when the game ends gets part 1 and then part 2, back to back.
+- **Tests:** `tests/heist_film.mjs` (31 checks) pays out through the console button and covers Later and both parts together.
+
 ## The Heist's count, as a film, 4 Dec 2026
 
 - **Part 1, "The Count"** plays when the GM runs the count. It opens with a lamp and three typed lines, then the title. Four sacks are weighed in four glass gauges that count up together, and the lightest stops first. A red flash marks where the line falls between escaping and caught. The two crews that escape get their bonus coins, climb into the car and drive off. Sirens follow: the other two crews go into a police lineup and their pockets are emptied, smallest first. The spotlight finds the richest pocket, and that thief is cuffed, stamped OUT and led away. It ends with "Bribe your way out", and a caught player gets a "Pay your bribe" button that opens their bribe on The Heist page.

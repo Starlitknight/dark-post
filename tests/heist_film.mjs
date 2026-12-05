@@ -38,8 +38,15 @@ const gate = (p) => p.waitForSelector("#hr .hr-gate", { timeout: 9000 }).then(()
 const skipToEnd = async (p) => { for (let k = 0; k < 4; k++) { const s = await p.$("#hr .hr-skip:not([hidden])"); if (!s) break; await s.click(); await sleep(600); } await sleep(3600); };
 const text = (p) => p.evaluate(() => (document.getElementById("hr") || {}).innerText || "");
 
+// 0. "Later" on the card does not count as seen: part 1 comes back
+let p = await open(other);
+ok("part 1 opens for another caught player", await gate(p));
+await p.click("#hr [data-hr=later]"); await sleep(800);
+await p.close(); p = await open(other);
+ok("after Later, part 1 is offered again", await gate(p));
+await p.close();
 // 1. a caught player in the estate: part 1 opens on its own, ends with "Pay your bribe", which takes them to pay
-let p = await open(briber);
+p = await open(briber);
 ok("part 1 opens by itself in the estate", await gate(p));
 await p.screenshot({ path: shots + "/1-gate.png" });
 await p.click("#hr [data-hr=watch]"); await sleep(9500);
@@ -69,13 +76,28 @@ await p.close();
 
 // 3. after the bribes close: the caught player sees part 2 alone; a player who missed part 1 sees both
 await call("POST", "/api/heist/bribe", { amount: 1 }, { "X-Seat": tok(other) });
-const st = await call("POST", "/api/host/heist", { do: "settle" }, host);
-ok("settled", st.http === 200);
+// the GM makes the call from the console: one of the caught (who paid nothing) is eliminated
+const pick = E.bribers.find((n) => n !== briber && n !== other);
+const g0 = await (await b.createBrowserContext()).newPage(); await g0.setViewport({ width: 1280, height: 900 });
+g0.on("pageerror", (e) => errs.push("console: " + e.message)); g0.on("dialog", (d) => d.accept());
+await g0.setCookie({ name: "dp_host", value: S.host.split("=")[1], url: BASE });
+await g0.goto(BASE + "/host", { waitUntil: "networkidle0" }); await sleep(2500);
+const callBtn = await g0.$(`[data-g3="settleAs"][data-n="${pick}"]`);
+ok("the console offers to eliminate each of the caught", !!callBtn && (await g0.$$('[data-g3="settleAs"]')).length === E.bribers.length);
+await callBtn.click(); await sleep(2500);
+const E2 = (await call("GET", "/api/host/heist", null, host)).end;
+ok("the GM's call is the one eliminated", E2 && E2.loser === pick && E2.loserBy === "gm");
+ok("a call on someone not caught is refused", (await call("POST", "/api/host/heist", { do: "settle", loser: escaped }, host)).http === 409);
+await g0.close();
 p = await open(briber);
 ok("part 2 opens by itself", await gate(p));
-ok("its card says the bribes are in", /bribes are in/i.test(await text(p)));
+ok("its card says the verdict is in", /verdict is in/i.test(await text(p)));
 await p.click("#hr [data-hr=watch]"); await sleep(2500);
 ok("part 2 starts with the story so far", /previously/i.test(await text(p)));
+await sleep(9000);
+ok("the verdict names the Game Master's call", /game master.s call/i.test(await text(p)));
+await sleep(6500);
+ok("both who leave are named", new RegExp("P" + E.arrested + " and P" + pick + "|P" + pick + " and P" + E.arrested, "i").test((await text(p)).replace(/\s+/g, " ")));
 await skipToEnd(p);
 await p.screenshot({ path: shots + "/4-final.png" });
 ok("the last card: players remain, and Every round", /players remain/i.test(await text(p)) && !!(await p.$("#hr [data-hr=truth]")));
@@ -83,12 +105,15 @@ await Promise.all([p.waitForNavigation({ waitUntil: "networkidle0" }), p.click("
 await sleep(1500);
 ok("Every round opens the full table on The Heist page", await p.evaluate(() => document.querySelectorAll(".vg-ledger .vg-lp").length >= 12));
 await p.close();
+p = await open(other);
+ok("a player who only tapped Later on part 1 is offered both parts", await gate(p) && /the heist is over/i.test(await text(p)));
+await p.close();
 p = await open(escaped);
 ok("a player who missed part 1 is offered both", await gate(p) && /the heist is over/i.test(await text(p)));
 await p.click("#hr [data-hr=watch]"); await sleep(1200);
 const acts = await p.evaluate(() => { const f = document.getElementById("hr"); return !!f; });
 await p.click("#hr .hr-skip"); await sleep(1500);
-ok("Skip goes from part 1 to part 2", /the bribes/i.test(await text(p)));
+ok("Skip goes from part 1 to part 2", /the bribes|the verdict/i.test(await text(p)));
 await p.click("#hr .hr-skip"); await sleep(3800);
 await p.click("#hr [data-hr=close]"); await sleep(600);
 ok("Close leaves the estate as it was", acts && !(await p.$("#hr")));

@@ -977,8 +977,12 @@
       ctl = "<p><b>The count is done; the bribes are open.</b> " + esc(hwho(e.arrested)) + " was arrested (greediest pocket, " + e.pockets[e.arrested] + "). " + (e.bribers.length - unpaid.length) + " of " + e.bribers.length + " bribes are in. Players see only their own bribe until you close.</p>" +
         (unpaid.length ? '<p class="g3-warn"><b>Not paid yet:</b> ' + unpaid.map(function (n) { return esc(hwho(n)) + (P[n] && P[n].online ? " ●" : ""); }).join(", ") + ". If you close now their bribe counts as 0.</p>" : '<p class="g3-ok">Every bribe is in.</p>') +
         '<div class="row"><button type="button" class="btn" data-g3="settle">Close the bribes and pay out</button>' + (unpaid.length ? '<button type="button" class="btn ghost" data-g3="nudgeb">Copy a reminder for the ' + unpaid.length + "</button>" : "") + "</div>" +
-        '<p class="g3-small"><button type="button" class="link" data-g3="film">Watch the count, as players see it</button> (part 1: the bags, the getaway, the arrest)</p>';
-    } else ctl = "<p><b>The Heist is over.</b> Counted " + esc(htime(e.countedAt)) + ", paid out " + esc(htime(e.settledAt)) + ". " + esc(hwho(e.arrested)) + " was arrested and " + esc(hwho(e.loser)) + " was eliminated (smallest bribe" + (e.loserBy ? ", tie decided by " + (e.loserBy === "coins" ? "fewer coins" : "chance") : "") + "). Every player can now see every round.</p>" +
+        '<p class="g3-small"><button type="button" class="link" data-g3="film">Watch the count, as players see it</button> (part 1: the bags, the getaway, the arrest)</p>' +
+        '<div class="g3-call"><p><b>Or make the call yourself.</b> Eliminate one of the caught and pay out now, for example a player with nothing left to bribe with. Players are told it was your call.</p><div class="row">' +
+        e.bribers.slice().sort(function (a, b) { return (e.pockets[a] || 0) - (e.pockets[b] || 0) || a - b; }).map(function (n) {
+          return '<button type="button" class="btn ghost" data-g3="settleAs" data-n="' + n + '">Eliminate ' + esc(hwho(n)) + " · pocket " + (e.pockets[n] || 0) + "</button>";
+        }).join("") + "</div></div>";
+    } else ctl = "<p><b>The Heist is over.</b> Counted " + esc(htime(e.countedAt)) + ", paid out " + esc(htime(e.settledAt)) + ". " + esc(hwho(e.arrested)) + " was arrested and " + esc(hwho(e.loser)) + " was eliminated (" + (e.loserBy === "gm" ? "your call" : "smallest bribe" + (e.loserBy ? ", tie decided by " + (e.loserBy === "coins" ? "fewer coins" : "chance") : "")) + "). Every player can now see every round.</p>" +
       '<div class="row"><button type="button" class="btn ghost" data-g3="film">Watch the reveal, as players see it</button></div>';
 
     // the four bags, in the order they would be (or were) weighed
@@ -1104,6 +1108,11 @@
       var unpaid = v.end.bribers.filter(function (n) { return v.end.bribes[n] == null; }).length;
       if (!window.confirm("Close the bribes and pay out?" + (unpaid ? "\n\n" + unpaid + (unpaid === 1 ? " bribe is" : " bribes are") + " unpaid and count as 0." : "") + "\n\nThe smallest bribe is eliminated, everyone still standing is paid in coins, and every player sees every round. It cannot be undone.")) return;
       return g3Do({ do: "settle" }, "Paid out. The Heist is over.");
+    }
+    if (what === "settleAs") {
+      var who = Number(b.getAttribute("data-n"));
+      if (!window.confirm("Eliminate " + hwho(who) + " and pay out?\n\n" + hwho(v.end.arrested) + " (arrested) and " + hwho(who) + " leave the game. Any bribe not paid counts as 0. Everyone else's pocket turns into coins, and every player sees the ending film.")) return;
+      return g3Do({ do: "settle", loser: who }, "Paid out. " + hwho(who) + " is eliminated.");
     }
   }
 

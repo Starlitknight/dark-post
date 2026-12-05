@@ -462,3 +462,6 @@ body.mz-open { overflow: hidden; }
 .nm-acts .btn.small { width: auto; min-height: 36px; padding: 0 14px; font-size: 12px; }
 .nm-acts .btn.ghost { background: transparent; color: #ddd; border: 1px solid #444; }
 .nm-state { font-size: 13px; color: var(--muted); } .nm-state.good { color: #7fd69c; }
+.g3-call { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line, #333); }
+.g3-call p { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.g3-call .row { flex-wrap: wrap; gap: 8px; }

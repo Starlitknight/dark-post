@@ -3767,8 +3767,11 @@ export class Game extends DurableObject {
     } else if (what === "settle") {
       if (h.status !== "bribe" || !h.end) return json({ error: "Run the count first." }, 409);
       const e = h.end;
+      // the GM may make the call (a caught player with nothing left to bribe with): that player is eliminated
+      const call = body.loser == null ? null : Number(body.loser);
+      if (call != null && !e.bribers.includes(call)) return json({ error: "Only one of the caught players who had to bribe can be eliminated." }, 400);
       for (const n of e.bribers) if (e.bribes[n] == null) { e.bribes[n] = 0; (e.autoBribe = e.autoBribe || []).push(n); }
-      const lo = this.heistPick(e.bribers, e.bribes, false, e.coinsAt);
+      const lo = call != null ? { n: call, by: "gm" } : this.heistPick(e.bribers, e.bribes, false, e.coinsAt);
       e.loser = lo.n; e.loserBy = lo.by;
       this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted'`, HEIST_GAME, lo.n);
       // everyone who got out turns what is left in their pocket into coins, 3 for 1, plus any bonus

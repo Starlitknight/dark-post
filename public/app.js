@@ -3434,13 +3434,14 @@
       if (!v || !v.end || (v.status !== "bribe" && v.status !== "done")) return toast("The count has not started yet.");
       if (v.status === "bribe") act = "count";
       else if (!act || act === "count") act = "both";
-      markHeard(HEIST_COUNT);
-      if (v.status === "done") markHeard(HEIST_END);
+      // a part counts as seen once it plays: "Later" on the card leaves it to be shown again, so nobody misses part 1
+      var seen = function () { markHeard(HEIST_COUNT); if (v.status === "done" && act !== "count") markHeard(HEIST_END); };
       var looks = {};
       (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
-      var gate = act === "count" ? { title: "The count is in", sub: "Who got away, and who was caught" } : act === "bribes" ? { title: "The bribes are in", sub: "Who paid their way out" } : { title: "The Heist is over", sub: "The count, the bribes, and the truth" };
+      var gm = v.end.loserBy === "gm";
+      var gate = act === "count" ? { title: "The count is in", sub: "Who got away, and who was caught" } : act === "bribes" ? { title: gm ? "The verdict is in" : "The bribes are in", sub: gm ? "Who leaves the estate" : "Who paid their way out" } : { title: "The Heist is over", sub: "The count, the bribes, and the truth" };
       var done = function () { mega = null; if (stage) drawBell(); };
-      var film = window.DP_HEIST_REVEAL.play({ view: v, looks: looks, act: act, now: !!now, gate: gate, onClose: done,
+      var film = window.DP_HEIST_REVEAL.play({ view: v, looks: looks, act: act, now: !!now, gate: gate, onStart: seen, onClose: done,
         onAction: function (a) { done(); if (a === "bribe") location.href = "/heist.html#bribe"; else if (a === "truth") location.href = "/heist.html#truth"; } });
       mega = { box: document.getElementById("hr"), timers: [], finale: true, film: film };
     }).catch(function (err) { mega = null; toast(err.message); });

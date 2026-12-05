@@ -551,7 +551,7 @@
         say.innerHTML = ""; const ord = C.map((p, i) => ({ p, i })).filter((o) => o.p !== E.arrested).sort((a, b) => a.p.bribe - b.p.bribe);
         for (const { p, i } of ord.slice().reverse()) { await wait(650); const el = $("cp-" + i); el.innerHTML = `Paid ${D(p.bribe)}`; el.classList.add("on"); tone(260 + p.bribe * 20, 0.12, "triangle", 0.05); }
         await wait(900); const li = C.indexOf(E.loser); $("cs-" + li).classList.add("on"); $("cf-" + li).classList.add("out"); sfx("caught");
-        say.innerHTML = headline(`${E.loser.me ? "You're" : name(E.loser) + " is"} eliminated`, (E.bribers.filter((p) => p.bribe === E.loser.bribe).length > 1 ? `Tied at ${D(E.loser.bribe)} · ${E.loserBy === "chance" ? "same coins, chance" : "fewer coins"}` : `Smallest bribe · ${D(E.loser.bribe)}`), "bad") + nextBtn("Cash out");
+        say.innerHTML = headline(`${E.loser.me ? "You're" : name(E.loser) + " is"} eliminated`, (E.loserBy === "gm" ? `${E.loser.me ? "You had" : name(E.loser) + " had"} ${D(E.loser.bribe)} · the Game Master's call` : E.bribers.filter((p) => p.bribe === E.loser.bribe).length > 1 ? `Tied at ${D(E.loser.bribe)} · ${E.loserBy === "chance" ? "same coins, chance" : "fewer coins"}` : `Smallest bribe · ${D(E.loser.bribe)}`), "bad") + nextBtn("Cash out");
         S.busy = false;
       };
       if (LIVE && !E.done) {

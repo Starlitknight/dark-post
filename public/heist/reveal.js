@@ -368,7 +368,7 @@
     const E = F.E;
     return {
       d: 4.4,
-      build(r) { return { k: el(r, "hr-kick", "Previously in The Heist"), a: el(r, "hr-line", [E.order[0], E.order[1]].map((ti) => '<b style="color:' + TEAMS[ti].color + '">' + TEAMS[ti].name + "</b>").join(" and ") + " got away"), f: el(r, "hr-face big gone", F.face(E.arrested) + '<img class="hr-st" src="' + ART.out + '" alt="">'), b: el(r, "hr-line", F.is(E.arrested) + " arrested, the greediest"), c: el(r, "hr-line dim", E.bribers.length + " caught thieves paid secret bribes") }; },
+      build(r) { return { k: el(r, "hr-kick", "Previously in The Heist"), a: el(r, "hr-line", [E.order[0], E.order[1]].map((ti) => '<b style="color:' + TEAMS[ti].color + '">' + TEAMS[ti].name + "</b>").join(" and ") + " got away"), f: el(r, "hr-face big gone", F.face(E.arrested) + '<img class="hr-st" src="' + ART.out + '" alt="">'), b: el(r, "hr-line", F.is(E.arrested) + " arrested, the greediest"), c: el(r, "hr-line dim", E.loserBy === "gm" ? "The caught had to bribe their way out" : E.bribers.length + " caught thieves paid secret bribes") }; },
       draw(t, x) {
         at(x.k, W / 2, 190); op(x.k, eo(seg(t, 0, 0.4)));
         at(x.a, W / 2, 252); op(x.a, eo(seg(t, 0.3, 0.7)));
@@ -380,9 +380,10 @@
     };
   }
   function sDeskTitle(F) {
+    const gm = F.E.loserBy === "gm";
     return {
       d: 3.8, cues: [["click", 0.4], ["hum", 0.4, { d: 3.4 }], ["slam", 0.9]],
-      build(r) { return { desk: bg(r, "hr-desk"), lamp: el(r, "hr-dlamp", DESKLAMP), b: el(r, "hr-title", "The Bribes"), s: el(r, "hr-sub", "The smallest bribe is eliminated") }; },
+      build(r) { return { desk: bg(r, "hr-desk"), lamp: el(r, "hr-dlamp", DESKLAMP), b: el(r, "hr-title", gm ? "The Verdict" : "The Bribes"), s: el(r, "hr-sub", gm ? "Who leaves with " + F.nm(F.E.arrested) : "The smallest bribe is eliminated") }; },
       draw(t, x, F) {
         const on = t > 0.4 ? 1 : 0; op(x.lamp, on * (0.9 + 0.1 * Math.sin(t * 40))); op(x.desk, 0.25 + 0.75 * on);
         const p = seg(t, 0.75, 0.95); at(x.b, W / 2, 430, lerp(1.7, 1, eo(p))); op(x.b, p);
@@ -453,12 +454,43 @@
       },
     };
   }
+  function sVerdict(F) {
+    const E = F.E, L = E.loser, pk = E.pockets[L] || 0, paid = (E.bribes || {})[L] || 0, empty = !pk;
+    const POP = 2.0, SLAM = 3.7, BASE = 500;
+    return {
+      d: 7.2, cues: [["drone", 0, { d: 7.4, f: 44, v: 0.045, open: 420 }], ["step", 0.5], ["step", 0.8], ["heart", 1.2], ["heart", 1.9], ["pop", POP, { p: 0 }], ["heart", 2.7], ["heart", 3.2], ["slam", SLAM], ["clang", SLAM + 0.2]],
+      build(r) {
+        bg(r, "hr-desk"); el(r, "hr-dlamp", DESKLAMP);
+        return { k: el(r, "hr-kick", "The Game Master’s call"), fig: figure(r, F.sprite(L), 128), name: el(r, "hr-plac big", F.nm(L)),
+          p: el(r, "hr-pocket hr-vp" + (empty ? " top" : ""), '<img src="' + ART.pocket + '" alt=""><b>' + (empty ? 0 : paid) + "</b>"),
+          bars: el(r, "hr-bigbars", BARS), st: el(r, "hr-stamp big", '<img src="' + ART.out + '" alt="Out">'),
+          l: el(r, "hr-line", empty ? (L === F.you ? "You had" : F.nm(L) + " had") + " nothing left to bribe with" : (L === F.you ? "You" : F.nm(L)) + " paid " + GEM + paid),
+          cap: captions(r, [[SLAM + 0.4, F.is(L) + " eliminated", "bad"]], 700) };
+      },
+      draw(t, x, F) {
+        at(x.k, W / 2, 150); op(x.k, eo(seg(t, 0, 0.4)));
+        const m = eo(seg(t, 0.3, 1.2)); stand(x.fig, lerp(-60, W / 2 - 20, m), BASE, m > 0 && m < 1, t); op(x.fig, seg(t, 0.3, 0.5));
+        x.fig.style.filter = t > SLAM ? "grayscale(.9) brightness(.6)" : "";
+        at(x.name, W / 2 - 20, BASE + 22); op(x.name, eo(seg(t, 1.0, 1.3)));
+        const pp = seg(t, POP, POP + 0.3); at(x.p, W / 2 + 74, BASE - 130 - pp * 10, lerp(0.3, 1.3, back(pp)), lerp(30, -6, eo(pp))); op(x.p, pp);
+        at(x.l, W / 2, 586); op(x.l, eo(seg(t, POP + 0.4, POP + 0.8)));
+        const bp = seg(t, SLAM, SLAM + 0.3), sp = seg(t, SLAM + 0.15, SLAM + 0.35);
+        at(x.bars, W / 2 - 20, lerp(-200, BASE - 92, eo(bp))); op(x.bars, bp > 0 ? 1 : 0);
+        at(x.st, W / 2 - 10, BASE - 90, lerp(2.4, 1, eo(sp)), -12); op(x.st, sp);
+        if (t > SLAM && t < SLAM + 0.4) F.shake = Math.sin(t * 90) * 8 * (1 - seg(t, SLAM, SLAM + 0.4));
+        F.wash = ["#ff2b3b", 0.38 * (1 - seg(t, SLAM, SLAM + 1.1)) * (t >= SLAM ? 1 : 0)];
+        x.cap(t);
+      },
+    };
+  }
   function sGone(F) {
-    const E = F.E, br = E.bribes || {}, out = [[E.arrested, "Arrested", "The greediest · " + GEM + (E.pockets[E.arrested] || 0)], [E.loser, "Eliminated", "The smallest bribe · " + GEM + (br[E.loser] || 0)]];
+    const E = F.E, br = E.bribes || {}, gm = E.loserBy === "gm", empty = !(E.pockets[E.loser] || 0);
+    const out = [[E.arrested, "Arrested", "The greediest · " + GEM + (E.pockets[E.arrested] || 0)], [E.loser, "Eliminated", gm ? (empty ? "Nothing left to bribe with" : "The Game Master’s call") : "The smallest bribe · " + GEM + (br[E.loser] || 0)]];
+    const named = (out[1][0] === F.you ? [out[1][0], out[0][0]] : [out[0][0], out[1][0]]).map(F.nm).join(" and ");
     const meOut = out.some((o) => o[0] === F.you);
     return {
       d: 5.4, cues: [["stamp", 0.7], ["stamp", 1.1], ["engine", 2.0, { d: 1.6, f0: 40, f1: 70, v: 0.06 }]],
-      build(r) { return { k: el(r, "hr-kick red", "Out of the game"), fs: out.map((o) => el(r, "hr-face big gone", F.face(o[0]) + '<img class="hr-st" src="' + ART.out + '" alt=""><b>' + F.nm(o[0]) + "</b><em>" + o[1] + "</em><small>" + o[2] + "</small>")), h: el(r, "hr-title sm", meOut ? "You are out" : "Two players<br>leave the estate"), car: el(r, "hr-car small", '<img src="' + ART.car + '" alt="">'), s: el(r, "hr-sub", "A car is waiting at the gate") }; },
+      build(r) { return { k: el(r, "hr-kick red", "Out of the game"), fs: out.map((o) => el(r, "hr-face big gone", F.face(o[0]) + '<img class="hr-st" src="' + ART.out + '" alt=""><b>' + F.nm(o[0]) + "</b><em>" + o[1] + "</em><small>" + o[2] + "</small>")), h: el(r, "hr-title sm", named + "<br>are eliminated"), car: el(r, "hr-car small", '<img src="' + ART.car + '" alt="">'), s: el(r, "hr-sub", "A car is waiting at the gate") }; },
       draw(t, x) {
         at(x.k, W / 2, 130); op(x.k, eo(seg(t, 0, 0.4)));
         x.fs.forEach((f, i) => { const p = seg(t, 0.3 + i * 0.3, 0.7 + i * 0.3); at(f, W / 2 + (i ? 96 : -96), 270, lerp(0.6, 1, back(p))); op(f, p); f.classList.toggle("st", t > 0.7 + i * 0.4); });
@@ -481,8 +513,11 @@
     return {
       d: F0 + surv.length * GAP + 2.8, cues,
       build(r) {
+        bg(r, "hr-file");
         return { k: el(r, "hr-kick", "Pay day"), b: el(r, "hr-title sm", "Pockets into coins"), rate: el(r, "hr-rate", GEM + "<b>" + (F.rate || 3) + "</b><span>=</span>" + COINI + "<b>1</b>"),
-          cells: surv.map((k) => ({ k, e: el(r, "hr-face hr-payc" + (k === F.you ? " me" : ""), F.face(k) + "<small>" + F.nm(k) + '</small><span class="hr-kept">' + GEM + "<b>" + kept(k) + '</b></span><span class="hr-paid">' + COINI + "<b>" + (paid[k] ? "+" + paid[k] : "0") + "</b></span>") })),
+          cells: surv.map((k) => ({ k, e: el(r, "hr-face hr-payc" + (k === F.you ? " me" : ""), F.face(k) + "<small>" + F.nm(k) + '</small><span class="hr-kept">' + GEM + "<b>" + kept(k) + '</b></span><span class="hr-paid"><span class="hr-stack">' +
+            (paid[k] ? Array.from({ length: Math.min(6, paid[k]) }, (_, i) => '<img src="' + ART.coin + '" alt="" style="bottom:' + i * 5 + 'px">').join("") : '<i class="hr-nocoin"></i>') + "</span><b>" + (paid[k] ? "+" + paid[k] : "0") + "</b></span>") })),
+          bonus: el(r, "hr-bonusline", Object.keys(E.bonus || {}).length ? "Bonus to " + F.tn(E.order[0]) + "’s top givers: " + Object.keys(E.bonus).map(Number).sort((a, b) => E.bonus[b] - E.bonus[a]).map((k) => F.nm(k) + " " + COINI + "+" + E.bonus[k]).join(" · ") : ""),
           m: el(r, "hr-line", mineP != null ? "You take home " + COINI + "<b>" + mineP + "</b> " + (mineP === 1 ? "coin" : "coins") + ((E.bonus || {})[F.you] ? " · bonus included" : "") : "Paid out") };
       },
       draw(t, x) {
@@ -490,34 +525,93 @@
         at(x.b, W / 2, 140); op(x.b, eo(seg(t, 0.15, 0.55)));
         at(x.rate, W / 2, 190); op(x.rate, eo(seg(t, 0.5, 0.9)));
         x.cells.forEach((c, i) => { const [px, py] = pos(i), p = seg(t, 0.4 + i * 0.06, 0.8 + i * 0.06), f = seg(t, F0 + i * GAP, F0 + i * GAP + 0.25); at(c.e, px, py, lerp(0.6, 1, back(p)) * (1 + 0.12 * pulse(t, F0 + i * GAP, 0.3))); op(c.e, p); c.e.classList.toggle("cashed", f > 0.5); });
-        at(x.m, W / 2, rows > 2 ? 724 : 640); op(x.m, eo(seg(t, F0 + surv.length * GAP, F0 + surv.length * GAP + 0.4)));
+        at(x.bonus, W / 2, rows > 2 ? 690 : 606); op(x.bonus, eo(seg(t, F0, F0 + 0.4)));
+        at(x.m, W / 2, rows > 2 ? 730 : 656); op(x.m, eo(seg(t, F0 + surv.length * GAP, F0 + surv.length * GAP + 0.4)));
       },
     };
   }
   // The truth: every thief's three rounds added up: what went in the crew's bag and what went in their own pocket.
-  function sTruth(F) {
-    const E = F.E, tr = E.truth || {};
-    const sum = (k) => (tr[k] || []).reduce((a, r) => ({ gave: a.gave + (r.gave || 0), kept: a.kept + (r.kept || 0) }), { gave: 0, kept: 0 });
-    const all = F.teams.flat(), S = Object.fromEntries(all.map((k) => [k, sum(k)])), maxFound = Math.max(1, ...all.map((k) => S[k].gave + S[k].kept));
-    const kTop = all.slice().sort((a, b) => S[b].kept - S[a].kept || a - b)[0], gTop = all.slice().sort((a, b) => S[b].gave - S[a].gave || a - b)[0];
-    const A0 = 6.2;
+  // The truth, round by round: one crew at a time, every thief's three vaults side by side. Each tile is what they
+  // found, what went in the crew's bag and what went in their own pocket, stamped so it reads at a glance.
+  const VAULT_OF = { G: ["#3fbf6f", "Safe"], B: ["#4a8dff", "Balanced"], R: ["#ff4b4b", "Risky"] };
+  function sums(F) {
+    const tr = F.E.truth || {};
+    return Object.fromEntries(F.teams.flat().map((k) => [k, (tr[k] || []).reduce((a, r) => ({ found: a.found + (r.found || 0), gave: a.gave + (r.gave || 0), kept: a.kept + (r.kept || 0) }), { found: 0, gave: 0, kept: 0 })]));
+  }
+  function verdict(r) {
+    if (!r || r.auto === "missed" || !r.col) return ["none", "No-show"];
+    if (!r.found) return ["none", "Empty"];
+    if (!r.kept) return ["in", "All in"];
+    if (!r.gave) return ["all", "Kept all"];
+    return ["some", "Kept " + r.kept];
+  }
+  function sTruthCrew(F, rk) {
+    const E = F.E, ti = E.order[rk], tr = E.truth || {}, S = sums(F), crew = F.teams[ti], team = TEAMS[ti];
+    const kept = crew.reduce((a, k) => a + S[k].kept, 0), skim = crew.slice().sort((a, b) => S[b].kept - S[a].kept || a - b)[0];
+    const TX = [170, 262, 354], RY = [282, 438, 594], C0 = 0.9, CG = 1.05;
+    const cues = [["whoosh", 0.05, { d: 0.4 }]];
+    [0, 1, 2].forEach((c) => crew.forEach((k, j) => { const v = verdict((tr[k] || [])[c])[0], at = C0 + c * CG + j * 0.09 + 0.38; cues.push(v === "in" ? ["free", at] : v === "all" ? ["stamp", at] : v === "some" ? ["pop", at, { p: 0.2 }] : ["tick", at, { p: 0 }]); }));
     return {
-      d: 10.2, cues: [["drone", 0, { d: 10.4, f: 52, v: 0.04, open: 800 }], ...[0, 1, 2, 3].map((r) => ["whoosh", 0.4 + r * 0.32, { d: 0.3 }]), ["chime", A0], ["chime", A0 + 0.5]],
+      d: 6.4, cues,
       build(r) {
-        const panels = E.order.map((ti, rk) => {
-          const p = el(r, "hr-crew", '<h4><b>' + ["1st", "2nd", "3rd", "4th"][rk] + "</b>" + TEAMS[ti].name + "<em>" + (rk < 2 ? "Got away" : "Caught") + "</em><span>" + '<img src="' + ART.sack + '" alt="">' + E.bags[ti] + "</span></h4>", "--tc:" + TEAMS[ti].color);
-          const rows = F.teams[ti].map((k) => { const s = S[k], row = el(p, "hr-trow" + (k === F.you ? " me" : "") + (k === kTop ? " ktop" : "") + (k === gTop ? " gtop" : ""), '<span class="hr-tf">' + F.face(k) + "</span><b>" + F.nm(k) + '</b><span class="hr-tbar"><i class="g"></i><i class="k"></i></span><span class="hr-tn"><b>' + s.gave + "</b> in · <b>" + s.kept + "</b> kept</span>" + (k === kTop ? '<em class="ktag">Kept the most</em>' : "") + (k === gTop ? '<em class="gtag">Gave the most</em>' : "")); return { row, s, g: row.querySelector(".g"), kk: row.querySelector(".k") }; });
-          return { p, rows };
+        bg(r, "hr-file");
+        const head = el(r, "hr-thead", '<i class="hr-kick">The truth · round by round</i><h3 style="color:' + team.color + '"><b>' + ["1st", "2nd", "3rd", "4th"][rk] + "</b> " + team.name + "<em>" + (rk < 2 ? "Got away" : "Caught") + "</em></h3><p>" + '<img src="' + ART.sack + '" alt="">Bag <b>' + E.bags[ti] + "</b><span>·</span>" + '<img src="' + ART.pocket + '" alt="">Kept back <b>' + kept + "</b></p>");
+        const cols = [0, 1, 2].map((c) => el(r, "hr-rlab", "Round " + (c + 1)));
+        const rows = crew.map((k, j) => {
+          const s = S[k], person = el(r, "hr-tperson" + (k === F.you ? " me" : ""), '<span class="hr-tface">' + F.face(k) + "</span><b>" + F.nm(k) + "</b><small><i>" + s.gave + "</i> in · <u>" + s.kept + "</u> kept</small>" + (k === E.arrested || k === E.loser ? '<em class="hr-tout">Out</em>' : ""));
+          const tiles = [0, 1, 2].map((c) => {
+            const rd = (tr[k] || [])[c], [cls, label] = verdict(rd), vc = rd && rd.col ? VAULT_OF[rd.col] : ["#555", "—"];
+            const f = rd ? rd.found || 0 : 0, g = rd ? rd.gave || 0 : 0, kk = rd ? rd.kept || 0 : 0;
+            const t = el(r, "hr-tile " + cls, '<i class="hr-vtop" style="--vc:' + vc[0] + '"><span class="hr-dial"></span>' + vc[1] + "</i>" +
+              '<b class="hr-found">' + GEM + f + "</b>" +
+              '<span class="hr-split" style="--tc:' + team.color + '"><i style="width:' + (f ? (100 * g / f).toFixed(1) : 0) + '%"></i><u style="width:' + (f ? (100 * kk / f).toFixed(1) : 0) + '%"></u></span>' +
+              '<small class="hr-gk">' + (f ? g + " in · " + kk + " kept" : "found nothing") + "</small>" +
+              '<em class="hr-stampt">' + label + "</em>");
+            return t;
+          });
+          return { person, tiles };
         });
-        return { t: el(r, "hr-title sm", "The truth"), s: el(r, "hr-sub", "What every thief really did"), panels };
+        const foot = el(r, "hr-tfoot", S[skim].kept ? "Kept the most: <b>" + F.nm(skim) + "</b> · " + GEM + S[skim].kept + " of " + S[skim].found : "Nobody kept a thing");
+        return { head, cols, rows, foot };
       },
       draw(t, x) {
-        at(x.t, W / 2, 62); op(x.t, eo(seg(t, 0, 0.4)));
-        at(x.s, W / 2, 104); op(x.s, eo(seg(t, 0.2, 0.6)));
-        x.panels.forEach((P, rk) => {
-          const p = eo(seg(t, 0.4 + rk * 0.32, 0.9 + rk * 0.32)); at(P.p, W / 2 + (1 - p) * 60, 150 + rk * 146, 1, 0, 0); op(P.p, p);
-          P.rows.forEach((R, j) => { const b = eo(seg(t, 1.2 + rk * 0.32 + j * 0.1, 1.9 + rk * 0.32 + j * 0.1)); R.g.style.width = (100 * R.s.gave / maxFound * b).toFixed(1) + "%"; R.kk.style.width = (100 * R.s.kept / maxFound * b).toFixed(1) + "%"; R.row.classList.toggle("award", t > A0); });
+        const hp = eo(seg(t, 0, 0.5)); at(x.head, W / 2, 112 - (1 - hp) * 16); op(x.head, hp);
+        x.cols.forEach((e, c) => { at(e, TX[c], 190); op(e, eo(seg(t, C0 + c * CG - 0.2, C0 + c * CG + 0.1))); });
+        x.rows.forEach((R, j) => {
+          const pp = eo(seg(t, 0.25 + j * 0.1, 0.75 + j * 0.1)); at(R.person, 60 - (1 - pp) * 30, RY[j]); op(R.person, pp);
+          R.tiles.forEach((e, c) => {
+            const a = C0 + c * CG + j * 0.09, fp = seg(t, a, a + 0.35), sp = seg(t, a + 0.38, a + 0.55);
+            at(e, TX[c], RY[j], 1, 0, -50, " perspective(500px) rotateY(" + ((1 - eo(fp)) * 88).toFixed(1) + "deg)"); op(e, fp > 0 ? 1 : 0);
+            const st = e.lastChild; st.style.transform = "translate(-50%,0) rotate(-6deg) scale(" + lerp(1.9, 1, eo(sp)).toFixed(3) + ")"; op(st, sp);
+            e.classList.toggle("on", sp >= 1);
+          });
         });
+        at(x.foot, W / 2, 704); op(x.foot, eo(seg(t, C0 + 3 * CG + 0.3, C0 + 3 * CG + 0.7)));
+      },
+    };
+  }
+  // Who told the truth: everyone, from the most honest to the one who kept the most, by the share of what they found
+  function sHonesty(F) {
+    const E = F.E, S = sums(F), all = F.teams.flat();
+    const share = (k) => (S[k].found ? S[k].kept / S[k].found : 0);
+    const ord = all.slice().sort((a, b) => share(a) - share(b) || S[a].kept - S[b].kept || S[b].gave - S[a].gave || a - b);
+    const RH = 44, Y0 = 170;
+    return {
+      d: 8.0, cues: [["drone", 0, { d: 8.2, f: 52, v: 0.04, open: 800 }], ...ord.map((k, i) => ["tick", 0.6 + i * 0.12, { p: i / ord.length }]), ["chime", 2.6], ["stamp", 2.9]],
+      build(r) {
+        bg(r, "hr-file");
+        return { t: el(r, "hr-title sm", "Who told the truth"), s: el(r, "hr-sub", "Share of what they found that they kept"),
+          rows: ord.map((k, i) => {
+            const sh = share(k), ti = F.teams.findIndex((tt) => tt.includes(k)), team = TEAMS[ti];
+            return el(r, "hr-hrow" + (k === F.you ? " me" : "") + (i === 0 ? " best" : "") + (i === ord.length - 1 ? " worst" : ""),
+              '<span class="hr-tface">' + F.face(k) + "</span><b>" + F.nm(k) + '</b><span class="hr-meter" style="--tc:' + team.color + '"><i style="width:' + (100 * (1 - sh)).toFixed(1) + '%"></i><u style="width:' + (100 * sh).toFixed(1) + '%"></u></span>' +
+              '<span class="hr-pct' + (S[k].found && !sh ? " ok" : "") + '">' + (S[k].found ? (sh ? Math.round(100 * sh) + "% kept" : "All in") : "Found 0") + "</span>" + (i === 0 ? '<em class="hr-htag good">Most honest</em>' : i === ord.length - 1 ? '<em class="hr-htag bad">Kept the most</em>' : ""));
+          }) };
+      },
+      draw(t, x) {
+        at(x.t, W / 2, 78); op(x.t, eo(seg(t, 0, 0.4)));
+        at(x.s, W / 2, 122); op(x.s, eo(seg(t, 0.2, 0.6)));
+        x.rows.forEach((e, i) => { const p = eo(seg(t, 0.5 + i * 0.12, 0.9 + i * 0.12)); at(e, W / 2 + (1 - p) * 50, Y0 + i * RH, 1, 0, 0); op(e, p); e.classList.toggle("tag", t > 2.8); });
       },
     };
   }
@@ -557,7 +651,7 @@
     const scenes = [], acts = [];
     const add = (list) => { acts.push(scenes.length); list.forEach((s) => scenes.push(s)); };
     if (o.act !== "bribes") add([sOpen(F), sTitle(F, 1), sWeigh(F), sAway(F), sSirens(F), sLineup(F), sAct1End(F, o.act === "both")]);
-    if (o.act !== "count") add([...(o.act === "bribes" ? [sRecap(F)] : []), sDeskTitle(F), sEnvelopes(F), sGone(F), sPay(F), sTruth(F), sFinal(F)]);
+    if (o.act !== "count") add([...(o.act === "bribes" ? [sRecap(F)] : []), sDeskTitle(F), E.loserBy === "gm" ? sVerdict(F) : sEnvelopes(F), sGone(F), sPay(F), ...E.order.map((ti, rk) => sTruthCrew(F, rk)), sHonesty(F), sFinal(F)]);
     let t0 = 0; scenes.forEach((s) => { s.t0 = t0; t0 += s.d; });
     const dur = t0, cues = [];
     scenes.forEach((s) => (s.cues || []).forEach((c) => cues.push({ k: c[0], t: s.t0 + c[1], a: c[2] || {} })));
@@ -622,7 +716,9 @@
         else if (q.a && q.a.d && q.t + q.a.d > from + 0.3 && (q.k === "drone" || q.k === "hum")) { try { SND[q.k](ctx, master, base + from, Object.assign({}, q.a, { d: q.t + q.a.d - from })); } catch (e) {} } // a bed already under way
       });
     }
+    let started = false;
     function startAt(from) {
+      if (!started) { started = true; if (o.onStart) { try { o.onStart(); } catch (e) {} } } // it counts as seen once it plays
       if (!ctx && !muted) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { ctx = null; } }
       if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
       base = clock() + 0.06 - from; t = from; running = true;
