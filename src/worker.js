@@ -84,6 +84,11 @@ const HEIST_TEAMS_GM_V = "gm-1";
 // the player with more coins is safe. Everyone who gets out turns what is left in their pocket into coins, 3 for 1.
 // HEIST_GAME is the mark in a player's "out" column for going out here.
 const HEIST_ROUNDS = 3, HEIST_RATE = 3, HEIST_BONUS = [5, 3, 1], HEIST_GAME = 3;
+// The GM's verdicts on Game 3, from reading the four team chats against every round (5 Dec 2026). "liar": told the crew
+// one thing and did another; "truth": every report matched. Filled in once; the GM can change any of them in the console.
+//   P3 said blue paid 4 (found 8) · P5 said put 2 in (put 1) · P6 said red paid 10 (found 15)
+//   P8 said green paid 4 and 5 (found 6 and 6), and red empty (opened blue, found 4, kept all) · P1 said blue paid 2 (found 3)
+const HEIST_MARKS = { 3: "liar", 5: "liar", 6: "liar", 8: "liar", 1: "liar", 16: "truth", 7: "truth", 13: "truth", 9: "truth", 15: "truth", 2: "truth", 12: "truth" };
 const HEIST_VAULTS = { G: [0, 3, 3, 3, 3, 3, 3, 3, 3, 6], B: [0, 2, 3, 4, 5, 6, 8, 10], R: [0, 0, 0, 0, 0, 12, 15, 18] };
 // the GM's first line in every team's group chat, written once when the chats open
 const TEAM_CHAT_HELLO = "Group chat is now enabled for your team. Happy strategising!";
@@ -3556,6 +3561,12 @@ export class Game extends DurableObject {
     try { h = JSON.parse(this.get("heist", "null")); } catch (e) {}
     if (!h || typeof h !== "object") h = { status: "soon", round: 0, picks: {}, pending: {}, end: null };
     h.picks = h.picks || {}; h.pending = h.pending || {};
+    // the GM's verdicts from the team chats (5 Dec 2026), filled in once after the count; marks the GM has made win
+    if (h.end && !h.end.marksSeeded) {
+      h.end.marks = Object.assign({}, HEIST_MARKS, h.end.marks || {});
+      h.end.marksSeeded = true;
+      this.heistSave(h);
+    }
     return h;
   }
   heistSave(h) { this.set("heist", JSON.stringify(h)); }

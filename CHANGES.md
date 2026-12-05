@@ -1,5 +1,10 @@
 # Dark Post
 
+## Game 3 verdicts: who lied, 5 Dec 2026
+
+- **Who lied.** The four team chats were read against every round. Liars: P3 (said blue paid 4; it paid 8), P5 (said put 2 in; put 1), P6 (said red paid 10; it paid 15), P8 (understated both greens, then said red came up empty after opening blue, finding 4 and keeping all) and P1 (said blue paid 2; it paid 3). Everyone else's reports matched: P16, P7, P13, P9, P15, P2 and P12 told the truth.
+- **How it's applied.** `HEIST_MARKS` in the worker fills these in once after the count (`end.marksSeeded`). Marks the GM has already made win, and the console's Lied / Told the truth buttons can still change any of them.
+
 ## Front page, ledger pop-up, liars named by the GM, 5 Dec 2026
 
 - **The front page is the invite word again.** Nominations have their own page (`/?nominate`), linked by a quiet "Nominations are open · Nominate someone →" under the word box. That page links back to "Invited? Enter your word". Players' shared `/?nominate` links still work.
