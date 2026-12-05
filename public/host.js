@@ -1057,6 +1057,7 @@
     var times = '<p class="g3-small">' + [v.startedAt ? "Started " + htime(v.startedAt) : "", e && e.countedAt ? "Counted " + htime(e.countedAt) : "", e && e.settledAt ? "Paid out " + htime(e.settledAt) : ""].filter(Boolean).map(esc).join(" · ") +
       ' · <button type="button" class="link" data-g3="chats">Read the team chats</button> · <button type="button" class="link quiet" data-g3="reload">Refresh now</button></p>';
 
+    if (e && (v.status === "bribe" || v.status === "done")) ctl += g3Marks(v);
     setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + bags + times + crews + practice + vstats + rules);
     box.onclick = g3Click;
     drawActive();
@@ -1078,6 +1079,23 @@
     }
     R.play({ view: { status: v.status, rounds: v.rounds, rate: v.rate, teams: v.teams, you: 0, mine: -1, playing: false, end: end }, looks: looks, act: done ? "both" : "count", now: true });
   }
+  // Who lied: only the GM can say, from the team chats. Each thief's three rounds (found / in / kept) beside the marks.
+  // Players see the marks in the ledger once The Heist is over; "Liar" only where you marked it.
+  function g3Marks(v) {
+    var e = v.end, marks = e.marks || {}, nm = Object.keys(marks).length;
+    return '<div class="g3-marks"><p><b>Who lied?</b> Read each team chat (Messages → Teams), then mark anyone who told their crew one thing and did another. ' +
+      "Someone who said what they would keep is not a liar. Players see only your marks, in the ledger" + (v.status === "done" ? " (it updates as you mark)" : ", once the Heist is over") + ". " + nm + " marked.</p>" +
+      v.teams.map(function (t, ti) {
+        return '<div class="g3-mteam"><b style="color:' + G3_TEAM[ti] + '">' + g3Team(ti) + "</b>" + t.map(function (n) {
+          var p = v.players.filter(function (x) { return x.n === n; })[0] || { rounds: [] }, m = marks[n] || "";
+          var rs = p.rounds.map(function (r, i) { return "R" + (i + 1) + " " + (r.col || "–") + " " + (r.found || 0) + "/" + (r.gave || 0) + "/" + (r.kept || 0); }).join(" · ");
+          return '<div class="g3-mrow"><span><b>' + esc(hwho(n)) + "</b><small>" + esc(rs || "no rounds") + " (found/in/kept)</small></span>" +
+            '<button type="button" class="link' + (m === "liar" ? " on bad" : "") + '" data-g3="mark" data-n="' + n + '" data-m="liar">Lied</button>' +
+            '<button type="button" class="link' + (m === "truth" ? " on good" : "") + '" data-g3="mark" data-n="' + n + '" data-m="truth">Told the truth</button>' +
+            (m ? '<button type="button" class="link" data-g3="mark" data-n="' + n + '" data-m="">Clear</button>' : "") + "</div>";
+        }).join("") + "</div>";
+      }).join("") + "</div>";
+  }
   function g3Click(ev) {
     var v = g3Last; if (!v) return;
     var sw = ev.target.closest("[data-g3swap]");
@@ -1090,6 +1108,7 @@
     var what = b.getAttribute("data-g3"), live = v.players.filter(function (p) { return !p.gone; });
     if (what === "reload") return g3Load();
     if (what === "film") return g3Film(v);
+    if (what === "mark") return g3Do({ do: "mark", n: Number(b.getAttribute("data-n")), mark: b.getAttribute("data-m") || null }, b.getAttribute("data-m") === "liar" ? "Marked a liar." : b.getAttribute("data-m") ? "Marked truthful." : "Cleared.");
     if (what === "chats") { var tab = document.querySelector('#mtabs [data-mtab="teams"]'); if (tab) tab.click(); $("messages-panel").scrollIntoView({ behavior: "smooth" }); return; }
     if (what === "nudge") { var idle = live.filter(function (p) { return !p.pending && p.rounds.length < v.rounds; }).map(function (p) { return "Player " + p.n; }); return copy("All three rounds of The Heist are open, and you can play them right now, one after another. Still to play: " + idle.join(", ") + ". Play here: " + location.origin + "/heist", "Reminder copied."); }
     if (what === "nudgeb") { var up = v.end.bribers.filter(function (n) { return v.end.bribes[n] == null; }).map(function (n) { return "Player " + n; }); return copy("The Heist: " + up.join(", ") + (up.length === 1 ? " has" : " have") + " not paid a bribe yet. An unpaid bribe counts as 0. Pay it here: " + location.origin + "/heist", "Reminder copied."); }

@@ -15,6 +15,7 @@ const phone = async (seat) => {
   const p = await (await b.createBrowserContext()).newPage();
   await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   p.on("pageerror", (e) => errs.push(e.message));
+  await p.setExtraHTTPHeaders({ "CF-Connecting-IP": "203.0." + (Number(run) % 250) + "." + (seat || 1) }); // each run comes from its own address (the daily cap is per address)
   if (seat) await p.setCookie({ name: "dp_seat", value: tok(seat), url: BASE });
   return p;
 };
@@ -24,9 +25,12 @@ const clear = (p, sel) => p.$eval(sel, (el) => { el.value = ""; });
 // a stranger, someone else
 const p = await phone();
 await p.goto(BASE + "/", { waitUntil: "networkidle0" }); await sleep(500);
-ok("the front page has the letter", /who deserves a seat/i.test(await text(p)) && !!(await p.$("#nm-name")));
+ok("the front page is just the word, with a link to nominations", !!(await p.$("#word")) && !(await p.$("#nm-name")) && !!(await p.$('a.nom-link[href="/?nominate"]')));
+await p.screenshot({ path: shots + "/0-front.png" });
+await Promise.all([p.waitForNavigation({ waitUntil: "networkidle0" }), p.click("a.nom-link")]); await sleep(500);
+ok("the nominations page has the letter", /who deserves a seat/i.test(await text(p)) && !!(await p.$("#nm-name")) && !(await p.$("#word")));
 ok("the button reads Submit to GameMaster for review", /^Submit to GameMaster for review$/.test(await p.$eval("#nm-send", (el) => el.textContent)));
-ok("and still takes a word", !!(await p.$("#word")));
+ok("and links back to the word", !!(await p.$('a.nom-back[href="/"]')));
 await p.screenshot({ path: shots + "/1-home.png" });
 await p.screenshot({ path: shots + "/1-home-full.png", fullPage: true });
 const t0 = Date.now();

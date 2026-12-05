@@ -334,6 +334,7 @@
       setTimeout(finaleCheck, 900);
       setTimeout(raceEndCheck, 1200);
       setTimeout(heistFilmCheck, 1500);
+      setTimeout(heistLedgerCheck, 2600);
       return data;
     });
   }
@@ -557,20 +558,28 @@
         return (
           '<section class="screen center word-door">' + ART.wordmark() +
           '<p class="caps">By invitation only.</p>' +
-          // anyone can nominate someone (or themselves) for the next season; invited players type their word below
-          (window.DP_NOMINATE ? window.DP_NOMINATE.html() + '<p class="or-line">Invited?</p>' : "") +
           '<div class="word-box"><label for="word">Enter your word</label>' +
           '<input type="text" id="word" maxlength="5" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="•••••" aria-describedby="word-note">' +
           '<button type="button" class="btn" id="word-go" data-act="claim">Enter</button>' +
-          '<p class="note" id="word-note" role="status">Five letters. The gamemaster sent it to you.</p></div></section>'
+          '<p class="note" id="word-note" role="status">Five letters. The gamemaster sent it to you.</p></div>' +
+          // nominations have their own page (/?nominate); the front page is for invited players
+          (window.DP_NOMINATE ? '<a class="nom-link" href="/?nominate">Nominations are open<b>Nominate someone →</b></a>' : "") + "</section>"
         );
       },
       mount: function () {
-        if (window.DP_NOMINATE) window.DP_NOMINATE.mount($("nom"));
         var input = $("word");
         input.addEventListener("input", function () { input.value = input.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, 5); });
         input.addEventListener("keydown", function (event) { if (event.key === "Enter") { event.preventDefault(); claimWord(); } });
       },
+    },
+
+    // Nominations for the next season, on their own page (/?nominate): anyone can nominate anyone, themselves included.
+    nominate: {
+      html: function () {
+        return '<section class="screen center word-door nom-page">' + ART.wordmark() + (window.DP_NOMINATE ? window.DP_NOMINATE.html() : "") +
+          '<a class="nom-back" href="/">← Invited? Enter your word</a></section>';
+      },
+      mount: function () { if (window.DP_NOMINATE) window.DP_NOMINATE.mount($("nom")); try { window.scrollTo(0, 0); } catch (e) {} },
     },
 
     // What arrives first: an envelope on a dark desk, unopened.
@@ -2464,9 +2473,14 @@
   // Only their own numbers: nobody else's bag or pocket is ever sent to them before the count.
   function drawZoneBtn() {
     var c = $("heist-chip"), lb = $("ledger-btn");
-    if (lb && hall) lb.hidden = !(hall.heist && hall.heist.status === "done" && window.DP_HEIST_REVEAL && window.DP_HEIST_REVEAL.ledger);
+    if (lb && hall) {
+      lb.hidden = !(hall.heist && hall.heist.status === "done" && window.DP_HEIST_REVEAL && window.DP_HEIST_REVEAL.ledger);
+      var fresh = !lb.hidden && !heard(HEIST_LEDGER);
+      lb.classList.toggle("has", fresh);
+      lb.innerHTML = LEDGER_ICON + (fresh ? '<span class="badge" aria-hidden="true">!</span>' : "");
+    }
     if (!c || !hall) return;
-    var h = hall.heist, on = heistIn() && h.status !== "soon";
+    var h = hall.heist, on = heistIn() && h.status !== "soon" && h.status !== "done"; // once it is over, the ledger takes its place
     c.hidden = !on;
     if (!on) return;
     var st = heistStep(), paid = h.status === "done" && h.coins != null;
@@ -3409,13 +3423,13 @@
     mega = { loading: true };
     api("GET", "/api/night").then(function (v) { mega = null; if (v && v.mega && v.result && v.status === "done") megaPlay(v, true); }).catch(function () { mega = null; });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); setTimeout(heistLedgerCheck, 2600); } });
 
   // ---------- the end of The Heist, as a film: each part shown to every player once ----------
   // Part 1 ("The Count") when the GM runs the count; part 2 ("The Bribes") when the GM closes the bribes. A player who
   // missed part 1 gets both together. It opens on a card with a Watch button (the tap lets the sound play), wherever they
   // are in the estate, and is remembered with the things they have heard. The menu replays it.
-  var HEIST_COUNT = "heist3count", HEIST_END = "heist3end";
+  var HEIST_COUNT = "heist3count", HEIST_END = "heist3end", HEIST_LEDGER = "heist3ledger";
   function heistFilmDue() {
     var h = hall && hall.heist;
     if (!h || !h.teams || !window.DP_HEIST_REVEAL || demo) return null;
@@ -3443,7 +3457,7 @@
       (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
       var gm = v.end.loserBy === "gm";
       var gate = act === "count" ? { title: "The count is in", sub: "Who got away, and who was caught" } : act === "bribes" ? { title: gm ? "The verdict is in" : "The bribes are in", sub: gm ? "Who leaves the estate" : "Who paid their way out" } : { title: "The Heist is over", sub: "The count, the bribes, and the truth" };
-      var done = function () { mega = null; if (stage) drawBell(); };
+      var done = function () { mega = null; if (stage) drawBell(); if (v.status === "done") setTimeout(heistLedgerCheck, 700); };
       var film = window.DP_HEIST_REVEAL.play({ view: v, looks: looks, act: act, now: !!now, gate: gate, onStart: seen, onClose: done,
         onAction: function (a) { done(); if (a === "bribe") location.href = "/heist.html#bribe"; else if (a === "truth") location.href = "/heist.html#truth"; } });
       mega = { box: document.getElementById("hr"), timers: [], finale: true, film: film };
@@ -3451,14 +3465,23 @@
   }
 
   // The Heist's ledger, beside the messages once the game is over: every thief, round by round, liars marked.
-  function heistLedger() {
+  // It pops up by itself once, after the ending film (or on arrival, once the film has been seen), so nobody misses it.
+  function heistLedger(pop) {
     if (!window.DP_HEIST_REVEAL || !window.DP_HEIST_REVEAL.ledger || document.getElementById("hl")) return;
     api("GET", "/api/heist").then(function (v) {
-      if (!v || !v.end || v.status !== "done") return toast("The ledger opens when The Heist is over.");
+      if (!v || !v.end || v.status !== "done") return pop ? null : toast("The ledger opens when The Heist is over.");
+      if (document.getElementById("hl") || (pop && (mega || document.getElementById("hr")))) return;
       var looks = {};
       (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
-      window.DP_HEIST_REVEAL.ledger({ view: v, looks: looks });
-    }).catch(function (err) { toast(err.message); });
+      markHeard(HEIST_LEDGER); drawZoneBtn();
+      window.DP_HEIST_REVEAL.ledger({ view: v, looks: looks, pop: !!pop });
+    }).catch(function (err) { if (!pop) toast(err.message); });
+  }
+  function heistLedgerCheck() {
+    var h = hall && hall.heist;
+    if (!h || h.status !== "done" || heard(HEIST_LEDGER) || heistFilmDue() || mega || document.hidden || !stage || stage.entering) return;
+    if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
+    heistLedger(true);
   }
 
   // ---------- the end of The Labyrinth: shown to every player, once ----------
@@ -6028,7 +6051,7 @@
     else if (name === "heistGo") heistGo();
     else if (name === "heistWalk") heistWalk();
     else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }
-    else if (name === "heistLedger") heistLedger();
+    else if (name === "heistLedger") heistLedger(false);
     else if (name === "review") reviewOpen();
     else if (name === "heistIntro") heistIntroPlay();
     else if (name === "introNext") { ui.intro = 1; if (stage) drawTalk(stage.room); }
@@ -6576,8 +6599,8 @@
 
   function start() {
     if (switching && !demo) { me = { state: "none" }; return render(); }
-    // ?nominate: the front page with its letter, even for a player who is signed in on this phone
-    if (query.has("nominate") && !demo) { me = { state: "none" }; render(); var nm = $("nom"); if (nm && nm.scrollIntoView) nm.scrollIntoView({ block: "start" }); return; }
+    // ?nominate: the nominations page, even for a player who is signed in on this phone
+    if (query.has("nominate") && !demo) { me = { state: "nominate" }; render(); return; }
     if (demo) {
       me = demo === "word" ? { state: "none" } : demoMake(demo); // ?demo=word starts the preview on the front page
       if (query.get("scene")) ui.scene = query.get("scene");

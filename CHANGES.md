@@ -1,5 +1,14 @@
 # Dark Post
 
+## Front page, ledger pop-up, liars named by the GM, 5 Dec 2026
+
+- **The front page is the invite word again.** Nominations have their own page (`/?nominate`), linked by a quiet "Nominations are open · Nominate someone →" under the word box. That page links back to "Invited? Enter your word". Players' shared `/?nominate` links still work.
+- **The ledger pops up.** Each player sees it once by itself: after the ending film, or on arrival if they have already seen the film. A "New" note at the top says it stays beside their messages. Until it is opened, its icon carries a "!".
+- **The Heist chip is hidden once the game is over.** The ledger takes its place.
+- **Only the GM names liars.** Team chat is free text, so the game cannot tell whether someone said they would keep some. The console's Game 3 panel lists every thief's rounds (found/in/kept) with "Lied" and "Told the truth" buttons; this works once the count has run. The ledger shows only those marks: Liar (told their crew one thing in the team chat and did another) or Told the truth (did what they said, even if that was keeping some). Until there are marks, it says the GM is still reading the chats. `POST /api/host/heist {do: "mark", n, mark: "liar" | "truth" | null}`.
+- **The film's board makes no liar claims.** It is now "Who held back", tagged "Gave the most" and "Kept the most".
+- **Tests:** `heist_ledger.mjs` (GM marks, pop-up once, chip gone), `heist_film.mjs` (ledger after the ending), `nominate_browser.mjs` (front page and nominations page; each run uses its own address).
+
 ## The Heist ledger, beside the messages, 5 Dec 2026
 
 - **The ledger button.** Once The Heist is over, a ledger icon sits beside the messages icon for every player, spectators included. It opens the full ledger.

@@ -117,6 +117,9 @@ ok("Skip goes from part 1 to part 2", /the bribes|the verdict/i.test(await text(
 await p.click("#hr .hr-skip"); await sleep(3800);
 await p.click("#hr [data-hr=close]"); await sleep(600);
 ok("Close leaves the estate as it was", acts && !(await p.$("#hr")));
+await sleep(1800);
+ok("after the ending, the ledger pops up", !!(await p.$("#hl .hl-new")));
+if (await p.$("#hl")) { await p.click("#hl .hl-x"); await sleep(400); }
 // the menu replays it
 await p.evaluate(() => { const m = document.querySelector('[data-act="menu"], #menu-btn, .menu-btn'); if (m) m.click(); }); await sleep(700);
 const replay = await p.$('[data-act="heistFilm"]');

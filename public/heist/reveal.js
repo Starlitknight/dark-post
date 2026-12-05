@@ -600,12 +600,12 @@
       d: 8.0, cues: [["drone", 0, { d: 8.2, f: 52, v: 0.04, open: 800 }], ...ord.map((k, i) => ["tick", 0.6 + i * 0.12, { p: i / ord.length }]), ["chime", 2.6], ["stamp", 2.9]],
       build(r) {
         bg(r, "hr-file");
-        return { t: el(r, "hr-title sm", "Who told the truth"), s: el(r, "hr-sub", "Share of what they found that they kept"),
+        return { t: el(r, "hr-title sm", "Who held back"), s: el(r, "hr-sub", "Share of what they found that they kept"),
           rows: ord.map((k, i) => {
             const sh = share(k), ti = F.teams.findIndex((tt) => tt.includes(k)), team = TEAMS[ti];
             return el(r, "hr-hrow" + (k === F.you ? " me" : "") + (i === 0 ? " best" : "") + (i === ord.length - 1 ? " worst" : ""),
               '<span class="hr-tface">' + F.face(k) + "</span><b>" + F.nm(k) + '</b><span class="hr-meter" style="--tc:' + team.color + '"><i style="width:' + (100 * (1 - sh)).toFixed(1) + '%"></i><u style="width:' + (100 * sh).toFixed(1) + '%"></u></span>' +
-              '<span class="hr-pct' + (S[k].found && !sh ? " ok" : "") + '">' + (S[k].found ? (sh ? Math.round(100 * sh) + "% kept" : "All in") : "Found 0") + "</span>" + (i === 0 ? '<em class="hr-htag good">Most honest</em>' : i === ord.length - 1 ? '<em class="hr-htag bad">Kept the most</em>' : ""));
+              '<span class="hr-pct' + (S[k].found && !sh ? " ok" : "") + '">' + (S[k].found ? (sh ? Math.round(100 * sh) + "% kept" : "All in") : "Found 0") + "</span>" + (i === 0 ? '<em class="hr-htag good">Gave the most</em>' : i === ord.length - 1 ? '<em class="hr-htag bad">Kept the most</em>' : ""));
           }) };
       },
       draw(t, x) {
@@ -772,8 +772,9 @@
   function ledger(o) {
     const F = film(Object.assign({}, o, { act: "both" })).F, E = F.E, tr = E.truth || {}, br = E.bribes || {}, paid = E.paid || {}, bon = E.bonus || {};
     const S = sums(F), all = F.teams.flat();
-    const mark = (k) => (S[k].kept > 0 ? "liar" : S[k].found > 0 ? "honest" : "none");
-    const word = { liar: "Liar", honest: "Honest", none: "Found nothing" };
+    const marks = E.marks || {};
+    const mark = (k) => (marks[k] === "liar" ? "liar" : marks[k] === "truth" ? "honest" : "none"); // only the GM says who lied
+    const word = { liar: "Liar", honest: "Told the truth", none: "" };
     const liars = all.filter((k) => mark(k) === "liar").sort((a, b) => S[b].kept - S[a].kept), honest = all.filter((k) => mark(k) === "honest");
     const chip = (k) => '<span class="hl-chip' + (k === F.you ? " me" : "") + '">' + F.face(k) + "<b>" + F.nm(k) + "</b>" + (mark(k) === "liar" ? "<small>" + S[k].kept + "</small>" : "") + "</span>";
     const money = (k) => {
@@ -792,14 +793,16 @@
     const teamsHTML = E.order.map((ti, rk) => {
       const team = TEAMS[ti], crew = F.teams[ti], kept = crew.reduce((a, k) => a + S[k].kept, 0);
       return '<section class="hl-team" data-team="' + ti + '" style="--tc:' + team.color + '"><header><b>' + ["1st", "2nd", "3rd", "4th"][rk] + "</b><h3>" + team.name + "</h3><em>" + (rk < 2 ? "Got away" : "Caught") + '</em><span><img src="' + ART.sack + '" alt="">' + E.bags[ti] + '<i>kept back ' + kept + "</i></span></header>" +
-        crew.map((k) => { const m = mark(k), s2 = S[k]; return '<article class="hl-p ' + m + (k === F.you ? " me" : "") + '" data-mark="' + m + '"><div class="hl-who"><span class="hl-face">' + F.face(k) + "</span><div><b>" + F.nm(k) + '</b><em class="hl-badge ' + m + '">' + word[m] + "</em>" + '<small>found ' + s2.found + " · put in " + s2.gave + " · kept <u>" + s2.kept + "</u></small></div></div>" +
+        crew.map((k) => { const m = mark(k), s2 = S[k]; return '<article class="hl-p ' + m + (k === F.you ? " me" : "") + '" data-mark="' + m + '"><div class="hl-who"><span class="hl-face">' + F.face(k) + "</span><div><b>" + F.nm(k) + "</b>" + (word[m] ? '<em class="hl-badge ' + m + '">' + word[m] + "</em>" : "") + '<small>found ' + s2.found + " · put in " + s2.gave + " · kept <u>" + s2.kept + "</u></small></div></div>" +
           '<div class="hl-rounds">' + [0, 1, 2].map((c) => tile((tr[k] || [])[c], c, team)).join("") + '</div><p class="hl-money">' + money(k) + "</p></article>"; }).join("") + "</section>";
     }).join("");
     const box = document.createElement("div");
     box.id = "hl"; box.className = "hl"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-label", "The Heist ledger");
     box.innerHTML = '<div class="hl-top"><div><i>Game 3 · The Heist</i><h2>The ledger</h2></div><button type="button" class="hl-x" aria-label="Close">✕</button></div><div class="hl-body">' +
-      '<p class="hl-key"><em class="hl-badge liar">Liar</em> kept diamonds from their crew in at least one round. <em class="hl-badge honest">Honest</em> put in everything they found.</p>' +
-      '<div class="hl-sum"><h4>Liars <b>' + liars.length + "</b><small>most kept first</small></h4><div>" + (liars.map(chip).join("") || "<p>Nobody.</p>") + '</div><h4 class="ok">Honest <b>' + honest.length + "</b></h4><div>" + (honest.map(chip).join("") || "<p>Nobody.</p>") + "</div></div>" +
+      (o.pop ? '<div class="hl-new"><b>New</b><p>Who lied to their crew? Every player’s three rounds are in here.<br>It stays beside your messages.</p></div>' : "") +
+      '<p class="hl-key"><em class="hl-badge liar">Liar</em> told their crew one thing in the team chat and did another. <em class="hl-badge honest">Told the truth</em> did what they said, even if that was keeping some. The Game Master read the chats.</p>' +
+      (liars.length || honest.length ? '<div class="hl-sum"><h4>Liars <b>' + liars.length + "</b></h4><div>" + (liars.map(chip).join("") || "<p>Nobody lied.</p>") + "</div>" + (honest.length ? '<h4 class="ok">Told the truth <b>' + honest.length + "</b></h4><div>" + honest.map(chip).join("") + "</div>" : "") + "</div>"
+        : '<div class="hl-sum"><p>The Game Master is still reading the team chats. Liars will be named here.</p></div>') +
       '<div class="hl-filter" role="group" aria-label="Show"><button type="button" class="on" data-f="all">All teams</button>' + E.order.map((ti) => '<button type="button" data-f="t' + ti + '" style="--tc:' + TEAMS[ti].color + '">' + TEAMS[ti].short + "</button>").join("") + '<button type="button" data-f="liars">Liars only</button></div>' +
       teamsHTML + '<p class="hl-foot">Round by round: the vault opened, what was found, what went in the crew’s bag and what was kept.</p></div>';
     document.body.appendChild(box);

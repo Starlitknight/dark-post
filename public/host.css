@@ -465,3 +465,11 @@ body.mz-open { overflow: hidden; }
 .g3-call { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line, #333); }
 .g3-call p { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
 .g3-call .row { flex-wrap: wrap; gap: 8px; }
+.g3-marks { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line, #333); }
+.g3-marks > p { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
+.g3-mteam { margin: 8px 0; }
+.g3-mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.05); }
+.g3-mrow > span { flex: 1 1 260px; }
+.g3-mrow small { display: block; color: var(--muted); font-size: 12px; }
+.g3-mrow .link.on { font-weight: 700; text-decoration: underline; }
+.g3-mrow .link.on.bad { color: #ff7a6e; } .g3-mrow .link.on.good { color: #7ee2a8; }

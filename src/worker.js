@@ -3598,7 +3598,7 @@ export class Game extends DurableObject {
     if (e && (h.status === "bribe" || h.status === "done")) {
       v.end = { bags: e.bags, order: e.order, bonus: e.bonus, caught: e.caught, pockets: e.pockets, arrested: e.arrested, bribers: e.bribers, paidBribes: Object.keys(e.bribes).length, myBribe: e.bribes[inv.number] == null ? null : e.bribes[inv.number], tie: e.tie || null };
       if (h.status === "done") {
-        Object.assign(v.end, { bribes: e.bribes, loser: e.loser, paid: e.paid, coinsAt: e.coinsAt, arrestBy: e.arrestBy, loserBy: e.loserBy });
+        Object.assign(v.end, { bribes: e.bribes, loser: e.loser, paid: e.paid, coinsAt: e.coinsAt, arrestBy: e.arrestBy, loserBy: e.loserBy, marks: e.marks || {} });
         v.end.truth = Object.fromEntries(this.heistPlayers().map((p) => [p.n, h.picks[p.n] || []]));
       }
     }
@@ -3784,13 +3784,21 @@ export class Game extends DurableObject {
       }
       e.settledAt = Date.now();
       h.status = "done";
+    } else if (what === "mark") {
+      // the GM's verdict on a thief, from reading the team chats: "liar" (said one thing, did another), "truth", or cleared
+      if (!h.end) return json({ error: "Run the count first." }, 409);
+      const n = Number(body.n), m = body.mark == null ? null : String(body.mark);
+      if (!this.heistPlayers().some((p) => p.n === n)) return json({ error: "That player was not in The Heist." }, 400);
+      if (m != null && m !== "liar" && m !== "truth") return json({ error: "Mark a liar or the truth." }, 400);
+      h.end.marks = h.end.marks || {};
+      if (m) h.end.marks[n] = m; else delete h.end.marks[n];
     } else if (what === "reset" && this.env.DP_TEST === "1") {
       this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, HEIST_GAME);
       this.sql.exec(`DELETE FROM settings WHERE key = 'heist'`);
       // the count's film is shown again, as for the first time
       for (const r of this.sql.exec(`SELECT key, value FROM settings WHERE key LIKE 'heard:%'`).toArray()) {
         let v = []; try { v = JSON.parse(r.value || "[]"); } catch (e) {}
-        this.set(r.key, JSON.stringify(v.filter((k) => k !== "heist3count" && k !== "heist3end")));
+        this.set(r.key, JSON.stringify(v.filter((k) => k !== "heist3count" && k !== "heist3end" && k !== "heist3ledger")));
       }
       this.broadcast({ t: "news" });
       return json({ ok: true });
