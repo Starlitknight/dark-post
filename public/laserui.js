@@ -218,22 +218,37 @@
     return b;
   }
 
-  // ---------- the pay ladder: four coin stacks ----------
-  function payHTML(shots, done, big) {
+  // ---------- the pay ladder: a coin stack for each step ----------
+  function payHTML(shots, done, big, tiers) {
     var lo = 1;
-    return L.TIERS.map(function (t) {
-      var hi = t[0], label = hi === Infinity ? lo + "+" : "≤" + hi, gone = hi !== Infinity && shots > hi, now = !gone && L.pay(Math.max(shots, 0)) === t[1];
+    tiers = tiers || L.TIERS;
+    return tiers.map(function (t) {
+      var hi = t[0], label = hi === Infinity ? lo + "+" : "≤" + hi, gone = hi !== Infinity && shots > hi, now = !gone && L.pay(Math.max(shots, 0), tiers) === t[1];
       lo = hi + 1;
       var coins = ""; for (var c = 0; c < t[1]; c++) coins += '<img src="' + ART + 'props/coin.webp" alt="">';
       return '<div class="lv-stack' + (gone ? " gone" : "") + (now && !done ? " now" : "") + '"><div class="lv-coins">' + coins + "</div><b>+" + t[1] + "</b><small>" + label + (big ? " shots" : "") + "</small></div>";
     }).join("");
   }
   var MIRICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17L17 3" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="10" cy="10" r="2.4" fill="#e2b75a"/></svg>';
+  // a little vault: a brass frame round an n by n floor
+  function miniVault(n) {
+    var g = "", step = 18 / n;
+    for (var i = 1; i < n; i++) g += '<path d="M' + (3 + i * step).toFixed(2) + ' 3V21M3 ' + (3 + i * step).toFixed(2) + 'H21"/>';
+    return '<svg class="lv-mini" viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="1.5" width="21" height="21" rx="3" fill="#15161c" stroke="#e2b75a" stroke-width="1.6"/><g stroke="#ffffff22" stroke-width=".6">' + g + "</g></svg>";
+  }
+  function top(tiers) { return tiers[0][1]; }
+  // the last step of a ladder has no limit; JSON carries that as null
+  function norm(v) {
+    (v.levels || []).forEach(function (x, i) { x.tiers = (x.tiers || (L.LEVELS[i] || {}).tiers || L.TIERS).map(function (t) { return [t[0] == null ? Infinity : t[0], t[1]]; }); });
+    return v;
+  }
 
+  // view: { no, at: the vault being played (3 once all are done), levels: [{ n, k, tiers, shots, done }], bonus: { coins, got } }
   function mount(box, opts) {
-    var view = opts.view, n = view.n || L.N, k = view.k || L.K, marks = {}, busy = false, dead = false, film = null;
+    var view = norm(opts.view), lv = Math.min(view.at, view.levels.length - 1), n, k, marks = {}, busy = false, dead = false, film = null, board = null;
     box.innerHTML =
       '<div class="lv">' +
+      '<div class="lv-levels"></div>' +
       '<div class="lv-room"><div class="lv-boardwrap"></div></div>' +
       '<div class="lv-hud">' +
       '<div class="lv-meter"><b class="lv-shots">0</b><small>shots</small></div>' +
@@ -248,79 +263,113 @@
     filmEl.className = "lv-film"; filmEl.hidden = true;
     (document.getElementById("app") || document.body).appendChild(filmEl);
     var q = function (s) { return box.querySelector(s); };
-    var board = Board(q(".lv-boardwrap"), n, function (p) { shoot(p); }, function (key) { place(key); });
 
-    function shots() { return view.shots || []; }
+    function cur() { return view.levels[lv]; }
+    function shots() { return cur().shots || []; }
+    function done() { return cur().done; }
+    function allRight(upTo) { for (var i = 0; i < upTo; i++) if (!(view.levels[i].done && view.levels[i].done.right)) return false; return true; }
     function markList() { return Object.keys(marks).map(function (key) { var rc = key.split(","); return { r: +rc[0], c: +rc[1], t: marks[key] }; }); }
     function explains() { var mine = { g: {} }; markList().forEach(function (m) { mine.g[m.r + "," + m.c] = m.t; }); return shots().map(function (s) { return L.fire(mine, s.p, n).out === s.out; }); }
     function known(p) { var s = shots(); for (var i = 0; i < s.length; i++) if (s[i].p === p || s[i].out === p) return i; return -1; }
     function hint() {
-      if (view.done || busy || film) return board.hand(null);
+      if (!board) return;
+      if (done() || busy || film) return board.hand(null);
       if (!shots().length) return board.hand({ port: 3 * n + Math.floor(n / 2) });
       if (!markList().length && shots().length >= 2) { var c = Math.floor(n / 2); return board.hand({ r: c - 1, c: c }); }
       board.hand(null);
     }
+    // the three vaults and the bonus, along the top: done, being played, still locked
+    function drawLevels() {
+      var bonusLost = view.levels.some(function (x) { return x.done && !x.done.right; });
+      q(".lv-levels").innerHTML = view.levels.map(function (x, i) {
+        var state = x.done ? (x.done.right ? "won" : "lost") : i === view.at ? "live" : i < view.at ? "live" : "locked";
+        var tag = x.done ? (x.done.right ? "+" + x.done.coins + " ✓" : "✗") : state === "locked" ? "🔒" : "up to +" + top(x.tiers);
+        return '<button type="button" class="lv-lvl ' + state + (i === lv ? " on" : "") + '" data-lvl="' + i + '"' + (i > view.at ? " disabled" : "") + ">" + miniVault(x.n) + "<b>" + x.n + "×" + x.n + "</b><small>" + tag + "</small></button>";
+      }).join('<i class="lv-arrow">›</i>') +
+        '<div class="lv-bonus' + (view.bonus.got ? " got" : bonusLost ? " lost" : "") + '"><img src="' + ART + 'props/coin.webp" alt=""><b>+' + view.bonus.coins + "</b><small>all 3</small></div>";
+    }
     function drawHUD() {
-      var s = shots().length, m = markList().length, ex = explains(), any = m > 0;
+      var s = shots().length, m = markList().length, ex = explains(), any = m > 0, d = done();
       q(".lv-shots").textContent = s;
-      q(".lv-pay").innerHTML = payHTML(s, view.done);
+      var pay = q(".lv-pay"); pay.style.setProperty("--tiers", cur().tiers.length); pay.innerHTML = payHTML(s, d, false, cur().tiers);
       var row = ""; for (var i = 0; i < k; i++) row += '<i class="' + (i < m ? "on" : "") + '">' + MIRICON + "</i>"; q(".lv-mirrow").innerHTML = row;
       q(".lv-chips").innerHTML = shots().map(function (x, j) { return '<button type="button" class="lv-chip' + (any ? (ex[j] ? " ok" : " no") : "") + '" data-shot="' + j + '" style="--c:' + colour(j) + '"><b>' + (j + 1) + "</b>" + (any ? "<i>" + (ex[j] ? "✓" : "✗") + "</i>" : "") + "</button>"; }).join("");
-      var cr = q(".lv-crack"), ready = m === k && !view.done;
+      var cr = q(".lv-crack"), ready = m === k && !d;
       cr.disabled = !ready; cr.innerHTML = ready ? "Crack the vault" : '<span class="lv-need">' + MIRICON + "<b>" + (k - m) + "</b></span> to place";
-      q(".lv-act").hidden = !!view.done;
+      q(".lv-act").hidden = !!d;
+      drawLevels();
       hint();
     }
-    function drawAll() { board.shots(shots()); board.marks(markList(), view.done ? view.done.mirrors : null); drawHUD(); }
+    function drawAll() { board.shots(shots()); board.marks(markList(), done() ? done().mirrors : null); drawHUD(); }
+    // show one vault: a fresh board for it, or its reveal if it is over
+    function openLevel(i) {
+      lv = i; n = cur().n; k = cur().k; marks = {}; busy = false;
+      if (board) board.destroy();
+      board = Board(q(".lv-boardwrap"), n, function (p) { shoot(p); }, function (key) { place(key); });
+      q(".lv-end").hidden = true; q(".lv-confirm").hidden = true;
+      drawAll();
+      if (done()) { (done().marks || []).forEach(function (m) { marks[m.r + "," + m.c] = m.t; }); reveal(true); }
+    }
     function shoot(p) {
-      if (busy || view.done) return;
+      if (busy || done()) return;
       var j = known(p);
       if (j >= 0) { board.pulse(shots()[j], colour(j)); flashChip(j); return; }
       busy = true; board.hand(null);
-      var col = colour(shots().length);
-      Promise.resolve(opts.fire(p)).then(function (next) {
-        view = next;
+      var col = colour(shots().length), at = lv;
+      Promise.resolve(opts.fire(p, at)).then(function (next) {
+        view = norm(next);
+        if (lv !== at) { busy = false; return; }
         var s = shots()[shots().length - 1];
         board.fire(p, s.out, col, function () { if (dead) return; busy = false; drawAll(); flashChip(shots().length - 1); });
       }).catch(function (err) { busy = false; if (opts.toast) opts.toast(err.message || "That did not go through."); });
     }
     function flashChip(j) { var c = q('.lv-chip[data-shot="' + j + '"]'); if (c) { c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); } }
     function place(key) {
-      if (busy || view.done) return;
-      var cur = marks[key];
-      if (!cur) { if (markList().length >= k) { var mr = q(".lv-mirrow"); mr.classList.remove("full"); void mr.offsetWidth; mr.classList.add("full"); sound("nope"); return; } marks[key] = "/"; sound("place"); }
-      else if (cur === "/") { marks[key] = "\\"; sound("turn"); }
+      if (busy || done()) return;
+      var was = marks[key];
+      if (!was) { if (markList().length >= k) { var mr = q(".lv-mirrow"); mr.classList.remove("full"); void mr.offsetWidth; mr.classList.add("full"); sound("nope"); return; } marks[key] = "/"; sound("place"); }
+      else if (was === "/") { marks[key] = "\\"; sound("turn"); }
       else { delete marks[key]; sound("lift"); }
       board.marks(markList()); board.popMark(key); drawHUD();
     }
     function confirmCrack() {
-      var s = shots().length, ex = explains(), good = ex.filter(Boolean).length, c = q(".lv-confirm");
+      var s = shots().length, ex = explains(), good = ex.filter(Boolean).length, c = q(".lv-confirm"), last = lv === view.levels.length - 1, bonus = last && allRight(lv);
       c.innerHTML = '<div class="lv-sheet"><div class="lv-sheetpic"><span class="lv-big">' + good + "<small>/" + s + "</small></span><em>shots explained</em></div>" +
-        '<div class="lv-sheetpic"><span class="lv-big gold">+' + L.pay(s) + "</span><em>if you’re right</em></div></div>" +
+        '<div class="lv-sheetpic"><span class="lv-big gold">+' + L.pay(s, cur().tiers) + "</span><em>if you’re right</em>" + (bonus ? '<span class="lv-plusbonus">+' + view.bonus.coins + " bonus</span>" : "") + "</div></div>" +
         '<p class="lv-once">One try</p><div class="lv-act2"><button type="button" class="btn lv-yes">Crack it</button><button type="button" class="btn ghost lv-no">Not yet</button></div>';
       c.hidden = false; q(".lv-act").hidden = true; c.scrollIntoView({ block: "center", behavior: "smooth" });
     }
     function crack() {
       if (busy) return;
       busy = true; q(".lv-confirm").hidden = true; sound("crack");
-      Promise.resolve(opts.crack(markList())).then(function (next) { view = next; reveal(false); }).catch(function (err) { busy = false; q(".lv-act").hidden = false; if (opts.toast) opts.toast(err.message || "That did not go through."); });
+      Promise.resolve(opts.crack(markList(), lv)).then(function (next) { view = norm(next); reveal(false); }).catch(function (err) { busy = false; q(".lv-act").hidden = false; if (opts.toast) opts.toast(err.message || "That did not go through."); });
+    }
+    // after the last vault: all three at a glance, the bonus, the day's coins
+    function summaryHTML() {
+      var total = 0;
+      var row = view.levels.map(function (x) { var ok = x.done && x.done.right; total += ok ? x.done.coins : 0; return '<span class="lv-sum ' + (ok ? "won" : "lost") + '">' + miniVault(x.n) + "<b>" + (ok ? "+" + x.done.coins : "✗") + "</b></span>"; }).join("");
+      if (view.bonus.got) total += view.bonus.coins;
+      return '<div class="lv-sumrow">' + row + '<span class="lv-sum bonus ' + (view.bonus.got ? "won" : "lost") + '"><img src="' + ART + 'props/coin.webp" alt=""><b>+' + view.bonus.coins + "</b></span></div>" +
+        '<p class="lv-total">Today <b>+' + total + "</b></p>";
     }
     function reveal(instant) {
-      var d = view.done, real = { g: {} }; d.mirrors.forEach(function (m) { real.g[m.r + "," + m.c] = m.t; });
+      var d = done(), real = { g: {} }, i = lv; d.mirrors.forEach(function (m) { real.g[m.r + "," + m.c] = m.t; });
       board.hand(null); board.smoke(false);
       board.later(function () { board.real(d.mirrors, instant ? 0 : 260, !instant); }, instant ? 0 : 650);
       shots().forEach(function (s, j) { board.later(function () { board.path(real, s.p, colour(j)); }, instant ? 0 : 1800 + j * 240); });
       board.marks(markList(), d.mirrors); drawHUD();
       board.later(function () {
-        if (dead) return;
-        var e = q(".lv-end"), s = shots().length;
-        e.className = "lv-end " + (d.right ? "win" : "lose");
+        if (dead || lv !== i) return;
+        var e = q(".lv-end"), s = shots().length, last = view.at >= view.levels.length, nextAt = view.at;
+        e.className = "lv-end " + (d.right ? "win" : "lose") + (last ? " final" : "");
         e.innerHTML = d.right
-          ? '<div class="lv-rays"></div><img class="lv-coin" src="' + ART + 'props/coin.webp" alt=""><h2>+' + d.coins + "</h2><p>Vault cracked · " + s + (s === 1 ? " shot" : " shots") + "</p>"
+          ? '<div class="lv-rays"></div><img class="lv-coin" src="' + ART + 'props/coin.webp" alt=""><h2>+' + d.coins + "</h2><p>Vault " + (i + 1) + " cracked · " + s + (s === 1 ? " shot" : " shots") + "</p>"
           : '<div class="lv-lock">✕</div><h2>The vault holds</h2><p class="lv-key"><span class="k gold">' + MIRICON + '</span>yours ✓<span class="k red">' + MIRICON + '</span>yours ✗<span class="k silver">' + MIRICON + "</span>real</p>";
-        if (opts.again) e.innerHTML += '<button type="button" class="btn lv-again">Play another vault</button>';
+        if (last) e.innerHTML += summaryHTML();
+        else { var nx = view.levels[nextAt]; e.innerHTML += '<button type="button" class="btn lv-next" data-lvl="' + nextAt + '">' + miniVault(nx.n) + "Vault " + (nextAt + 1) + " · " + nx.n + "×" + nx.n + " →</button>"; }
+        if (last && opts.again) e.innerHTML += '<button type="button" class="btn ghost lv-again">Play again</button>';
         e.hidden = false;
-        if (!instant) { sound(d.right ? "win" : "lose"); e.scrollIntoView({ block: "center", behavior: "smooth" }); }
+        if (!instant) { sound(d.right ? "win" : "lose"); if (last && view.bonus.got) board.later(function () { sound("win"); }, 700); e.scrollIntoView({ block: "center", behavior: "smooth" }); }
         busy = false;
         if (opts.ended && !instant) opts.ended(view);
       }, instant ? 0 : 2300 + shots().length * 240);
@@ -332,7 +381,7 @@
     var dm = { g: {} }; DEMO.forEach(function (m) { dm.g[m.r + "," + m.c] = m.t; });
     var A = 14, B = 10, outA = L.fire(dm, A, 4).out, outB = L.fire(dm, B, 4).out;
     var SCENES = [
-      { dur: 4300, say: "Mr. Crane’s vault", sub: "Yours: " + n + "×" + n + " · " + k + " mirrors in smoke", play: function (b, at) {
+      { dur: 4300, say: "Mr. Crane’s vault", sub: "Mirrors, hidden in smoke", play: function (b, at) {
         b.smoke(false); b.real(DEMO, 260, true);
         at(function () { b.smoke(true); b.svg.classList.add("hazy"); }, 1700);
       } },
@@ -363,8 +412,20 @@
         at(function () { b.path(dm, A, colour(0)); }, 2000); at(function () { b.path(dm, B, colour(1)); }, 2300);
         at(function () { b.marks(DEMO, DEMO); sound("win"); }, 3000);
       } },
-      { say: "Fewer shots, more coins", sub: "A new vault every day", pay: true },
+      { dur: 5200, say: "Three vaults a day", sub: "One try each. Crack all three: +" + L.BONUS, vaults: true },
+      { say: "Fewer shots, more coins", sub: "New vaults every day", pay: true },
     ];
+    // three vaults growing, each with its best pay, then the bonus for all three
+    function vaultsScene() {
+      return '<div class="lv-vaults">' + view.levels.map(function (x, i) {
+        return '<div class="lv-vault" style="--d:' + i * 0.35 + 's;--w:' + x.n * 12 + 'px">' + miniVault(x.n) + "<b>" + x.n + "×" + x.n + '</b><span><img src="' + ART + 'props/coin.webp" alt="">+' + top(x.tiers) + "</span></div>";
+      }).join('<i class="lv-arrow">›</i>') + '</div><div class="lv-bonusbig"><img src="' + ART + 'props/coin.webp" alt=""><b>+' + view.bonus.coins + "</b><small>crack all three</small></div>";
+    }
+    // the coin ladder of the vault about to be played, and nothing for a wrong answer
+    function payScene() {
+      var x = cur();
+      return '<div class="lv-paywhich">' + miniVault(x.n) + "Vault " + (lv + 1) + " · " + x.n + "×" + x.n + '</div><div class="lv-pay big" style="--tiers:' + x.tiers.length + '">' + payHTML(0, true, true, x.tiers) + '</div><div class="lv-paywrong"><span class="lv-nocoin"><img src="' + ART + 'props/coin.webp" alt=""></span><b>0</b><small>wrong</small></div>';
+    }
     function playFilm() {
       var f = filmEl, at = 0, fb = null, timers = [];
       var clearT = function () { timers.forEach(clearTimeout); timers = []; if (fb) fb.destroy(); };
@@ -372,10 +433,11 @@
         clearT();
         var s = SCENES[at];
         f.innerHTML = '<div class="lv-filmtop"><div class="lv-prog" style="--dur:' + (s.dur || 0) + 'ms">' + SCENES.map(function (_, i) { return "<i" + (i < at || (i === at && s.pay) ? ' class="done"' : i === at ? ' class="on"' : "") + "></i>"; }).join("") + '</div><button type="button" class="lv-x" aria-label="Close">✕</button></div>' +
-          '<div class="lv-filmpic">' + (s.pay ? '<div class="lv-pay big">' + payHTML(0, true, true) + '</div><div class="lv-paywrong"><span class="lv-nocoin"><img src="' + ART + 'props/coin.webp" alt=""></span><b>0</b><small>wrong</small></div>' : '<div class="lv-filmboard"></div><div class="lv-filmchips"></div>') + "</div>" +
+          '<div class="lv-filmpic">' + (s.pay ? payScene() : s.vaults ? vaultsScene() : '<div class="lv-filmboard"></div><div class="lv-filmchips"></div>') + "</div>" +
           '<div class="lv-filmsay"><h2>' + s.say + "</h2>" + (s.sub ? "<p>" + s.sub + "</p>" : "") + "</div>" +
-          '<button type="button" class="btn lv-filmnext">' + (at === SCENES.length - 1 ? "Open the vault" : "Next") + "</button>";
-        if (!s.pay) {
+          '<button type="button" class="btn lv-filmnext">' + (at === SCENES.length - 1 ? "Open vault " + (lv + 1) : "Next") + "</button>";
+        if (s.vaults) timers.push(setTimeout(function () { if (!dead && film) { at++; draw(); } }, s.dur));
+        if (s.play) {
           fb = Board(f.querySelector(".lv-filmboard"), 4);
           var chips = function (j, ok, more) { var el = f.querySelector(".lv-filmchips"), html = '<span class="lv-chip' + (ok == null ? "" : ok ? " ok" : " no") + '" style="--c:' + colour(j) + '"><b>' + (j + 1) + "</b>" + (ok == null ? "" : "<i>" + (ok ? "✓" : "✗") + "</i>") + "</span>"; el.innerHTML = more ? el.innerHTML + html : html; };
           s.play(fb, function (fn, ms) { timers.push(setTimeout(function () { if (!dead) fn(); }, ms)); }, chips);
@@ -389,27 +451,27 @@
         if (ev.target.closest(".lv-filmboard")) draw(); // tap the picture to watch that bit again
       };
       f.hidden = false; box.querySelector(".lv").classList.add("filming"); film = { close: close };
-      board.hand(null);
+      if (board) board.hand(null);
       draw();
     }
 
     box.addEventListener("click", function (ev) {
       var t = ev.target;
       if (t.closest(".lv-how")) return playFilm();
-      if (t.closest(".lv-clear")) { if (!busy && !view.done && markList().length) { marks = {}; sound("lift"); board.marks([]); drawHUD(); } return; }
+      if (t.closest(".lv-clear")) { if (!busy && !done() && markList().length) { marks = {}; sound("lift"); board.marks([]); drawHUD(); } return; }
       var ch = t.closest(".lv-chip[data-shot]"); if (ch) { var j = +ch.getAttribute("data-shot"); board.pulse(shots()[j], colour(j)); return; }
+      var to = t.closest("[data-lvl]"); if (to && !busy) { var i = +to.getAttribute("data-lvl"); if (i <= view.at && i < view.levels.length && i !== lv) { openLevel(i); q(".lv").scrollIntoView({ block: "start", behavior: "smooth" }); } return; }
       if (t.closest(".lv-crack")) return confirmCrack();
       if (t.closest(".lv-no")) { q(".lv-confirm").hidden = true; q(".lv-act").hidden = false; return; }
       if (t.closest(".lv-yes")) return crack();
       if (t.closest(".lv-again") && opts.again) return opts.again();
     });
-    drawAll();
-    if (view.done) { (view.done.marks || []).forEach(function (m) { marks[m.r + "," + m.c] = m.t; }); reveal(true); }
-    else if (opts.heard && !opts.heard("laser-film")) { if (opts.markHeard) opts.markHeard("laser-film"); playFilm(); }
-    root.DP_LASER_STATE = function () { return { shots: shots().length, marks: markList(), done: view.done, explains: explains() }; };
+    openLevel(lv);
+    if (!done() && opts.heard && !opts.heard("laser-film3")) { if (opts.markHeard) opts.markHeard("laser-film3"); playFilm(); }
+    root.DP_LASER_STATE = function () { return { lv: lv, at: view.at, n: n, shots: shots().length, marks: markList(), done: done(), explains: explains(), bonus: view.bonus }; };
     return {
-      update: function (v) { view = v; drawAll(); },
-      destroy: function () { dead = true; board.destroy(); if (film) film.close(); if (filmEl.parentNode) filmEl.parentNode.removeChild(filmEl); box.innerHTML = ""; },
+      update: function (v) { if (busy) return; view = norm(v); drawAll(); },
+      destroy: function () { dead = true; if (board) board.destroy(); if (film) film.close(); if (filmEl.parentNode) filmEl.parentNode.removeChild(filmEl); box.innerHTML = ""; },
     };
   }
   root.DP_LASERUI = { mount: mount, Board: Board };

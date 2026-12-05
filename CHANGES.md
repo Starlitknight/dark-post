@@ -1,5 +1,13 @@
 # Dark Post
 
+## The Laser Vault: three vaults a day and a bonus, 5 Dec 2026
+
+- **Three vaults, each bigger.** 5×5 with 3 mirrors, then 6×6 with 4, then 8×8 with 7. Played in order, one try each; a player moves on whether the crack was right or wrong. The same three vaults for every player all day, each dealt on the server from the puzzle's seed and per vault (`laserVault(day, lv)`), its mirrors kept back until that player's try at it is spent.
+- **Bigger payouts.** 5×5: 3 coins at 5 shots or fewer, 2 at 7, then 1. 6×6: 5 at 7, 3 at 9, 2 at 11, then 1. 8×8: 8 at 11, 5 at 13, 3 at 15, then 1. Crack all three: +5. Best day 21 coins; firing every laser in all three and cracking them pays 8. Shot counts tuned by SAT solver (perfect play: about 5, 7 and 11; firing everything: 10, 12, 16).
+- **On screen.** A strip along the top shows the three vaults (cracked with coins, missed, in play, locked) and the bonus, which greys out after a miss. Each vault ends with a button to the next. The last shows all three, the bonus and the day's total. A finished vault can be tapped to see its reveal again. Before the last try the sheet shows the bonus at stake.
+- **How it works.** Two new film scenes: three vaults growing with their best pay and the "+5 crack all three" bonus, then the coin ladder of the vault about to be played. New heard key `laser-film3`, so every player sees the new film once.
+- **Server.** State per player and day under `laser3:` (`{ at, runs, bonus }`); `/api/puzzle/laser` and `/api/puzzle/crack` take the vault number `lv` and refuse any vault but the one in play. The day counts as solved, with the "solved" notice to everyone, only when all three are cracked. The GM's table reads like "5×5 +3 in 4 · 6×6 ✗ after 9 · 8×8 +5 in 13".
+
 ## The Laser Vault replaces The Forger, 5 Dec 2026
 
 - **The puzzle.** An 8 by 8 vault hides 7 mirrors ("/" or "\\") in smoke. Tap any of the 32 brass turrets round the edge: its laser goes into the smoke and comes out somewhere, and both ends are numbered. Tap tiles to place mirrors (tap again to turn, again to lift). Each shot chip shows ✓ when the player's mirrors explain it. With 7 down, one try to crack it. Right if the mirrors send every laser where the real ones do, so layouts nobody could tell apart both count.

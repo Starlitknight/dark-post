@@ -14,7 +14,15 @@
   var N = 8, K = 7;
   // 32 turrets make 16 lasers, so firing every one takes exactly 16 shots and pays 1. A perfect reasoner pins the
   // vault in about 11 (SAT-checked over random vaults: p25 10, median 11, p75 13).
-  var TIERS = [[11, 5], [13, 3], [15, 2], [Infinity, 1]];
+  var TIERS = [[11, 8], [13, 5], [15, 3], [Infinity, 1]];
+  // Three vaults a day, each bigger. Coins by shots for each one cracked, and a bonus for cracking all three.
+  // Firing every laser takes 10, 12 and 16 shots; a perfect reasoner needs about 5, 7 and 11 (SAT-checked medians).
+  var LEVELS = [
+    { n: 5, k: 3, tiers: [[5, 3], [7, 2], [Infinity, 1]] },
+    { n: 6, k: 4, tiers: [[7, 5], [9, 3], [11, 2], [Infinity, 1]] },
+    { n: 8, k: 7, tiers: TIERS },
+  ];
+  var BONUS = 5;
 
   function port(i, n) {
     n = n || N;
@@ -74,9 +82,9 @@
     }
     return { n: n, k: k, mirrors: cells };
   }
-  function pay(shots) { for (var i = 0; i < TIERS.length; i++) if (shots <= TIERS[i][0]) return TIERS[i][1]; return 1; }
+  function pay(shots, tiers) { tiers = tiers || TIERS; for (var i = 0; i < tiers.length; i++) if (shots <= tiers[i][0]) return tiers[i][1]; return 1; }
 
-  var api = { N: N, K: K, TIERS: TIERS, port: port, start: start, fire: fire, table: table, same: same, make: make, pay: pay, rng: rng };
+  var api = { N: N, K: K, TIERS: TIERS, LEVELS: LEVELS, BONUS: BONUS, port: port, start: start, fire: fire, table: table, same: same, make: make, pay: pay, rng: rng };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.LASER = api;
 })(typeof window !== "undefined" ? window : globalThis);

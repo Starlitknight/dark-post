@@ -4350,13 +4350,13 @@
     });
   }
 
-  // ----- The Laser Vault: one vault for everyone today, seven mirrors, one try -----
+  // ----- The Laser Vault: three vaults for everyone today, one try at each, a bonus for all three -----
   function drawLaser(box, p) {
     if (ui.lvUI && ui.lvBox === box && ui.lvNo === p.no && document.body.contains(box)) { if (!ui.lvBusy) ui.lvUI.update(p); return; }
     if (ui.lvUI) ui.lvUI.destroy();
     box.innerHTML = '<div id="lv-box"></div>' + (p.held
-      ? '<div class="s-card lv-next"><i>Next puzzle</i><b class="s-count small">TBD</b><p>This vault stays open until the GM starts the next puzzle. Every player cracks the same vault.</p></div>'
-      : '<div class="s-card lv-next"><i>Next puzzle in</i><b class="s-count small" id="pz-reset">' + span(Math.max(0, p.resetAt - Date.now())) + "</b><p>Every player cracks the same vault today.</p></div>");
+      ? '<div class="s-card lv-next"><i>Next puzzle</i><b class="s-count small">TBD</b><p>These vaults stay open until the GM starts the next puzzle. Every player cracks the same three.</p></div>'
+      : '<div class="s-card lv-next"><i>Next puzzle in</i><b class="s-count small" id="pz-reset">' + span(Math.max(0, p.resetAt - Date.now())) + "</b><p>Every player cracks the same three vaults today.</p></div>");
     ui.lvBox = box; ui.lvNo = p.no;
     var settle = function (res) {
       ui.pz = res;
@@ -4367,8 +4367,8 @@
     var call = function (path, body) { ui.lvBusy = true; return api("POST", path, body).then(settle).then(function (res) { ui.lvBusy = false; return res; }, function (err) { ui.lvBusy = false; throw err; }); };
     ui.lvUI = window.DP_LASERUI.mount($("lv-box"), {
       view: p, toast: toast, heard: heard, markHeard: markHeard,
-      fire: function (port) { return call("/api/puzzle/laser", { p: port, no: p.no }); },
-      crack: function (marks) { return call("/api/puzzle/crack", { marks: marks, no: p.no }); },
+      fire: function (port, lv) { return call("/api/puzzle/laser", { p: port, lv: lv, no: p.no }); },
+      crack: function (marks, lv) { return call("/api/puzzle/crack", { marks: marks, lv: lv, no: p.no }); },
       ended: function () { loadHall().then(function () { syncWallet(); }).catch(function () {}); },
     });
   }

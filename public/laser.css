@@ -17,6 +17,28 @@
 #app .lv .btn[disabled] { background: #1d1a12; color: #8e7a45; box-shadow: inset 0 0 0 1.5px #3a321c; filter: none; }
 #app .lv .btn.ghost { background: transparent; color: #d9cfae; box-shadow: inset 0 0 0 1.5px #4a432f; }
 
+/* ---------- the three vaults and the bonus, along the top ---------- */
+#app .lv-levels { display: flex; align-items: center; gap: 4px; padding-top: 12px; }
+#app .lv-mini { width: 22px; height: 22px; flex: none; }
+#app .lv-lvl { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px 6px; border: 0; border-radius: 12px; background: #ffffff08; box-shadow: inset 0 0 0 1px #ffffff12; color: #fff; cursor: pointer; transition: all .25s ease; }
+#app .lv-lvl b { font: 700 15px/1 var(--label); letter-spacing: .04em; }
+#app .lv-lvl small { font: 700 11px/1.1 var(--label); letter-spacing: .08em; text-transform: uppercase; color: #a8a0bd; white-space: nowrap; }
+#app .lv-lvl.on { background: linear-gradient(180deg, #2f2350, #17121f); box-shadow: inset 0 0 0 1.5px #a98bea, 0 0 18px -4px #a98beaaa; }
+#app .lv-lvl.won small { color: #ffe29a; }
+#app .lv-lvl.won .lv-mini rect { stroke: #ffd166; fill: #3a2d10; }
+#app .lv-lvl.lost small { color: #ff7a6e; }
+#app .lv-lvl.lost .lv-mini { opacity: .5; }
+#app .lv-lvl.locked { opacity: .45; cursor: default; }
+#app .lv-lvl.locked .lv-mini { filter: grayscale(1); }
+#app .lv-arrow { flex: none; font-style: normal; font-size: 18px; color: #5d5672; }
+#app .lv-bonus { flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 52px; padding: 6px 0 5px; margin-left: 4px; border-radius: 12px; background: #2a210c; box-shadow: inset 0 0 0 1.5px #e0b04055; }
+#app .lv-bonus img { width: 22px; height: 22px; }
+#app .lv-bonus b { font: 700 15px/1 var(--label); color: #ffe9a8; }
+#app .lv-bonus small { font: 700 10px/1 var(--label); letter-spacing: .1em; text-transform: uppercase; color: #c9ad6a; }
+#app .lv-bonus.got { box-shadow: inset 0 0 0 1.5px #e0b040, 0 0 20px -4px #e0b040; animation: lv-chip .6s cubic-bezier(.3, 1.6, .5, 1); }
+#app .lv-bonus.lost { opacity: .4; filter: grayscale(1); }
+#app .lv-bonus.lost b { text-decoration: line-through; }
+
 /* ---------- the room and the board ---------- */
 #app .lv-room { position: relative; max-width: 620px; padding: 14px 4px 0; }
 #app .lv-room::before { content: ""; position: absolute; inset: -10% -30% -6%; background: url(art/laser/smoke.webp) center / 120% 120% no-repeat; opacity: .22; filter: blur(2px); pointer-events: none; -webkit-mask: radial-gradient(closest-side, #000 35%, transparent); mask: radial-gradient(closest-side, #000 35%, transparent); animation: lv-roomsmoke 30s ease-in-out infinite alternate; }
@@ -99,10 +121,11 @@
 #app .lv-meter { display: flex; flex-direction: column; align-items: center; min-width: 56px; }
 #app .lv-meter b { font: 700 40px/1 var(--label); color: #fff; text-shadow: 0 0 18px #a98bea88; }
 #app .lv-meter small, #app .lv-stack small { font: 700 11px/1.2 var(--label); letter-spacing: .14em; text-transform: uppercase; color: #8f88a3; }
-#app .lv-pay { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+#app .lv-pay { display: grid; grid-template-columns: repeat(var(--tiers, 4), minmax(0, 1fr)); gap: 5px; }
 #app .lv-stack { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 2px 6px; border-radius: 12px; background: #ffffff08; box-shadow: inset 0 0 0 1px #ffffff10; transition: all .3s ease; }
 #app .lv-coins { display: flex; justify-content: center; height: 18px; padding-left: 8px; }
 #app .lv-coins img { width: 17px; height: 17px; margin-left: -8px; filter: drop-shadow(1px 1px 1px #0009); }
+#app .lv-hud .lv-coins img:nth-child(n+6) { display: none; } /* five coins show the top step; its number says the rest */
 #app .lv-stack b { font: 700 17px/1 var(--label); color: #e9dcb8; }
 #app .lv-stack.now { background: linear-gradient(180deg, #3a2d10, #1d170a); box-shadow: inset 0 0 0 1.5px #e0b040, 0 0 22px -4px #e0b04088; transform: translateY(-3px); }
 #app .lv-stack.now b { color: #ffe9a8; }
@@ -163,6 +186,22 @@
 #app .lv-key .k.red { color: #ff5a5a; filter: drop-shadow(0 0 4px #ff4a4a); }
 #app .lv-key .k.silver { color: #e9eef6; filter: drop-shadow(0 0 4px #fff); }
 #app .lv-end .btn { margin-top: 12px; }
+#app .lv-end .lv-next { gap: 10px; }
+#app .lv-end .lv-next .lv-mini rect { fill: #3a2a0c; stroke: #3a2a0c; }
+#app .lv-end .lv-next .lv-mini g { stroke: #00000040; }
+#app .lv-plusbonus { margin-top: 4px; padding: 3px 8px; border-radius: 99px; background: #e0b04026; font: 700 12px/1 var(--label); letter-spacing: .08em; text-transform: uppercase; color: #ffe29a; }
+#app .lv-sumrow { position: relative; display: flex; justify-content: center; gap: 8px; margin-top: 14px; }
+#app .lv-sum { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; padding: 8px 0 7px; border-radius: 12px; background: #ffffff08; box-shadow: inset 0 0 0 1px #ffffff14; }
+#app .lv-sum .lv-mini { width: 26px; height: 26px; }
+#app .lv-sum img { width: 26px; height: 26px; }
+#app .lv-sum b { font: 700 18px/1 var(--label); color: #fff; }
+#app .lv-sum.won b { color: #ffe29a; }
+#app .lv-sum.lost b { color: #ff7a6e; }
+#app .lv-sum.bonus.won { background: #3a2d10; box-shadow: inset 0 0 0 1.5px #e0b040, 0 0 18px -4px #e0b040; }
+#app .lv-sum.bonus.lost { opacity: .4; filter: grayscale(1); }
+#app .lv-sum.bonus.lost b { text-decoration: line-through; color: #aaa; }
+#app .lv-total { margin: 10px 0 0; font: 700 14px/1 var(--label); letter-spacing: .2em; text-transform: uppercase; color: #a8a0bd; }
+#app .lv-total b { margin-left: 6px; font-size: 30px; letter-spacing: 0; color: #ffe9a8; text-shadow: 0 0 18px #e0b04088; }
 
 /* ---------- how it works ---------- */
 #app .lv-how { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: auto; max-width: none; margin-top: 2px; padding: 8px 18px 8px 8px; border: 0; border-radius: 99px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff1a; color: #d8d0ea; font: 700 14px/1 var(--label); letter-spacing: .16em; text-transform: uppercase; cursor: pointer; }
@@ -200,6 +239,18 @@
 #app .lv-pay.big .lv-coins img:nth-child(4) { animation-delay: .24s; }
 #app .lv-pay.big .lv-coins img:nth-child(5) { animation-delay: .32s; }
 @keyframes lv-drop { from { opacity: 0; transform: translateY(-60px); } }
+#app .lv-vaults { display: flex; align-items: flex-end; justify-content: center; gap: 8px; width: 100%; }
+#app .lv-vault { display: flex; flex-direction: column; align-items: center; gap: 6px; animation: lv-rise .5s var(--d) cubic-bezier(.3, 1.4, .5, 1) both; }
+#app .lv-vault .lv-mini { width: var(--w); height: var(--w); filter: drop-shadow(0 8px 14px #000a); }
+#app .lv-vault b { font: 700 18px/1 var(--label); color: #fff; }
+#app .lv-vault span { display: inline-flex; align-items: center; gap: 3px; font: 700 18px/1 var(--label); color: #ffe29a; }
+#app .lv-vault span img { width: 20px; height: 20px; }
+#app .lv-vaults .lv-arrow { align-self: center; font-size: 26px; margin-bottom: 30px; }
+#app .lv-bonusbig { display: flex; align-items: center; gap: 10px; margin-top: 22px; padding: 10px 20px 10px 12px; border-radius: 99px; background: linear-gradient(180deg, #3a2d10, #1d170a); box-shadow: inset 0 0 0 1.5px #e0b040, 0 0 30px -6px #e0b04099; animation: lv-rise .5s 1.3s cubic-bezier(.3, 1.4, .5, 1) both; }
+#app .lv-bonusbig img { width: 40px; height: 40px; }
+#app .lv-bonusbig b { font: 700 32px/1 var(--label); color: #ffe9a8; }
+#app .lv-bonusbig small { font: 700 13px/1.2 var(--label); letter-spacing: .14em; text-transform: uppercase; color: #e0c27a; }
+#app .lv-paywhich { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font: 700 15px/1 var(--label); letter-spacing: .14em; text-transform: uppercase; color: #d8d0ea; }
 #app .lv-paywrong { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 8px 18px 8px 10px; border-radius: 99px; background: #2a0b0b; box-shadow: inset 0 0 0 1.5px #c2372b88; animation: lv-rise .4s .7s ease both; }
 #app .lv-nocoin { position: relative; width: 32px; height: 32px; }
 #app .lv-nocoin img { width: 32px; height: 32px; filter: grayscale(1) brightness(.55); }

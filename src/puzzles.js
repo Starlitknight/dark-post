@@ -312,14 +312,15 @@ function forger() {
   };
 }
 
-// The Laser Vault: an 8 by 8 vault, seven hidden mirrors, lasers fired from the turrets round the edge. The vault
-// itself is dealt and kept on the server (src/worker.js), the same for every player all day; nothing secret is here.
+// The Laser Vault: three vaults a day, 5 by 5, 6 by 6 and 8 by 8, mirrors hidden in each, lasers fired from the
+// turrets round the edge. The vaults are dealt and kept on the server (src/worker.js), the same for every player all
+// day; nothing secret is here.
 function laser() {
   return {
     type: "laser",
     title: "The Laser Vault",
-    ask: "Seven mirrors hide in the smoke. Fire lasers, watch where they come out, then place the mirrors.",
-    data: { n: 8, k: 7 },
+    ask: "Three vaults, mirrors hidden in smoke. Fire lasers, watch where they come out, place the mirrors.",
+    data: { levels: [5, 6, 8] },
     answer: "",
   };
 }
