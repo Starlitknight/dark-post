@@ -1,5 +1,14 @@
 # Dark Post
 
+## The Laser Vault replaces The Forger, 5 Dec 2026
+
+- **The puzzle.** An 8 by 8 vault hides 7 mirrors ("/" or "\\") in smoke. Tap any of the 32 brass turrets round the edge: its laser goes into the smoke and comes out somewhere, and both ends are numbered. Tap tiles to place mirrors (tap again to turn, again to lift). Each shot chip shows ✓ when the player's mirrors explain it. With 7 down, one try to crack it. Right if the mirrors send every laser where the real ones do, so layouts nobody could tell apart both count.
+- **The same vault for everyone, all day.** Dealt on the server from the puzzle's seed (`laserVault`) and never sent to a player until their try is spent. A laser already seen from either end is not charged again, so firing every turret costs exactly 16 shots.
+- **Coins by shots, right answer only.** 11 or fewer: 5. 13: 3. 15: 2. 16: 1. Tuned with a SAT solver over random vaults: a perfect reasoner needs 10 to 13 shots (median 11). A wrong crack pays nothing.
+- **Shown, not told.** The vault fills the screen edge to edge. A short film on a 4 by 4 vault plays once by itself (heard key `laser-film`) and again from "How it works". A tapping hand points to the first turret and the first tile.
+- **The GM.** "Start The Laser Vault now" replaces "Start The Forger now". It rings every player's bell, and the notice now names the puzzle ("The Laser Vault has started"). The Rooms table shows each player's shots and result. The Forger's code stays for past days.
+- **Files.** `public/laser.js` (rules, shared by the worker), `public/laserui.js`, `public/laser.css`, `public/art/laser/smoke.webp`; test `tests/laser_browser.mjs`.
+
 ## Game 3 verdicts: who lied, 5 Dec 2026
 
 - **Who lied.** The four team chats were read against every round. Liars: P3 (said blue paid 4; it paid 8), P5 (said put 2 in; put 1), P6 (said red paid 10; it paid 15), P8 (understated both greens, then said red came up empty after opening blue, finding 4 and keeping all) and P1 (said blue paid 2; it paid 3). Everyone else's reports matched: P16, P7, P13, P9, P15, P2 and P12 told the truth.

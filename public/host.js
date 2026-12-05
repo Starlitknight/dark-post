@@ -354,9 +354,9 @@
     if (!window.confirm("Start AI among us now? The puzzle in play ends for everyone, and players who have not solved it lose the chance.")) return;
     run(api("POST", "/api/host/puzzle", { next: true, kind: "truth" }), "AI among us has started.");
   });
-  $("puzzle-forger").addEventListener("click", function () {
-    if (!window.confirm("Start The Forger now? The puzzle in play ends for everyone, and players who have not solved it lose the chance.")) return;
-    run(api("POST", "/api/host/puzzle", { next: true, kind: "forger" }), "The Forger has started.");
+  $("puzzle-laser").addEventListener("click", function () {
+    if (!window.confirm("Start The Laser Vault now? The puzzle in play ends for everyone, and players who have not solved it lose the chance. Every player is told.")) return;
+    run(api("POST", "/api/host/puzzle", { next: true, kind: "laser" }), "The Laser Vault has started. Every player has been told.");
   });
   $("betting-open").addEventListener("change", function () {
     run(api("POST", "/api/host/settings", { bettingOpen: this.checked }), this.checked ? "The casino is open." : "The casino is closed.");

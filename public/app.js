@@ -282,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css", "/laser.js", "/laserui.js", "/laser.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -2403,7 +2403,7 @@
     if (x.kind === "thelp") return "Player " + x.n + " asks for help with their puzzle";
     if (x.kind === "tsolved") return "Player " + x.n + " solved your puzzle. Your letter is waiting";
     if (x.kind === "topen") return "Player " + x.n + " opened the treasury: 5 coins for everyone";
-    if (x.kind === "newpz") return "A new puzzle has started. Visit the puzzle room";
+    if (x.kind === "newpz") return x.today && hall && hall.puzzle && hall.puzzle.title ? hall.puzzle.title + " has started. Visit the puzzle room" : "A new puzzle has started. Visit the puzzle room";
     if (x.kind === "heistfree") return "Rounds 2 and 3 of The Heist are open now. Play them right away";
     if (x.kind === "betwon") return "Your bet on Player " + x.n + " won: +2 coins";
     if (x.kind === "betlost") return "Your bet on Player " + x.n + " lost";
@@ -4170,6 +4170,9 @@
     var open = !p.solved && p.left > 0;
     // The Forger draws itself: the balance, the coins, the weighings and the one accusation
     if (p.type === "forger" && window.DP_FORGERUI) return drawForger(box, p);
+    // The Laser Vault fills the room: the vault, the turrets, the smoke, and its own film of how it works
+    if (p.type === "laser" && window.DP_LASERUI) return drawLaser(box, p);
+    if (ui.lvUI) { ui.lvUI.destroy(); ui.lvUI = null; }
     // AI among us opens with its picture intro, once; "How it works" brings it back
     if (p.type === "truth" && open && (ui.lzIntro != null || !heard("aiIntro"))) {
       if (ui.lzIntro == null) ui.lzIntro = 0;
@@ -4344,6 +4347,29 @@
           if (bal) bal.textContent = "Your balance: " + plural(balance(), "coin", "coins") + ".";
         }).catch(function () {});
       },
+    });
+  }
+
+  // ----- The Laser Vault: one vault for everyone today, seven mirrors, one try -----
+  function drawLaser(box, p) {
+    if (ui.lvUI && ui.lvBox === box && ui.lvNo === p.no && document.body.contains(box)) { if (!ui.lvBusy) ui.lvUI.update(p); return; }
+    if (ui.lvUI) ui.lvUI.destroy();
+    box.innerHTML = '<div id="lv-box"></div>' + (p.held
+      ? '<div class="s-card lv-next"><i>Next puzzle</i><b class="s-count small">TBD</b><p>This vault stays open until the GM starts the next puzzle. Every player cracks the same vault.</p></div>'
+      : '<div class="s-card lv-next"><i>Next puzzle in</i><b class="s-count small" id="pz-reset">' + span(Math.max(0, p.resetAt - Date.now())) + "</b><p>Every player cracks the same vault today.</p></div>");
+    ui.lvBox = box; ui.lvNo = p.no;
+    var settle = function (res) {
+      ui.pz = res;
+      if (hall) hall.puzzle = { solved: !!res.solved, left: res.left, reward: res.reward, title: res.title, no: res.no };
+      return res;
+    };
+    // while a shot or the crack is on its way, a refresh from the server waits
+    var call = function (path, body) { ui.lvBusy = true; return api("POST", path, body).then(settle).then(function (res) { ui.lvBusy = false; return res; }, function (err) { ui.lvBusy = false; throw err; }); };
+    ui.lvUI = window.DP_LASERUI.mount($("lv-box"), {
+      view: p, toast: toast, heard: heard, markHeard: markHeard,
+      fire: function (port) { return call("/api/puzzle/laser", { p: port, no: p.no }); },
+      crack: function (marks) { return call("/api/puzzle/crack", { marks: marks, no: p.no }); },
+      ended: function () { loadHall().then(function () { syncWallet(); }).catch(function () {}); },
     });
   }
 

@@ -312,7 +312,19 @@ function forger() {
   };
 }
 
-const MAKERS = { code, keys, sums, cipher, sequence, truth, forger };
+// The Laser Vault: an 8 by 8 vault, seven hidden mirrors, lasers fired from the turrets round the edge. The vault
+// itself is dealt and kept on the server (src/worker.js), the same for every player all day; nothing secret is here.
+function laser() {
+  return {
+    type: "laser",
+    title: "The Laser Vault",
+    ask: "Seven mirrors hide in the smoke. Fire lasers, watch where they come out, then place the mirrors.",
+    data: { n: 8, k: 7 },
+    answer: "",
+  };
+}
+
+const MAKERS = { code, keys, sums, cipher, sequence, truth, forger, laser };
 
 // kind, when given, picks the kind of puzzle instead of the daily turn
 export function makePuzzle(seedText, day, kind) {

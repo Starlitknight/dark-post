@@ -9,6 +9,7 @@ import "../public/ladder.js";
 import "../public/maze.js";
 import "../public/casino.js";
 import "../public/forger.js";
+import "../public/laser.js";
 import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
 import { GOLD, RULES, clueText, dealClues, spareClue, shopClue, validThrows, settle } from "./vaults.js";
@@ -60,7 +61,7 @@ const TREASURY_TRIES = 3;
 const GAME_DAY_STARTS_UTC_MS = 5 * 60 * 60 * 1000; // midnight EST is 05:00 UTC
 const PUZZLE_TRIES = 3;
 const PUZZLE_REWARD = 1;
-const PUZZLE_REWARDS = { truth: 5, forger: 5 }; // AI among us pays more than a daily puzzle; The Forger pays up to 5
+const PUZZLE_REWARDS = { truth: 5, forger: 5, laser: 5 }; // AI among us pays more than a daily puzzle; The Forger and The Laser Vault pay up to 5
 const FORGER = globalThis.FORGER;
 // Game 2, The Labyrinth: traps a player buys now and sets in their own zone of the maze later.
 // The price list lives here so the shop cannot be talked into a cheaper trap.
@@ -451,6 +452,8 @@ export class Game extends DurableObject {
       if (path === "/api/puzzle" && method === "GET") return this.puzzle(request);
       if (path === "/api/puzzle" && method === "POST") return this.puzzleAnswer(request);
       if (path === "/api/puzzle/weigh" && method === "POST") return this.forgerWeigh(request);
+      if (path === "/api/puzzle/laser" && method === "POST") return this.laserFire(request);
+      if (path === "/api/puzzle/crack" && method === "POST") return this.laserCrack(request);
       if (path === "/api/notices/seen" && method === "POST") return this.noticesSeen(request);
       if (path === "/api/review" && method === "POST") return this.saveReview(request);
       if (path === "/api/bell/seen" && method === "POST") return this.bellSeen(request);
@@ -1006,7 +1009,7 @@ export class Game extends DurableObject {
     const day = this.puzzleDay();
     if (body.next === true) {
       // one puzzle forward, whether held or not, of the kind the GM chose if they chose one
-      if (body.kind === "truth" || body.kind === "forger") { const kinds = JSON.parse(this.get("puzzle_kinds", "{}")); kinds[day + 1] = body.kind; this.set("puzzle_kinds", JSON.stringify(kinds)); }
+      if (body.kind === "truth" || body.kind === "forger" || body.kind === "laser") { const kinds = JSON.parse(this.get("puzzle_kinds", "{}")); kinds[day + 1] = body.kind; this.set("puzzle_kinds", JSON.stringify(kinds)); }
       if (this.puzzleHeld()) this.set("puzzle_held_day", String(day + 1));
       else this.set("puzzle_lag", String(this.today() - (day + 1)));
       // every player is told: it rings the bell and pops up for anyone in the game now
@@ -1092,6 +1095,7 @@ export class Game extends DurableObject {
     const p = this.puzzleFor(inv.number, day);
     const row = this.puzzleRow(inv.number, day);
     if (p.type === "forger") return this.forgerView(inv, p, day, row);
+    if (p.type === "laser") return this.laserView(inv, p, day);
     return {
       type: p.type,
       title: p.title,
@@ -1178,6 +1182,80 @@ export class Game extends DurableObject {
     return json(Object.assign({ right: res.right }, this.puzzleView(inv)));
   }
 
+  // ---------- The Laser Vault: one vault a day for everyone, seven mirrors in smoke, lasers from 32 turrets ----------
+  // The vault is dealt from the puzzle's own seed, so every player cracks the same one, and it never leaves the server
+  // until that player has cracked or failed. A player's shots and their one try: { s: [{ p, out }], end: null | { right, coins, marks } }
+  laserVault(day) { return LASER.make(seedOf(this.get("puzzle_salt", "") + ":laser:" + day), LASER.N, LASER.K); }
+  laserState(n, day) {
+    try { const v = JSON.parse(this.get("laser:" + day + ":" + n, "null")); if (v && Array.isArray(v.s)) return v; } catch (e) {}
+    return { s: [], end: null };
+  }
+  laserView(inv, p, day) {
+    const st = this.laserState(inv.number, day), end = st.end, v = this.laserVault(day);
+    return {
+      type: p.type, title: p.title, ask: p.ask, data: p.data, n: v.n, k: v.k, tiers: LASER.TIERS,
+      shots: st.s,
+      // the real mirrors only once this player's try is spent
+      done: end ? { right: end.right, coins: end.coins, marks: end.marks, mirrors: v.mirrors } : null,
+      tries: end ? 1 : 0, left: end ? 0 : 1, solved: !!(end && end.right), answer: undefined,
+      no: this.puzzleMark(p), day, held: this.puzzleHeld(), resetAt: this.puzzleEnds(),
+      reward: end && end.right ? end.coins : rewardOf(p),
+      paid: this.phase() === "revealed",
+    };
+  }
+  // for the GM's table: how far each player has got
+  laserNote(n, day) {
+    const st = this.laserState(n, day), s = st.s.length;
+    if (!st.end) return s ? s + (s === 1 ? " shot" : " shots") + ", not cracked yet" : "Not started";
+    return st.end.right ? "Cracked in " + s + " shots, +" + st.end.coins : "Wrong after " + s + " shots";
+  }
+  async laserFire(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.out) return json({ error: "You are out of the game." }, 403);
+    const body = await readJson(request), day = this.puzzleDay(), p = this.puzzleFor(inv.number, day);
+    if (p.type !== "laser" || (body.no != null && Number(body.no) !== this.puzzleMark(p))) return json({ error: "The puzzle has changed. Here it is." }, 409);
+    const v = this.laserVault(day), st = this.laserState(inv.number, day), at = Number(body.p);
+    if (st.end) return json({ error: "You have already tried to crack this vault." }, 409);
+    if (!Number.isInteger(at) || at < 0 || at >= 4 * v.n) return json({ error: "Pick a turret." }, 400);
+    // a laser already seen, from either end, is not fired again and not counted
+    if (!st.s.some((x) => x.p === at || x.out === at)) {
+      st.s.push({ p: at, out: LASER.fire(v.mirrors, at, v.n).out });
+      this.set("laser:" + day + ":" + inv.number, JSON.stringify(st));
+    }
+    return json(this.puzzleView(inv));
+  }
+  // The one try: exactly seven mirrors. Right if they send every laser where the real ones do.
+  async laserCrack(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.out) return json({ error: "You are out of the game." }, 403);
+    const body = await readJson(request), day = this.puzzleDay(), p = this.puzzleFor(inv.number, day);
+    if (p.type !== "laser" || (body.no != null && Number(body.no) !== this.puzzleMark(p))) return json({ error: "The puzzle has changed. Here it is." }, 409);
+    const v = this.laserVault(day), st = this.laserState(inv.number, day);
+    if (st.end) return json({ error: "You have already tried to crack this vault." }, 409);
+    const seen = {}, marks = (Array.isArray(body.marks) ? body.marks : []).slice(0, 64).map((m) => ({ r: Number(m && m.r), c: Number(m && m.c), t: m && m.t === "/" ? "/" : m && m.t === "\\" ? "\\" : "" }));
+    const ok = marks.length === v.k && marks.every((m) => {
+      const key = m.r + "," + m.c, good = Number.isInteger(m.r) && Number.isInteger(m.c) && m.r >= 0 && m.c >= 0 && m.r < v.n && m.c < v.n && m.t && !seen[key];
+      seen[key] = 1; return good;
+    });
+    if (!ok) return json({ error: "Place exactly " + v.k + " mirrors, one to a tile." }, 400);
+    const right = LASER.same(marks, v.mirrors, v.n);
+    st.end = { right, coins: right ? LASER.pay(st.s.length) : 0, marks };
+    this.set("laser:" + day + ":" + inv.number, JSON.stringify(st));
+    this.sql.exec(
+      `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, ?, ?)
+       ON CONFLICT(number, day) DO UPDATE SET tries = excluded.tries, solved = excluded.solved`,
+      inv.number, day, PUZZLE_TRIES, right ? 1 : 0,
+    );
+    if (right) {
+      if (st.end.coins) this.addCoins(inv.number, st.end.coins);
+      this.sql.exec(`INSERT INTO notices (kind, n, day, at) VALUES ('solved', ?, ?, ?)`, inv.number, day, Date.now());
+      this.broadcast({ t: "news" });
+    }
+    return json(Object.assign({ right }, this.puzzleView(inv)));
+  }
+
   async puzzleAnswer(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
@@ -1192,6 +1270,7 @@ export class Game extends DurableObject {
     if (!String(body.answer || "").trim()) return json({ error: "Type an answer first." }, 400);
     const now = this.puzzleFor(inv.number, day);
     if (now.type === "forger") return this.forgerAccuse(inv, day, now, body.answer);
+    if (now.type === "laser") return json({ error: "Crack the vault from the puzzle room." }, 400);
     const right = sameAnswer(body.answer, now.answer);
     this.sql.exec(
       `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, 1, ?)
@@ -2921,7 +3000,8 @@ export class Game extends DurableObject {
         title: sample ? sample.title : "",
         players: players.map((p) => {
           const row = this.puzzleRow(p.number, day);
-          return { n: p.number, tries: row.tries, solved: !!row.solved, answer: this.puzzleFor(p.number, day).answer, total: solvedEver.get(p.number) || 0 };
+          const pz = this.puzzleFor(p.number, day);
+          return { n: p.number, tries: row.tries, solved: !!row.solved, answer: pz.type === "laser" ? this.laserNote(p.number, day) : pz.answer, total: solvedEver.get(p.number) || 0 };
         }),
       },
       deals: this.sql
