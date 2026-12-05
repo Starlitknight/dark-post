@@ -16,8 +16,8 @@ for (let r = 1; r <= 3; r++) {
     const v = await call("GET", "/api/heist", null, { "X-Seat": tok(n) }); const f = v.me.pending.found;
     await call("POST", "/api/heist/stash", { gave: ti === 0 ? f : Math.floor(f / 2) }, { "X-Seat": tok(n) });
   }
-  await call("POST", "/api/host/heist", { do: "next" }, host);
 }
+await call("POST", "/api/host/heist", { do: "next" }, host); // rounds are self-paced: close them once, after all three
 let c = await call("POST", "/api/host/heist", { do: "count" }, host);
 if (c.http === 409) { const tv = await call("GET", "/api/host/heist", null, host); c = await call("POST", "/api/host/heist", { do: "count", order: tv.projection.order }, host); }
 ok("count ran", c.http === 200);

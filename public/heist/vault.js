@@ -630,6 +630,12 @@
     }
     liveBuild(L.view);
     if (force || screen !== "count") { screen = "play"; renderPlay(); }
+    if (!L.hashed) {
+      L.hashed = true;
+      const hsh = location.hash.slice(1), st = L.view.status;
+      if (hsh) { try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+      if ((hsh === "bribe" && st === "bribe" && S.me) || (hsh === "truth" && st === "done")) { S.step = STEPS.indexOf(hsh); go("count"); }
+    }
     if (!L.timer) L.timer = setInterval(livePoll, 8000);
     liveChat();
   }
@@ -648,6 +654,14 @@
       else if (v.status === "open" && m.done) { S.phase = "talk"; S.talked = sessionGet(toldKey()) === "1"; }
     }
     if (v.end) liveEnd(v);
+  }
+  // The count as a film (heist/reveal.js): the same one the estate shows once. Watching it here counts as having seen it.
+  function liveFilm() {
+    const R = window.DP_HEIST_REVEAL, v = L.view;
+    if (!R || !v || !v.end) return;
+    api("POST", "/api/heard", { keys: v.status === "done" ? ["heist3count", "heist3end"] : ["heist3count"] }).catch(() => {});
+    R.play({ view: v, looks: L.looks || {}, act: v.status === "done" ? "both" : "count", now: true,
+      onAction: (a) => { if (a === "bribe" && v.status === "bribe") { S.step = STEPS.indexOf("bribe"); go("count"); } else if (a === "truth" && v.status === "done") { S.step = STEPS.indexOf("truth"); go("count"); } } });
   }
   function sessionGet(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
   function sessionSet(k, val) { try { sessionStorage.setItem(k, val); } catch (e) {} }
@@ -707,7 +721,12 @@
   function liveWaitHTML() {
     const v = L.view; if (!v) return "";
     const practice = `<a class="vg-skip" href="${practiceHref()}" id="vg-practice">Practice vs bots</a>`;
-    if (v.status === "bribe" || v.status === "done") return headline(v.status === "done" ? "The count is in" : "The count has started", v.status === "done" ? "Who escaped, who was caught, and every round" : "The caught are paying their bribes", "") + `<button type="button" class="btn" id="vg-count">See the count</button>`;
+    if (v.status === "bribe" || v.status === "done") {
+      const due = v.status === "bribe" && !!S.me && v.end && v.end.bribers.includes(v.you) && v.end.myBribe == null;
+      return headline(v.status === "done" ? "The count is in" : "The count has started", v.status === "done" ? "Who escaped, who was caught, and every round" : due ? "Your crew was caught. Pay your bribe." : "The caught are paying their bribes", due ? "bad" : "") +
+        (due ? `<button type="button" class="btn" id="vg-paynow">Pay your bribe</button><div class="vg-row2"><button type="button" class="vg-skip" id="vg-film">Watch the count</button><button type="button" class="vg-skip" id="vg-count">Step by step</button></div>`
+          : `<button type="button" class="btn" id="vg-film">Watch the count</button><div class="vg-row2"><button type="button" class="vg-skip" id="vg-count">${v.status === "done" ? "Every round" : "Step by step"}</button></div>`);
+    }
     if (!S.me) return headline("You are not playing The Heist", "You can watch the count when it comes", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a></div>`;
     if (v.status === "soon") return headline("The Heist begins soon", "Round 1 opens when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="${practiceHref()}">Practice vs bots</a><a class="vg-skip" href="/">Estate</a></div>`;
     if (v.status === "closed") return headline("All 3 rounds are done", "The count comes when the Game Master says", "") + `<div class="vg-row2"><a class="btn" href="/">Back to the estate</a>${practice}</div>`;
@@ -753,7 +772,9 @@
     const b = e.target.closest("button"); if (!b || b.disabled) return; ac();
     if (b.id === "vg-leave" || (b.id === "vg-back" && PR && screen === "home") || (b.id === "vg-back" && LIVE && screen === "play")) { location.href = PR && new URLSearchParams(location.search).get("from") === "heist" ? "/heist" : "/"; return; }
     if (LIVE && b.id === "vg-back" && screen === "count") { screen = "play"; return renderPlay(); }
-    if (LIVE && b.id === "vg-count") { S.step = 0; return go("count"); }
+    if (LIVE && b.id === "vg-count") { S.step = L.view && L.view.status === "done" && b.textContent === "Every round" ? STEPS.indexOf("truth") : 0; return go("count"); }
+    if (LIVE && b.id === "vg-paynow") { S.step = STEPS.indexOf("bribe"); return go("count"); }
+    if (LIVE && b.id === "vg-film") return liveFilm();
     if (b.id === "vg-back") return go("home");
     if (screen === "home") {
       if (b.dataset.t != null) { choice.team = +b.dataset.t; choice.slot = 0; return renderHome(); }

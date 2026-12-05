@@ -976,8 +976,10 @@
       var unpaid = e.bribers.filter(function (n) { return e.bribes[n] == null; });
       ctl = "<p><b>The count is done; the bribes are open.</b> " + esc(hwho(e.arrested)) + " was arrested (greediest pocket, " + e.pockets[e.arrested] + "). " + (e.bribers.length - unpaid.length) + " of " + e.bribers.length + " bribes are in. Players see only their own bribe until you close.</p>" +
         (unpaid.length ? '<p class="g3-warn"><b>Not paid yet:</b> ' + unpaid.map(function (n) { return esc(hwho(n)) + (P[n] && P[n].online ? " ●" : ""); }).join(", ") + ". If you close now their bribe counts as 0.</p>" : '<p class="g3-ok">Every bribe is in.</p>') +
-        '<div class="row"><button type="button" class="btn" data-g3="settle">Close the bribes and pay out</button>' + (unpaid.length ? '<button type="button" class="btn ghost" data-g3="nudgeb">Copy a reminder for the ' + unpaid.length + "</button>" : "") + "</div>";
-    } else ctl = "<p><b>The Heist is over.</b> Counted " + esc(htime(e.countedAt)) + ", paid out " + esc(htime(e.settledAt)) + ". " + esc(hwho(e.arrested)) + " was arrested and " + esc(hwho(e.loser)) + " was eliminated (smallest bribe" + (e.loserBy ? ", tie decided by " + (e.loserBy === "coins" ? "fewer coins" : "chance") : "") + "). Every player can now see every round.</p>";
+        '<div class="row"><button type="button" class="btn" data-g3="settle">Close the bribes and pay out</button>' + (unpaid.length ? '<button type="button" class="btn ghost" data-g3="nudgeb">Copy a reminder for the ' + unpaid.length + "</button>" : "") + "</div>" +
+        '<p class="g3-small"><button type="button" class="link" data-g3="film">Watch the count, as players see it</button> (part 1: the bags, the getaway, the arrest)</p>';
+    } else ctl = "<p><b>The Heist is over.</b> Counted " + esc(htime(e.countedAt)) + ", paid out " + esc(htime(e.settledAt)) + ". " + esc(hwho(e.arrested)) + " was arrested and " + esc(hwho(e.loser)) + " was eliminated (smallest bribe" + (e.loserBy ? ", tie decided by " + (e.loserBy === "coins" ? "fewer coins" : "chance") : "") + "). Every player can now see every round.</p>" +
+      '<div class="row"><button type="button" class="btn ghost" data-g3="film">Watch the reveal, as players see it</button></div>';
 
     // the four bags, in the order they would be (or were) weighed
     var bags = '<div class="g3-bags">' + order.map(function (ti, k) {
@@ -1058,6 +1060,20 @@
   function g3Do(body, done) {
     return api("POST", "/api/host/heist", body).then(function (r) { toast(done); if (r && r.view) drawG3(r.view); refresh().catch(function () {}); }).catch(function (err) { toast(err.message); g3Load(); });
   }
+  // The reveal film players are shown, played here as a spectator would see it: part 1 once counted, both parts once paid
+  // out. Nothing here is sent to players; it is drawn from the console's own view.
+  function g3Film(v) {
+    var R = window.DP_HEIST_REVEAL, e = v.end;
+    if (!R || !e) return toast("Run the count first.");
+    var done = v.status === "done", looks = {};
+    (state && state.invites || []).forEach(function (i) { if (i.number != null && i.avatar) looks[i.number] = i.avatar; });
+    var end = { bags: e.bags, order: e.order, bonus: e.bonus, caught: e.caught, pockets: e.pockets, arrested: e.arrested, bribers: e.bribers, tie: e.tie || null, myBribe: null };
+    if (done) {
+      var truth = {}; v.players.forEach(function (p) { truth[p.n] = p.rounds; });
+      end.bribes = e.bribes; end.loser = e.loser; end.paid = e.paid; end.arrestBy = e.arrestBy; end.loserBy = e.loserBy; end.truth = truth;
+    }
+    R.play({ view: { status: v.status, rounds: v.rounds, rate: v.rate, teams: v.teams, you: 0, mine: -1, playing: false, end: end }, looks: looks, act: done ? "both" : "count", now: true });
+  }
   function g3Click(ev) {
     var v = g3Last; if (!v) return;
     var sw = ev.target.closest("[data-g3swap]");
@@ -1069,6 +1085,7 @@
     var b = ev.target.closest("[data-g3]"); if (!b) return;
     var what = b.getAttribute("data-g3"), live = v.players.filter(function (p) { return !p.gone; });
     if (what === "reload") return g3Load();
+    if (what === "film") return g3Film(v);
     if (what === "chats") { var tab = document.querySelector('#mtabs [data-mtab="teams"]'); if (tab) tab.click(); $("messages-panel").scrollIntoView({ behavior: "smooth" }); return; }
     if (what === "nudge") { var idle = live.filter(function (p) { return !p.pending && p.rounds.length < v.rounds; }).map(function (p) { return "Player " + p.n; }); return copy("All three rounds of The Heist are open, and you can play them right now, one after another. Still to play: " + idle.join(", ") + ". Play here: " + location.origin + "/heist", "Reminder copied."); }
     if (what === "nudgeb") { var up = v.end.bribers.filter(function (n) { return v.end.bribes[n] == null; }).map(function (n) { return "Player " + n; }); return copy("The Heist: " + up.join(", ") + (up.length === 1 ? " has" : " have") + " not paid a bribe yet. An unpaid bribe counts as 0. Pay it here: " + location.origin + "/heist", "Reminder copied."); }

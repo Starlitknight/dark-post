@@ -282,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -333,6 +333,7 @@
       setTimeout(megaCheck, 600);
       setTimeout(finaleCheck, 900);
       setTimeout(raceEndCheck, 1200);
+      setTimeout(heistFilmCheck, 1500);
       return data;
     });
   }
@@ -2591,7 +2592,7 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
-      (heistOn() ? '<button type="button" class="menu-night" data-act="' + (heistIn() && !hall.out ? "heistWalk" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc(heistStep().cta) + "</small></button>" :
+      (heistOn() ? '<button type="button" class="menu-night" data-act="' + ((hall.heist.status === "bribe" && !hall.heist.bribeDue) || hall.heist.status === "done" ? "heistFilm" : heistIn() && !hall.out ? "heistWalk" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc((hall.heist.status === "bribe" && !hall.heist.bribeDue) || hall.heist.status === "done" ? "Watch the count" : heistStep().cta) + "</small></button>" :
       hall.night ? '<button type="button" class="menu-night" data-act="go" data-scene="tonight"><span><i>' + (hall.night.status === "open" ? "Being played now" : "Finished") + "</i><b>Game " + hall.night.n + " · " + gameName() + "</b></span><small>" + (hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "Your cards are submitted" : "The ladder and the rules") : hall.night.opened ? "Your vaults are sealed" : "Your clue and the rules") : "See the result") + "</small></button>" : "") +
       menuNowHTML() +
       '<div class="menu-grid">' +
@@ -3405,7 +3406,45 @@
     mega = { loading: true };
     api("GET", "/api/night").then(function (v) { mega = null; if (v && v.mega && v.result && v.status === "done") megaPlay(v, true); }).catch(function () { mega = null; });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); } });
+
+  // ---------- the end of The Heist, as a film: each part shown to every player once ----------
+  // Part 1 ("The Count") when the GM runs the count; part 2 ("The Bribes") when the GM closes the bribes. A player who
+  // missed part 1 gets both together. It opens on a card with a Watch button (the tap lets the sound play), wherever they
+  // are in the estate, and is remembered with the things they have heard. The menu replays it.
+  var HEIST_COUNT = "heist3count", HEIST_END = "heist3end";
+  function heistFilmDue() {
+    var h = hall && hall.heist;
+    if (!h || !h.teams || !window.DP_HEIST_REVEAL || demo) return null;
+    if (h.status === "bribe" && !heard(HEIST_COUNT)) return "count";
+    if (h.status === "done" && !heard(HEIST_END)) return heard(HEIST_COUNT) ? "bribes" : "both";
+    return null;
+  }
+  function heistFilmCheck() {
+    var act = heistFilmDue();
+    if (!act || mega || document.hidden || (stage && stage.entering)) return;
+    if (["gamecall", "tour", "vbrief", "face", "look"].indexOf(ui.scene) >= 0) return;
+    heistFilm(act, false);
+  }
+  function heistFilm(act, now) {
+    if (mega || !window.DP_HEIST_REVEAL) return;
+    mega = { loading: true };
+    api("GET", "/api/heist").then(function (v) {
+      mega = null;
+      if (!v || !v.end || (v.status !== "bribe" && v.status !== "done")) return toast("The count has not started yet.");
+      if (v.status === "bribe") act = "count";
+      else if (!act || act === "count") act = "both";
+      markHeard(HEIST_COUNT);
+      if (v.status === "done") markHeard(HEIST_END);
+      var looks = {};
+      (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
+      var gate = act === "count" ? { title: "The count is in", sub: "Who got away, and who was caught" } : act === "bribes" ? { title: "The bribes are in", sub: "Who paid their way out" } : { title: "The Heist is over", sub: "The count, the bribes, and the truth" };
+      var done = function () { mega = null; if (stage) drawBell(); };
+      var film = window.DP_HEIST_REVEAL.play({ view: v, looks: looks, act: act, now: !!now, gate: gate, onClose: done,
+        onAction: function (a) { done(); if (a === "bribe") location.href = "/heist.html#bribe"; else if (a === "truth") location.href = "/heist.html#truth"; } });
+      mega = { box: document.getElementById("hr"), timers: [], finale: true, film: film };
+    }).catch(function (err) { mega = null; toast(err.message); });
+  }
 
   // ---------- the end of The Labyrinth: shown to every player, once ----------
   // The race is over, the three fastest and their coins, the three who leave the estate, how many remain, then
@@ -5973,6 +6012,7 @@
     else if (name === "heistPractice") heistPractice();
     else if (name === "heistGo") heistGo();
     else if (name === "heistWalk") heistWalk();
+    else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }
     else if (name === "review") reviewOpen();
     else if (name === "heistIntro") heistIntroPlay();
     else if (name === "introNext") { ui.intro = 1; if (stage) drawTalk(stage.room); }

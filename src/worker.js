@@ -3784,6 +3784,11 @@ export class Game extends DurableObject {
     } else if (what === "reset" && this.env.DP_TEST === "1") {
       this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, HEIST_GAME);
       this.sql.exec(`DELETE FROM settings WHERE key = 'heist'`);
+      // the count's film is shown again, as for the first time
+      for (const r of this.sql.exec(`SELECT key, value FROM settings WHERE key LIKE 'heard:%'`).toArray()) {
+        let v = []; try { v = JSON.parse(r.value || "[]"); } catch (e) {}
+        this.set(r.key, JSON.stringify(v.filter((k) => k !== "heist3count" && k !== "heist3end")));
+      }
       this.broadcast({ t: "news" });
       return json({ ok: true });
     } else return json({ error: "Unknown step." }, 400);
