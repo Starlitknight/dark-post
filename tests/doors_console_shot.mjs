@@ -1,0 +1,18 @@
+import fs from "fs";
+import puppeteer from "puppeteer-core";
+const BASE = "http://127.0.0.1:8787", S = JSON.parse(fs.readFileSync("/tmp/hs/seats.json", "utf8"));
+const tag = process.argv[2] || "open", W = +(process.argv[3] || 1280);
+const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await b.newPage(); const errs = [];
+p.on("pageerror", (e) => errs.push(e.message)); p.on("dialog", (d) => d.dismiss());
+await p.setViewport({ width: W, height: 900, deviceScaleFactor: 1 });
+const [name, value] = S.host.split("=");
+await p.setCookie({ name, value, url: BASE });
+await p.goto(BASE + "/host", { waitUntil: "networkidle0" });
+await new Promise((r) => setTimeout(r, 2500));
+const el = await p.$("#g4-panel");
+console.log("panel hidden:", await p.$eval("#g4-panel", (e) => e.hidden), "| summary:", await p.$eval("#summary", (e) => e.innerText.replace(/\n+/g, " ")));
+await p.screenshot({ path: "/tmp/dd/host/" + tag + "-" + W + "-top.png" });
+if (el) await el.screenshot({ path: "/tmp/dd/host/" + tag + "-" + W + ".png" });
+console.log("errors:", errs.length ? errs : "none");
+await b.close();

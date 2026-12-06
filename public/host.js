@@ -603,6 +603,7 @@
       g3on = !!(a.race && a.race.ended && a.heist);
       arrange(!!(a.night && a.night.game === "ladder" && a.night.status === "done"));
       if (g3on) g3Load();
+      g4Load();
       drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawReviews(a.reviews); drawNominations(a.nominations); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
       if (was !== g1done && !g1done) draw(); // the strip at the top goes back to the invitations
     }).catch(function () {});
@@ -940,9 +941,9 @@
     var order = e ? e.order : pr ? pr.order : [0, 1, 2, 3];
     var STATUS = { soon: "Not started", open: "Rounds open", closed: "Rounds done", bribe: "Bribes open", done: "Finished" };
 
-    // the strip at the top of the console: The Heist at a glance
-    $("summary").className = "summary g3";
-    $("summary").innerHTML = '<div class="st"><b>' + STATUS[v.status] + "</b><span>The Heist</span></div>" +
+    // the strip at the top of the console: The Heist at a glance (once Ten Doors is on, the strip is Game 4's)
+    if (!g4On()) $("summary").className = "summary g3";
+    if (!g4On()) $("summary").innerHTML = '<div class="st"><b>' + STATUS[v.status] + "</b><span>The Heist</span></div>" +
       "<div><b>" + (v.status === "soon" ? 0 : Math.min(v.round, v.rounds)) + "/" + v.rounds + "</b><span>Rounds</span></div>" +
       (v.status === "open" ? '<div class="' + (idle.length || opened.length ? "warn" : "ok") + '"><b>' + doneNow.length + "/" + live.length + "</b><span>Played all 3</span></div>"
         : v.status === "bribe" ? '<div><b>' + Object.keys(e.bribes).length + "/" + e.bribers.length + "</b><span>Bribes paid</span></div>"
@@ -1132,6 +1133,118 @@
       var who = Number(b.getAttribute("data-n"));
       if (!window.confirm("Eliminate " + hwho(who) + " and pay out?\n\n" + hwho(v.end.arrested) + " (arrested) and " + hwho(who) + " leave the game. Any bribe not paid counts as 0. Everyone else's pocket turns into coins, and every player sees the ending film.")) return;
       return g3Do({ do: "settle", loser: who }, "Paid out. " + hwho(who) + " is eliminated.");
+    }
+  }
+
+
+  // ----- Game 4: Ten Doors. Who is where, with how many coins, and what the count would do right now -----
+  var G4_KIND = { croupier: ["Coin Flip", "#6EA8FF"], hightable: ["High or Low", "#F0564B"], gallery: ["Trap Tiles", "#F0564B"], ace: ["Find the Ace", "#F0564B"], locksmith: ["Lock Puzzle", "#6EA8FF"], sticks: ["Last Stick", "#6EA8FF"], count: ["Crowd Guess", "#6EA8FF"], broker: ["Shop", "#7FCB6A"], parlour: ["Safe Room", "#7FCB6A"], mystery: ["Mystery", "#BDBDBD"], boxes: ["Five Boxes", "#F2C230"] };
+  var G4_ITEM = { double: "Double", cushion: "Half Loss", die: "Lucky Coin", key: "Second Chance", interest: "Interest", insurance: "Insurance", iou: "Loan", slip: "30 Coin Bet" };
+  var G4_WHAT = { guard: "a sleeping guard", scale: "the scale", whisper: "the Whisperer", satchel: "a lost satchel" };
+  var g4Last = null, g4Timer = null, g4Busy = false;
+  function g4Load() {
+    if (g4Busy) return;
+    g4Busy = true;
+    return api("GET", "/api/host/doors").then(function (v) { g4Busy = false; drawG4(v); }).catch(function () { g4Busy = false; });
+  }
+  // while the game is open, the panel follows the players every few seconds
+  function g4Tick() {
+    clearInterval(g4Timer);
+    g4Timer = setInterval(function () { if (!document.hidden && g4Last && g4Last.status === "open") g4Load(); }, 6000);
+  }
+  function g4On() { return !!(g4Last && g4Last.status && g4Last.status !== "none"); }
+  function g4Where(p) {
+    if (p.stage === "new") return "Not begun";
+    if (p.stage === "done") return "Finished";
+    if (p.stage === "last") return "At the Last Door";
+    if (p.stage === "room") return "Behind door " + (p.floor + 1) + ": " + (p.room ? G4_KIND[p.room.kind][0] + (p.room.what ? " (" + G4_WHAT[p.room.what] + ")" : "") : "");
+    return p.floor >= 9 ? "Before the Last Door" : "Choosing door " + (p.floor + 2);
+  }
+  // the doors a player has been through: one mark each, in the door's colour, with what it did to their coins
+  function g4Doors(p) {
+    return p.kinds.map(function (k, i) {
+      var s = p.story[i], d = s ? s.delta : null;
+      return '<i class="g4-d' + (d == null ? " g4-live" : d < 0 ? " g4-neg" : "") + '" style="--kc:' + G4_KIND[k][1] + '" title="Door ' + (i + 1) + ": " + G4_KIND[k][0] + (d == null ? ", being played" : ", " + (d > 0 ? "+" : "") + d) + '">' + (d == null ? "…" : (d > 0 ? "+" : "") + d) + "</i>";
+    }).join("") || '<span class="g3-small">–</span>';
+  }
+  function g4Rank(rank, done) {
+    return '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Place</th><th>Player</th><th>Coins at the count</th><th>Bid</th><th>' + (done ? "Result" : "Would be") + "</th></tr></thead><tbody>" + rank.map(function (r) {
+      return '<tr class="' + (r.keep ? "g4-win" : r.out ? "g4-out" : "") + '"><td>' + r.place + "</td><td class=\"g4-l\">" + esc(hwho(r.n)) + "</td><td><b>" + r.total + "</b></td><td>" + (r.unfinished ? "–" : r.bid) + "</td><td class=\"g4-l\">" +
+        (r.keep ? "Keeps +" + r.keep + (done ? " (paid)" : "") : r.out ? "OUT" : "Safe, returns coins") + (r.unfinished ? " · did not finish (" + r.doors + " of 10 doors)" : "") + "</td></tr>";
+    }).join("") + "</tbody></table></div>";
+  }
+  function drawG4(v) {
+    g4Last = v;
+    var box = $("g4-box"), panel = $("g4-panel");
+    if (!box || !v || !v.status) return;
+    panel.hidden = false;
+    g4Tick();
+    var names = function (ns) { return ns.map(function (n) { return "Player " + n; }).join(", "); };
+    if (v.status === "none") {
+      setKeepingOpen(box, '<div class="night-box g3-ctl"><p><b>Ten Doors has not started.</b> Starting it deals in the ' + v.roster.length + " players still in the game: " + esc(names(v.roster)) + ". Each plays alone, in their own time: ten doors, then a secret bid at the Last Door. Every result is decided on the server. Nothing is paid and nobody goes out until you run the count.</p>" +
+        '<div class="row"><button type="button" class="btn" data-g4="start">Start Game 4: Ten Doors</button></div>' +
+        '<p class="g3-small">Players find it on the bell, in the menu and in the arena. The three richest keep +5, +3 and +1 coins; everyone else returns what they won; the two poorest are out.</p></div>');
+      box.onclick = g4Click;
+      return;
+    }
+    var P = v.players, begun = P.filter(function (p) { return p.stage !== "new"; }), fin = P.filter(function (p) { return p.stage === "done"; }), left = P.filter(function (p) { return p.stage !== "done"; });
+    var rank = v.end ? v.end.rank : v.projection ? v.projection.rank : [], key = v.end ? v.end.key : v.projection ? v.projection.key : null;
+    // the strip at the top of the console: Ten Doors at a glance
+    $("summary").className = "summary g3";
+    $("summary").innerHTML = '<div class="st"><b>' + (v.status === "open" ? "Open" : "Finished") + "</b><span>Ten Doors</span></div>" +
+      '<div class="' + (v.status === "open" && left.length ? "warn" : "ok") + '"><b>' + fin.length + "/" + P.length + "</b><span>Finished</span></div>" +
+      "<div><b>" + begun.length + "/" + P.length + "</b><span>Begun</span></div>" +
+      "<div><b>" + P.filter(function (p) { return p.online; }).length + "</b><span>Online now</span></div>" +
+      '<div class="g3p"><b>' + (rank.length ? rank[0].total : 0) + "</b><span>Most coins</span></div>";
+    var ctl;
+    if (v.status === "open") {
+      ctl = "<p><b>Ten Doors is open.</b> Started " + esc(htime(v.startedAt)) + ". " + fin.length + " of " + P.length + " have finished" + (left.length ? "; still on the way: " + esc(names(left.map(function (p) { return p.n; }))) + "." : ". Everyone is in: you can run the count.") + "</p>" +
+        '<div class="row"><button type="button" class="btn' + (left.length ? " ghost" : "") + '" data-g4="count">Run the count</button>' +
+        (left.length ? '<button type="button" class="btn ghost" data-g4="nudge">Copy a reminder for those still playing</button>' : "") + "</div>" +
+        '<p class="g3-small">The count pays +5, +3 and +1 real coins to the three richest and sends the last 2 out. Anyone who has not bid at the Last Door when you count ranks below everyone who has. Level on coins: the lower bid ranks higher, then the player with more coins in the estate, then whoever finished first.' +
+        (v.order.length ? "" : ' <button type="button" class="link quiet" data-g4="reset">Take the start back</button> (only possible while nobody has begun)') + "</p>";
+    } else {
+      var outs = rank.filter(function (r) { return r.out; }).map(function (r) { return r.n; }), wins = rank.filter(function (r) { return r.keep; });
+      ctl = "<p><b>Ten Doors is over.</b> Counted " + esc(htime(v.end.at)) + ". " + wins.map(function (r) { return esc(hwho(r.n)) + " keeps +" + r.keep; }).join(", ") + ". Out: " + esc(names(outs)) + ".</p>";
+    }
+    var keyLine = key ? '<p class="g3-small">The key (worth 15): ' + (key.winners.length ? esc(names(key.winners)) + " " + (key.winners.length > 1 ? "share it with bids of " : "wins it with a bid of ") + key.top + " (+" + key.share + (key.winners.length > 1 ? " each" : "") + ")" : "nobody has bid") + ". Everyone pays half of their own bid.</p>" : "";
+    var count = '<div class="g3-pr"><b>' + (v.status === "open" ? "If you ran the count now" : "The result") + "</b>" + g4Rank(rank, v.status === "done") + keyLine +
+      '<p class="g3-small">Coins at the count: what they hold, plus or minus their Crowd Guess doors, their items (Loan, 30 Coin Bet, Interest, Insurance), half of their bid, the key, and +3 for beating their rival.</p></div>';
+    var players = '<div class="g3-pr"><b>The players, as they stand</b><div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Where</th><th>Coins</th><th>Items</th><th>Doors so far</th><th>Bid</th><th>Rival</th><th>Estate coins</th><th>Last seen</th></tr></thead><tbody>' +
+      P.map(function (p) {
+        return '<tr class="' + (p.stage === "done" ? "g4-fin" : p.stage === "new" ? "g4-new" : "") + '"><td class="g4-l">' + esc(hwho(p.n)) + '</td><td class="g4-l">' + esc(g4Where(p)) + "</td><td><b>" + p.purse + "</b></td><td class=\"g4-l\">" +
+          (p.papers.map(function (id) { return G4_ITEM[id]; }).concat(p.x2 ? ["Double (Safe Room)"] : []).join(", ") || "–") + "</td><td class=\"g4-l\">" + g4Doors(p) + "</td><td>" + (p.bid == null ? "–" : p.bid) + "</td><td>" + (p.rival == null ? "–" : p.rival ? "P" + p.rival : "House") + "</td><td>" + p.coins + "</td><td>" + (p.online ? '<span class="g3-ok">online</span>' : esc(g3Ago(p.seen) || "–")) + "</td></tr>";
+      }).join("") + "</tbody></table></div>" +
+      '<p class="g3-small">Coins here are the game’s own coins (everyone began with 10): only the three prizes become estate coins. The marks under Doors so far are what each door did to that player’s coins; hover for the door.</p></div>';
+    var map = '<details class="g3-pr"><summary><b>The map, and what is behind the grey doors</b></summary><ol class="g4-map">' + v.floors.map(function (row, f) {
+      return "<li>" + row.map(function (k) { return '<span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + (k === "mystery" && v.mys[f] ? " (" + G4_WHAT[v.mys[f]] + ")" : "") + "</span>"; }).join(" · ") + "</li>";
+    }).join("") + '</ol><p class="g3-small">The same map for everyone. From a door, two doors of the next row are in reach. The House (the first player’s rival, a computer) ended its own climb with ' + v.house.purse + " coins: " + v.house.trail.join(", ") + ".</p></details>";
+    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + map);
+    box.onclick = g4Click;
+  }
+  function g4Do(body, done) {
+    return api("POST", "/api/host/doors", body).then(function (r) { toast(done); if (r && r.view) drawG4(r.view); refresh().catch(function () {}); }).catch(function (err) { toast(err.message); g4Load(); });
+  }
+  function g4Click(ev) {
+    var v = g4Last, b = ev.target.closest("[data-g4]"); if (!v || !b) return;
+    var what = b.getAttribute("data-g4");
+    if (what === "start") {
+      if (!window.confirm("Start Ten Doors now for these " + v.roster.length + " players?\n\nThey can begin at once. Once someone has begun it cannot be taken back.")) return;
+      return g4Do({ do: "start" }, "Ten Doors is open.");
+    }
+    if (what === "reset") {
+      if (!window.confirm("Take the start of Ten Doors back? Nobody has begun yet.")) return;
+      return g4Do({ do: "reset" }, "Taken back. Ten Doors has not started.");
+    }
+    var left = v.players.filter(function (p) { return p.stage !== "done"; });
+    if (what === "nudge") return copy("Game 4, Ten Doors, is open. You play alone, in your own time: ten doors, then the Last Door. Still to finish: " + left.map(function (p) { return "Player " + p.n; }).join(", ") + ". The coins are counted when everyone has finished.", "Copied. Paste it wherever you talk to the players.");
+    if (what === "count") {
+      var pr = v.projection ? v.projection.rank : [], outs = pr.filter(function (r) { return r.out; }).map(function (r) { return "Player " + r.n; }).join(" and ");
+      var msg = left.length
+        ? left.length + (left.length === 1 ? " player has" : " players have") + " NOT finished: " + left.map(function (p) { return "Player " + p.n + " (" + g4Where(p).toLowerCase() + ")"; }).join(", ") + ".\n\nIf you count now they rank below everyone who finished, with no bid and no prize.\n\n"
+        : "Everyone has finished.\n\n";
+      if (!window.confirm(msg + "Run the count now? The three richest get +5, +3 and +1 real coins. Out of the game: " + outs + ".\n\nThis cannot be undone.")) return;
+      return g4Do({ do: "count", force: left.length > 0 }, "Counted. Ten Doors is over.");
     }
   }
 

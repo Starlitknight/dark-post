@@ -473,3 +473,18 @@ body.mz-open { overflow: hidden; }
 .g3-mrow small { display: block; color: var(--muted); font-size: 12px; }
 .g3-mrow .link.on { font-weight: 700; text-decoration: underline; }
 .g3-mrow .link.on.bad { color: #ff7a6e; } .g3-mrow .link.on.good { color: #7ee2a8; }
+
+/* ----- Game 4: Ten Doors ----- */
+.g4-panel .g3-pr > b { display: block; margin-bottom: 8px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.g4-t { min-width: 560px; }
+.g4-t th { padding: 6px 8px; text-align: center; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid #333; white-space: nowrap; }
+.g4-t td { padding: 7px 8px; text-align: center; border-bottom: 1px solid #1c1c1c; vertical-align: middle; }
+.g4-t .g4-l { text-align: left; }
+.g4-t td b { font-size: 16px; color: #fff; }
+.g4-win td { background: #19140a; } .g4-win td b { color: var(--gold); }
+.g4-out td { background: #1a0d0b; color: #e58a7a; } .g4-out td b { color: #e58a7a; }
+.g4-fin td:nth-child(2) { color: #7fdca3; } .g4-new td:nth-child(2) { color: #f0b54a; }
+.g4-d { display: inline-block; min-width: 26px; margin: 1px 2px 1px 0; padding: 2px 4px; border-radius: 4px; border-bottom: 3px solid var(--kc); background: #ffffff0f; font-style: normal; font-size: 12px; font-weight: 700; text-align: center; color: #e9e9e9; }
+.g4-d.g4-neg { color: #ff9a8c; } .g4-d.g4-live { color: #f0b54a; }
+.g4-map { margin: 10px 0 0; padding-left: 22px; font-size: 13.5px; line-height: 1.7; }
+details.g3-pr > summary { cursor: pointer; }

@@ -10,6 +10,7 @@ import "../public/maze.js";
 import "../public/casino.js";
 import "../public/forger.js";
 import "../public/laser.js";
+import "./doors.js";
 import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
 import { GOLD, RULES, clueText, dealClues, spareClue, shopClue, validThrows, settle } from "./vaults.js";
@@ -49,6 +50,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LADDER = globalThis.LADDER;
 const MAZE = globalThis.MAZE;
 const CASINO = globalThis.DP_CASINO;
+// Game 4, Ten Doors: the rules (src/doors.js; they are not in public/, and are never sent to a player's page).
+// DOORS_GAME is the mark in a player's "out" column for going out here. DOORS_GRACE: seconds added to the lock
+// puzzle's clock on the server, so that an answer sent in the last second is not lost to a slow network.
+const DOORS = globalThis.DP_DOORS;
+const DOORS_GAME = 4, DOORS_GRACE = 4;
+// a move the rules do not allow right now: the page is told why, and nothing changes
+class DoorsRefusal extends Error {}
+// the server's own dice: nothing a page could predict
+function doorsRand() { const x = new Uint32Array(1); crypto.getRandomValues(x); return x[0] / 4294967296; }
+function doorsHex(bytes) { const x = new Uint8Array(bytes); crypto.getRandomValues(x); return Array.from(x, (b) => b.toString(16).padStart(2, "0")).join(""); }
 // A bet on your own score in The Ladder: what one coin pays when placed in stage 1, 2, 3 and 4, and the most a player may stake.
 const BET_PAYS = [5, 4, 3, 2];
 const BET_MAX = 3;
@@ -490,6 +501,8 @@ export class Game extends DurableObject {
       if (path === "/api/maze" && method === "POST") return this.mazeSave(request);
       if (path === "/api/maze/new" && method === "POST") return this.mazeNew(request);
       if (path === "/api/race" && method === "GET") return this.raceGet(request);
+      if (path === "/api/doors" && method === "GET") return this.doorsGet(request);
+      if (path === "/api/doors/act" && method === "POST") return this.doorsAct(request);
       if (path === "/api/heist" && method === "GET") return this.heistGet(request);
       if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
       if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
@@ -541,6 +554,8 @@ export class Game extends DurableObject {
         if (path === "/api/host/heist/deal" && method === "POST") return this.hostHeistDeal();
         if (path === "/api/host/heist" && method === "GET") return json(this.hostHeistView());
         if (path === "/api/host/heist" && method === "POST") return this.hostHeist(request);
+        if (path === "/api/host/doors" && method === "GET") return json(this.hostDoorsView());
+        if (path === "/api/host/doors" && method === "POST") return this.hostDoors(request);
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
         if (path === "/api/host/walk/step" && method === "POST") return this.hostWalk(request, "step");
@@ -835,6 +850,8 @@ export class Game extends DurableObject {
       race: this.raceBrief(inv),
       // Game 3's four teams, once the Labyrinth is over: who is on which, and this player's own
       heist: this.heistBrief(inv),
+      // Game 4, Ten Doors: whether it is open, and how far this player has come (nobody else's coins or doors)
+      doors: this.doorsBrief(inv),
       // this player's team's group chat: how many unread, and its last line
       teamChat,
       // the two leaderboards, on the wall of the puzzle room and of the betting room
@@ -3943,6 +3960,484 @@ export class Game extends DurableObject {
     }
     return { teams, status: h.status, round: h.round, rounds: HEIST_ROUNDS, rate: HEIST_RATE, bonus: HEIST_BONUS, vaults: HEIST_VAULTS, startedAt: h.startedAt || null, roundAt: h.roundAt || null, bags: t.bags, players, projection, end: h.end || null,
       practice: Object.fromEntries(Object.entries(this.heistPracticeAll()).map(([k, v]) => [k, { ...v, seen: undefined }])) };
+  }
+  // ---------- Game 4, Ten Doors ----------
+  // The rules are in src/doors.js and never leave the server. The whole game is one record:
+  //   { status: "open" | "done", seed, look, startedAt, roster: [n], order: [n], players: { n: P }, ctx: { heads, notes },
+  //     map, house: { purse, trail, path }, end }
+  //   order: the players in the order they began; a player's rival is whoever began just before them (the House for
+  //   the first). P is a player of the rules (coins, items, path, the guesses that settle at the count) and where
+  //   they stand: stage "new" (has not begun), "corridor" (choosing a door), "room" (behind one), "last" (at the Last
+  //   Door, bid not saved yet), "done" (bid saved). room: { f, d, kind, what, m, was, st, sec, done }.
+  //   st is what the player has seen of the room so far, and it is sent to their page. sec is what they have not
+  //   seen (where the trap is, the cards still face down, the answer to the lock): it is never sent to anyone, and
+  //   it is thrown away when the room is done.
+  // Every result is decided here, with the server's own dice, at the moment it happens. A page can only ask.
+  doors() {
+    let g = null;
+    try { g = JSON.parse(this.get("doors", "null")); } catch (e) {}
+    return g && typeof g === "object" && g.status ? g : null;
+  }
+  doorsSave(g) { this.set("doors", JSON.stringify(g)); }
+  // who would be dealt in if the game started now: every player still in the game
+  doorsRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
+  doorsFinished(g) { return g.roster.filter((n) => g.players[n].stage === "done").length; }
+  // for the estate: where the game stands, and this player's own place in it (never anyone else's)
+  doorsBrief(inv) {
+    const g = this.doors();
+    if (!g) return null;
+    const p = g.players[inv.number] || null;
+    const b = { name: "Ten Doors", game: DOORS_GAME, status: g.status, playing: !!p, of: g.roster.length, finished: this.doorsFinished(g) };
+    if (p) { b.stage = p.stage; b.floor = p.floor; }
+    if (p && g.status === "done" && g.end) {
+      const r = g.end.rank.find((x) => x.n === inv.number);
+      if (r) { b.place = r.place; b.keep = r.keep; b.out = !!r.out; }
+    }
+    return b;
+  }
+  // one room, as its player may see it
+  doorsRoomView(room) {
+    const v = { f: room.f, d: room.d, kind: room.kind, what: room.what, m: room.m, st: room.st, done: !!room.done };
+    // the lock's clock is the server's: the page is told how long is left, never when it started
+    if (room.kind === "locksmith" && room.st.s === "solve" && room.sec) v.left = Math.max(0, room.sec.t0 + room.st.secs * 1000 - Date.now());
+    return v;
+  }
+  // At the doors: the messages left on the doors in reach, and one earlier player who is seen walking through a
+  // door (the rival, if the rival took a door in reach; at the first row, only the rival). Never anyone's coins.
+  doorsCorridor(g, p) {
+    const f = p.floor + 1, reach = DOORS.reach(g.map, p.floor, p.at), notes = {};
+    for (const d of reach) {
+      const list = (g.ctx.notes[f + "," + d] || []).slice(0, 2);
+      if (list.length) notes[d] = list.map((x) => ({ n: x.n, text: x.text }));
+    }
+    const i = g.order.indexOf(p.n);
+    const before = i === 0 ? [{ n: 0, path: g.house.path }] : g.order.slice(0, Math.max(0, i)).map((k) => g.players[k]).filter((q) => q.path.length > f);
+    const cands = before.filter((q) => reach.includes(q.path[f])), rv = cands.find((q) => q.n === p.rival);
+    let ghost = null;
+    if (cands.length && (f > 0 || rv)) {
+      const q = rv || cands[DOORS.hash("ghost:" + g.seed + ":" + p.n + ":" + f) % cands.length];
+      ghost = { n: q.n, d: q.path[f], rival: !!rv };
+    }
+    return { ghost, notes };
+  }
+  // What a player's page may know: the map (it is the same for everyone), their own coins, items and path, the room
+  // they are in as far as they have seen it, and, once the GM has counted, the result.
+  doorsView(inv, g) {
+    const n = inv.number;
+    if (!g) return { status: "none", you: n };
+    const p = g.players[n] || null, faces = {};
+    for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number) || r.number === n) faces[r.number] = parseAvatar(r.avatar);
+    const v = {
+      status: g.status, you: n, playing: !!p, n: g.roster.length, roster: g.roster, cast: faces, finished: this.doorsFinished(g),
+      map: { seed: g.look, floors: g.map.floors.map((row) => row.map((x) => ({ kind: x.kind }))) },
+    };
+    if (p) {
+      v.me = { n, q: p.q || 0, purse: p.purse, papers: p.papers, x2: !!p.x2, tips: p.tips.map((k) => ({ k, text: DOORS.TIPS[k] })), path: p.path, floor: p.floor, at: p.at, stage: p.stage, rival: p.rival, bid: p.stage === "done" ? p.bid : null };
+      if (p.room) v.room = this.doorsRoomView(p.room);
+      if (p.stage === "corridor" && p.floor < DOORS.FLOORS - 1) v.corridor = this.doorsCorridor(g, p);
+    }
+    if (g.status === "done" && g.end) {
+      const e = g.end;
+      v.end = { at: e.at, key: e.key, rank: e.rank };
+      if (p) Object.assign(v.end, { doors: e.doors.filter((rec) => p.rooms.some((r) => r.f === rec.f && r.d === rec.d)), items: e.papers[n] || [], rival: e.rivals[n] || null });
+    }
+    return v;
+  }
+  // a lock nobody answered in time is lost when its clock runs out, whether or not the page is still open
+  doorsTick(p) {
+    const room = p.room;
+    if (p.stage !== "room" || !room || room.kind !== "locksmith" || room.st.s !== "solve" || !room.sec) return false;
+    if (Date.now() <= room.sec.t0 + (room.st.secs + DOORS_GRACE) * 1000) return false;
+    this.doorsLock(p, -1);
+    p.q = (p.q || 0) + 1;
+    return true;
+  }
+  doorsLock(p, pick) {
+    const room = p.room, st = room.st, r = room.sec.r, right = pick === r.answer, out = DOORS.locksmith(p, st.w, right, room.m);
+    Object.assign(st, { pick, right, answer: r.answer, forgiven: out.forgiven, delta: out.delta });
+    this.doorsDone(p);
+  }
+  // the room is over: what the player had after it is written down, and what was hidden in it is thrown away
+  doorsDone(p) {
+    const room = p.room;
+    room.st.s = "end"; room.done = true;
+    delete room.sec;
+    p.trail.push(p.purse);
+    p.story.push({ f: room.f, d: room.d, kind: room.kind, delta: p.purse - room.was });
+    p.stage = "corridor";
+  }
+  doorsGet(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const g = this.doors(), p = g && g.players[inv.number];
+    if (p && g.status === "open" && this.doorsTick(p)) this.doorsSave(g);
+    return json(this.doorsView(inv, g));
+  }
+  // One move by one player. Whatever is asked, the server checks that it is this player's turn to ask it.
+  async doorsAct(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = await readJson(request);
+    const g = this.doors();
+    if (!g) return json({ error: "Ten Doors has not started." }, 409);
+    const p = g.players[inv.number];
+    if (!p) return json({ error: "You are not playing Ten Doors." }, 403);
+    if (g.status !== "open") return json({ error: "Ten Doors is over.", view: this.doorsView(inv, g) }, 409);
+    const ticked = this.doorsTick(p);
+    // an answer that arrives after the lock's clock ran out: the room is already lost, and the page is shown that
+    if (ticked && body && body.a === "answer") { this.doorsSave(g); return json({ ok: true, r: { late: true }, view: this.doorsView(inv, g) }); }
+    // Each move is taken once. A page says how many of its moves it believes were taken (q); if that is not the
+    // server's own count, the page is behind (its last answer was lost, or the game is open twice): nothing is
+    // played, and the page is shown how things stand.
+    if (body && typeof body.q === "number" && body.q !== (p.q || 0)) {
+      if (ticked) this.doorsSave(g);
+      return json({ error: "Out of step.", stale: true, view: this.doorsView(inv, g) }, 409);
+    }
+    let r;
+    try { r = this.doorsMove(g, p, String(body.a || ""), body || {}); }
+    catch (e) {
+      if (!(e instanceof DoorsRefusal)) throw e;
+      if (ticked) this.doorsSave(g);
+      return json({ error: e.message, view: this.doorsView(inv, g) }, 409);
+    }
+    p.q = (p.q || 0) + 1;
+    this.doorsSave(g);
+    // someone finishing is news for the estate (the count of finished players) and for the GM
+    if (p.stage === "done" && r && r.finished) this.broadcast({ t: "news" });
+    return json({ ok: true, r: r || {}, view: this.doorsView(inv, g) });
+  }
+  doorsMove(g, p, a, body) {
+    const D = DOORS, map = g.map, no = (msg) => { throw new DoorsRefusal(msg); };
+    // a whole number in a range, sent as a number: anything else is refused
+    const int = (v, lo, hi) => (typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : no("That is not a choice here."));
+    if (a === "begin") {
+      if (p.stage !== "new") no("You have already begun.");
+      p.stage = "corridor"; p.begunAt = Date.now();
+      p.rival = g.order.length ? g.order[g.order.length - 1] : 0;
+      g.order.push(p.n);
+      return {};
+    }
+    if (p.stage === "new") no("Begin the game first.");
+    if (p.stage === "done") no("Your bid is saved. Wait for the count.");
+    if (a === "tear") {
+      if (!D.tear(p, String(body.id || ""))) no("You cannot throw that away.");
+      return {};
+    }
+    if (a === "open") {
+      if (p.stage !== "corridor") no("You are not standing at the doors.");
+      if (p.floor >= D.FLOORS - 1) { p.stage = "last"; return { last: true }; }
+      const f = p.floor + 1, d = int(body.d, 0, 9);
+      if (!D.reach(map, p.floor, p.at).includes(d)) no("That door is out of reach.");
+      this.doorsEnter(g, p, f, d);
+      return {};
+    }
+    if (a === "bid") {
+      if (p.stage !== "last") no("You are not at the Last Door.");
+      D.bid(p, int(body.v, 0, Math.max(0, p.purse)));
+      p.stage = "done"; p.doneAt = Date.now();
+      return { finished: true };
+    }
+    const room = p.room;
+    if (p.stage !== "room" || !room || room.done) no("You are not in a room.");
+    const st = room.st, sec = room.sec, m = room.m, kind = room.kind, at = (s) => { if (st.s !== s) no("That is not a choice here."); };
+    const leave = () => { st.left = true; this.doorsDone(p); return {}; };
+
+    if (kind === "croupier") {
+      if (a === "leave") { at("bet"); return leave(); }
+      if (a === "bet") { at("bet"); st.stake = D.croupier.stake(p, int(body.v, 1, D.croupier.most(p, m)), m); st.wins = 0; st.s = "call"; return {}; }
+      if (a === "again") { at("more"); st.s = "call"; return {}; }
+      if (a === "stop") { at("more"); st.delta = D.croupier.bank(p, st.stake, st.wins, false, m); this.doorsDone(p); return {}; }
+      if (a === "flip") {
+        at("call");
+        const call = body.call === "tails" ? "tails" : body.call === "heads" ? "heads" : no("Heads or tails."), won = D.croupier.toss(p, doorsRand);
+        st.last = { call, won };
+        if (!won) { st.lost = true; st.delta = D.croupier.bank(p, st.stake, st.wins, true, m); this.doorsDone(p); }
+        else if (++st.wins >= D.RIDES) { st.delta = D.croupier.bank(p, st.stake, st.wins, false, m); this.doorsDone(p); }
+        else st.s = "more";
+        return { won };
+      }
+    }
+    if (kind === "hightable") {
+      if (a === "leave") { at("sit"); return leave(); }
+      if (a === "sit") {
+        at("sit");
+        if (p.purse < D.need(D.HIGH.buy, m)) no("You do not have the coins to play here.");
+        sec.cards = D.high.deal(doorsRand); st.cards = [sec.cards[0]]; st.wins = 0; st.s = "guess";
+        return {};
+      }
+      if (a === "take") { at("guess"); if (!st.wins) no("Guess first."); st.delta = D.high.settle(p, st.wins, false, m); this.doorsDone(p); return {}; }
+      if (a === "guess") {
+        at("guess");
+        const call = body.call === "hi" ? "hi" : body.call === "lo" ? "lo" : no("Higher or lower."), right = D.high.right(sec.cards, st.wins + 1, call);
+        st.cards.push(sec.cards[st.wins + 1]);
+        if (!right) { st.lost = true; st.delta = D.high.settle(p, st.wins, true, m); this.doorsDone(p); }
+        else if (++st.wins >= D.HIGH.ladder.length) { st.delta = D.high.settle(p, st.wins, false, m); this.doorsDone(p); }
+        return { right };
+      }
+    }
+    if (kind === "gallery") {
+      if (a === "stop") {
+        at("play");
+        if (!st.k) return leave();
+        st.trap = sec.trap; st.delta = D.hall.settle(p, st.k, false, m); this.doorsDone(p);
+        return {};
+      }
+      if (a === "step") {
+        at("play");
+        const i = int(body.i, 0, D.HALL.plates - 1);
+        if (st.used.includes(i)) no("You have stepped on that tile.");
+        if (i === sec.trap) { st.fell = true; st.trap = i; st.delta = D.hall.settle(p, st.k, true, m); this.doorsDone(p); return { fell: true }; }
+        st.used.push(i); st.k++;
+        if (st.k >= D.HALL.pays.length) { st.trap = sec.trap; st.delta = D.hall.settle(p, st.k, false, m); this.doorsDone(p); }
+        return { fell: false };
+      }
+    }
+    if (kind === "ace") {
+      if (a === "leave") { at("pick"); return leave(); }
+      if (a === "pick") { at("pick"); st.mine = int(body.i, 0, D.ACE.cards - 1); st.out = D.ace.show(sec.ace, st.mine, doorsRand); st.s = "final"; return {}; }
+      if (a === "final") {
+        at("final");
+        const i = int(body.i, 0, D.ACE.cards - 1);
+        if (st.out.includes(i)) no("That card is turned over.");
+        st.pick = i; st.found = i === sec.ace; st.ace = sec.ace; st.delta = D.ace.settle(p, st.found, m);
+        this.doorsDone(p);
+        return {};
+      }
+    }
+    if (kind === "boxes") {
+      if (a === "pick") {
+        at("pick");
+        const i = int(body.i, 0, D.BOXES.values.length - 1), deal = sec.deal;
+        st.mine = i; st.said = D.boxes.claim(deal, i, doorsRand);
+        st.shown = D.boxes.show(deal, i, st.said, doorsRand);
+        st.open = {}; st.shown.forEach((k) => { st.open[k] = deal[k]; });
+        st.s = "decide";
+        return {};
+      }
+      if (a === "decide") {
+        at("decide");
+        if (typeof body.call !== "boolean") no("Believe him, or call him a liar.");
+        const deal = sec.deal;
+        st.call = body.call; st.all = deal[st.mine]; st.lied = st.all > st.said;
+        st.delta = D.boxes.settle(p, D.boxes.pays(deal, st.mine, st.said, st.call), m);
+        this.doorsDone(p);
+        return {};
+      }
+    }
+    if (kind === "sticks") {
+      if (a === "leave") { at("play"); if (st.moves.length) no("The game has begun."); return leave(); }
+      if (a === "take") {
+        at("play");
+        const k = int(body.k, 1, Math.min(D.STICKS.take, st.n));
+        st.moves.push(["me", k]); st.n -= k;
+        if (st.n === 0) { st.won = false; st.delta = D.sticks.settle(p, false, m); this.doorsDone(p); return { his: 0 }; }
+        const b = D.sticks.butler(st.n, doorsRand);
+        st.moves.push(["him", b]); st.n -= b;
+        if (st.n === 0) { st.won = true; st.delta = D.sticks.settle(p, true, m); this.doorsDone(p); }
+        return { his: b };
+      }
+    }
+    if (kind === "locksmith") {
+      if (a === "leave") { at("bet"); return leave(); }
+      if (a === "bet") {
+        at("bet");
+        const w = int(body.w, 1, 9);
+        if (!D.WAGERS.includes(w)) no("Bet 1, 3 or 5.");
+        if (p.purse < D.need(w, m)) no("You do not have the coins for that bet.");
+        st.w = w; st.rule = sec.r.rule; st.lines = sec.r.lines; sec.t0 = Date.now(); st.s = "solve";
+        return {};
+      }
+      if (a === "answer") { at("solve"); this.doorsLock(p, int(body.pick, -1, 2)); return {}; }
+    }
+    if (kind === "count") {
+      const key = room.f + "," + room.d;
+      if (a === "guess") {
+        at("guess");
+        st.guess = int(body.v, 1, g.roster.length);
+        D.enter(p, room.f, room.d, kind, { guess: st.guess }, m);
+        g.ctx.heads[key] = (g.ctx.heads[key] || 0) + 1;
+        st.s = "note";
+        return {};
+      }
+      if (a === "note") {
+        at("note");
+        const i = int(body.i, -1, D.NOTES.count.length - 1), entry = p.rooms.find((x) => x.f === room.f && x.d === room.d);
+        if (i >= 0) { const cut = D.scratch(g.ctx, key, p.n, kind, i); st.note = cut.text; if (entry) { entry.note = cut.text; entry.choice.note = cut.text; entry.choice.lied = cut.lied; } }
+        this.doorsDone(p);
+        return {};
+      }
+    }
+    if (kind === "broker") {
+      if (a === "leave") { at("shop"); return leave(); }
+      if (a === "buy") {
+        at("shop");
+        const id = String(body.id || "");
+        if (!st.shelf.includes(id)) no("That is not on the shelf.");
+        const why = D.canBuy(p, id);
+        if (why) no(why);
+        D.buy(p, id); st.bought.push(id);
+        if (st.bought.length >= D.SLOTS) this.doorsDone(p);
+        return {};
+      }
+    }
+    if (kind === "parlour") {
+      if (a === "rest") {
+        at("rest");
+        const what = body.what === "double" ? "double" : body.what === "coins" ? "coins" : no("Coins, or a Double.");
+        if (what === "double" && p.x2) no("You already have a Double waiting for your next door.");
+        const r = D.parlour(p, what);
+        st.took = what; st.delta = r.delta;
+        this.doorsDone(p);
+        return {};
+      }
+    }
+    if (kind === "mystery") {
+      const what = room.what;
+      if (a === "leave") { at("choose"); return leave(); }
+      at("choose");
+      if (what === "guard" && a === "take") {
+        const take = int(body.v, 1, D.GUARD.most), r = D.mystery.guard(p, take, doorsRand, m);
+        Object.assign(st, { took: take, woke: r.woke, delta: r.delta });
+        this.doorsDone(p);
+        return {};
+      }
+      if (what === "scale" && a === "step") {
+        const r = D.mystery.scale(p, true, D.houseAt(g.house, room.f), m);
+        Object.assign(st, { stepped: true, light: r.light, delta: r.delta });
+        this.doorsDone(p);
+        return {};
+      }
+      if (what === "whisper" && a === "buy") {
+        const k = String(body.k || "");
+        if (!st.topics.includes(k)) no("He will not talk about that.");
+        if (p.tips.includes(k)) no("You know this secret.");
+        if (p.purse < D.WHISPER.cost) no("You do not have the coins.");
+        const r = D.mystery.whisper(p, k);
+        Object.assign(st, { bought: k, tip: r.tip, delta: r.delta });
+        this.doorsDone(p);
+        return {};
+      }
+      if (what === "satchel" && a === "take") {
+        const id = String(body.id || "");
+        if (id !== "coins" && !st.items.includes(id)) no("That is not in the satchel.");
+        if (id !== "coins" && D.mystery.canTake(p, id)) no(D.mystery.canTake(p, id));
+        const r = D.mystery.satchel(p, id);
+        Object.assign(st, { took: id, delta: r.delta });
+        this.doorsDone(p);
+        return {};
+      }
+    }
+    return no("That is not a choice here.");
+  }
+  // Through a door. What is hidden in the room is decided now and kept in sec.
+  doorsEnter(g, p, f, d) {
+    const D = DOORS, kind = g.map.floors[f][d].kind, what = kind === "mystery" ? D.mysteryAt(g.map, f) : "";
+    p.floor = f; p.at = d; p.path.push(d);
+    // Double and Half Loss are used up at the next door where coins can be won or lost
+    const m = D.pays(kind, what) ? D.arm(p) : null;
+    const st = { s: "" }, sec = {}, room = { f, d, kind, what, m, was: p.purse, st, sec, done: false };
+    p.stage = "room"; p.room = room;
+    if (kind === "croupier") { if (p.purse < 1) { st.broke = true; this.doorsDone(p); } else { st.s = "bet"; st.most = D.croupier.most(p, m); } }
+    else if (kind === "hightable") { st.s = "sit"; st.off = p.purse < D.need(D.HIGH.buy, m); }
+    else if (kind === "gallery") { st.s = "play"; st.k = 0; st.used = []; sec.trap = D.hall.lay(doorsRand); }
+    else if (kind === "ace") { if (p.purse < D.need(D.ACE.cost, m)) { st.off = true; this.doorsDone(p); } else { st.s = "pick"; sec.ace = D.ace.deal(doorsRand); } }
+    else if (kind === "boxes") { st.s = "pick"; sec.deal = D.boxes.deal(doorsRand); }
+    else if (kind === "sticks") { st.s = "play"; st.total = st.n = D.STICKS.counts[Math.floor(doorsRand() * D.STICKS.counts.length)]; st.moves = []; }
+    // every lock is its own puzzle, made now from fresh dice: nobody can learn it from a player who came before
+    else if (kind === "locksmith") { st.s = "bet"; sec.r = D.puzzle(doorsHex(16), f); st.secs = D.SECONDS(sec.r); }
+    else if (kind === "count") st.s = "guess";
+    else if (kind === "broker") { st.s = "shop"; st.shelf = D.shelf(doorsHex(16), p.n, f, d); st.bought = []; }
+    else if (kind === "parlour") st.s = "rest";
+    else if (kind === "mystery") {
+      st.s = "choose";
+      if (what === "whisper") st.topics = D.mystery.topics(g.map, f);
+      if (what === "satchel") st.items = D.mystery.items(g.map, f);
+    }
+  }
+  // The count as it would be if it ran now. Nothing is changed: the players are copied first.
+  // Whoever has not saved a bid is unfinished: no bid, no prize, and below everyone who finished.
+  // Level on coins and on the bid: the player with more coins in the estate ranks higher, then whoever finished first.
+  doorsCount(g) {
+    const order = g.order.concat(g.roster.filter((n) => !g.order.includes(n)));
+    const players = order.map((n) => {
+      const p = JSON.parse(JSON.stringify(g.players[n]));
+      if (p.stage !== "done") { p.unfinished = true; p.bid = 0; }
+      return p;
+    });
+    const coins = Object.fromEntries(order.map((n) => [n, this.heistBalance(n)]));
+    const out = DOORS.settle(g.map, players, g.house, (a, b) => (coins[b.n] - coins[a.n]) || ((a.doneAt || 0) - (b.doneAt || 0)));
+    out.coinsAt = coins;
+    return out;
+  }
+  // For the GM: every player's doors, coins, items and bid, and what the count would do right now.
+  hostDoorsView() {
+    const g = this.doors();
+    if (!g) return { status: "none", roster: this.doorsRoster(), game: DOORS_GAME };
+    const online = new Set(this.onlineNumbers());
+    const seen = new Map(this.sql.exec(`SELECT number AS n, at FROM places`).toArray().map((r) => [r.n, r.at]));
+    const players = g.roster.map((n) => {
+      const p = g.players[n];
+      return {
+        n, stage: p.stage, floor: p.floor, purse: p.purse, papers: p.papers, x2: !!p.x2, tips: p.tips, rival: p.rival,
+        kinds: p.path.map((d, f) => g.map.floors[f][d].kind), story: p.story, bid: p.stage === "done" ? p.bid : null,
+        room: p.stage === "room" && p.room ? { kind: p.room.kind, what: p.room.what, s: p.room.st.s } : null,
+        guesses: p.rooms.map((r) => ({ f: r.f, guess: r.choice.guess, note: r.note || "" })),
+        begunAt: p.begunAt || 0, doneAt: p.doneAt || 0, coins: this.heistBalance(n), online: online.has(n),
+        seen: Math.max(seen.get(n) || 0, Number(this.get("active:" + n, "0")) || 0),
+      };
+    });
+    const mys = {};
+    g.map.floors.forEach((row, f) => { if (row.some((x) => x.kind === "mystery")) mys[f] = DOORS.mysteryAt(g.map, f); });
+    return {
+      game: DOORS_GAME, status: g.status, startedAt: g.startedAt, roster: g.roster, order: g.order, players, finished: this.doorsFinished(g),
+      floors: g.map.floors.map((row) => row.map((x) => x.kind)), mys, house: g.house, prizes: DOORS.PRIZES,
+      projection: g.status === "open" ? this.doorsCount(g) : null, end: g.end,
+    };
+  }
+  async hostDoors(request) {
+    const body = await readJson(request), what = String(body.do || "");
+    let g = this.doors();
+    if (what === "start") {
+      if (g) return json({ error: "Ten Doors has already started." }, 409);
+      const roster = this.doorsRoster();
+      if (roster.length < 5) return json({ error: "Ten Doors needs at least 5 players still in the game." }, 409);
+      const seed = doorsHex(16), map = DOORS.makeMap(seed), house = DOORS.house(map, seed);
+      g = { status: "open", seed, look: doorsHex(4), startedAt: Date.now(), roster, order: [], players: {}, ctx: { heads: {}, notes: {} }, map, house: { purse: house.purse, trail: house.trail, path: house.path }, end: null };
+      for (const n of roster) g.players[n] = Object.assign(DOORS.newPlayer(n), { stage: "new", floor: -1, at: -1, room: null, rival: null, begunAt: 0, doneAt: 0, q: 0 });
+    } else if (what === "count") {
+      if (!g || g.status !== "open") return json({ error: g ? "Ten Doors has been counted." : "Ten Doors has not started." }, 409);
+      const left = g.roster.filter((n) => g.players[n].stage !== "done");
+      // counting while someone is still playing puts them below everyone who finished: the GM must say so
+      if (left.length && body.force !== true) return json({ error: (left.length === 1 ? "Player " + left[0] + " has" : left.length + " players have") + " not finished.", left }, 409);
+      const out = this.doorsCount(g);
+      g.end = { at: Date.now(), doors: out.doors, papers: out.papers, key: out.key, rivals: out.rivals, rank: out.rank, coinsAt: out.coinsAt, left };
+      g.status = "done";
+      // the three richest keep 5, 3 and 1 coins; the two poorest are out. Nothing else of the game's coins is real.
+      for (const r of out.rank) {
+        if (r.keep) this.addCoins(r.n, r.keep);
+        if (r.out) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted' AND out = 0`, DOORS_GAME, r.n);
+      }
+    } else if (what === "reset") {
+      // Taking a Start back: only while nobody has begun (a slip of the finger), or on a test server
+      if (!g) return json({ error: "Ten Doors has not started." }, 409);
+      const test = this.env.DP_TEST === "1";
+      if (!test && (g.status !== "open" || g.order.length)) return json({ error: "Players have begun. Ten Doors cannot be taken back now." }, 409);
+      if (g.status === "done" && g.end) {
+        for (const r of g.end.rank) if (r.keep) this.addCoins(r.n, -r.keep);
+        this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, DOORS_GAME);
+      }
+      this.sql.exec(`DELETE FROM settings WHERE key = 'doors'`);
+      // the count is shown again, as for the first time
+      for (const r of this.sql.exec(`SELECT key, value FROM settings WHERE key LIKE 'heard:%'`).toArray()) {
+        let v = []; try { v = JSON.parse(r.value || "[]"); } catch (e) {}
+        if (v.includes("doors4end")) this.set(r.key, JSON.stringify(v.filter((k) => k !== "doors4end")));
+      }
+      this.broadcast({ t: "news" });
+      return json({ ok: true, view: this.hostDoorsView() });
+    } else return json({ error: "Unknown step." }, 400);
+    this.doorsSave(g);
+    this.broadcast({ t: "news" });
+    return json({ ok: true, view: this.hostDoorsView() });
   }
   raceResult() { try { const v = JSON.parse(this.get("race_result", "null")); return v && v.endedAt && Array.isArray(v.rows) ? v : null; } catch (e) { return null; } }
 
