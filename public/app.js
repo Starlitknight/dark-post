@@ -2697,12 +2697,12 @@
   function dressWorld() {
     var n = hall && hall.night;
     // once The Ladder is over, the arena is dressed for The Labyrinth; once the Labyrinth is over, for The Heist
-    var set = raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
+    var set = doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
     WORLD.setArena(set);
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
     WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
-    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
