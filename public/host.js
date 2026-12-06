@@ -1226,10 +1226,47 @@
       }).join("");
       return '<details class="g4-moves"><summary>' + esc(hwho(p.n)) + " · " + (p.acts || []).length + " moves</summary>" + (rows ? '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Time</th><th>Where</th><th>What they did</th><th>Door paid</th><th>Coins after</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : '<p class="g3-small">No moves recorded.</p>') + "</details>";
     }).join("") + '<p class="g3-small">Moves made before this list was added are not here; the marks under Doors so far still show what each earlier door paid.</p></details>';
+    // each player's game, door by door: which door they picked, what they did behind it, what it paid
+    var NUMS = ["I", "II", "III"];
+    var tale = function (kind, what, acts) {
+      var out = [];
+      acts.forEach(function (x) {
+        var a = x.a, q = x.p || {}, r = x.r || {};
+        if (a === "open") return;
+        if (a === "leave") out.push(kind === "broker" ? (out.length ? "done" : "bought nothing") : "left without playing");
+        else if (a === "bet") out.push("bet " + (q.v != null ? q.v : q.w));
+        else if (a === "flip") out.push("called " + q.call + ": " + (r.won ? "right" : "wrong"));
+        else if (a === "again") out.push("flipped again");
+        else if (a === "stop") out.push(kind === "gallery" ? "stopped" : "stopped and took it");
+        else if (a === "sit") out.push("sat down");
+        else if (a === "guess") out.push(kind === "count" ? "guessed " + q.v + " players" : (q.call === "hi" ? "higher" : "lower") + ": " + (r.right ? "right" : "wrong"));
+        else if (a === "take") out.push(kind === "hightable" ? "stopped and took the win" : kind === "sticks" ? "took " + q.k + (r.his ? ", Butler took " + r.his : "") : what === "guard" ? "reached for " + q.v + " coins" : "took " + (q.id === "coins" ? "the coins" : G4_ITEM[q.id] || q.id));
+        else if (a === "step") out.push(kind === "gallery" ? "tile " + (q.i + 1) + ": " + (r.fell ? "TRAP" : "safe") : "stepped on the scale");
+        else if (a === "pick") out.push("picked " + (kind === "ace" ? "card " : "box ") + (q.i + 1));
+        else if (a === "final") out.push("ended on card " + (q.i + 1));
+        else if (a === "decide") out.push(q.call ? "called him a liar" : "believed him");
+        else if (a === "answer") out.push(q.pick < 0 ? "ran out of time" : "opened vault " + NUMS[q.pick]);
+        else if (a === "note") out.push(q.i >= 0 ? "left a message" : "left no message");
+        else if (a === "buy") out.push("bought " + (q.id ? G4_ITEM[q.id] || q.id : "the secret of " + (G4_KIND[q.k] ? G4_KIND[q.k][0] : q.k)));
+        else if (a === "rest") out.push(q.what === "double" ? "took the Double" : "took 2 coins");
+        else out.push(a);
+      });
+      return out.join(" · ");
+    };
+    var games = '<div class="g3-pr"><b>Each player’s game, door by door</b>' + P.map(function (p) {
+      var coins = 10, rows = p.kinds.map(function (k, f) {
+        var st = p.story[f], acts = (p.acts || []).filter(function (x) { return x.f === f; }), what = k === "mystery" ? v.mys[f] : "", g = p.guesses.filter(function (x) { return x.f === f; })[0];
+        var said = tale(k, what, acts) || (g ? "guessed " + g.guess + " players" + (g.note ? " · left a message" : "") : st ? "(played before moves were recorded)" : "");
+        if (st) coins += st.delta;
+        return "<tr><td>" + (f + 1) + '</td><td class="g4-l"><span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + "</span>" + (what ? " <small>(" + G4_WHAT[what] + ")</small>" : "") + '</td><td class="g4-l">' + esc(said || "in the room now") + "</td><td>" + (st ? (st.delta > 0 ? "+" : "") + st.delta : "…") + "</td><td><b>" + (st ? coins : p.purse) + "</b></td></tr>";
+      }).join("");
+      var sum = p.stage === "new" ? "not begun" : p.kinds.length + " of 10 doors · " + p.purse + " coins" + (p.bid != null ? " · bid " + p.bid : "");
+      return '<details class="g4-moves"' + (p.kinds.length ? "" : "") + "><summary>" + esc(hwho(p.n)) + " · " + sum + "</summary>" + (rows ? '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Door</th><th>Picked</th><th>What they did</th><th>Paid</th><th>Coins after</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : '<p class="g3-small">Nothing yet.</p>') + "</details>";
+    }).join("") + '<p class="g3-small">Tap a player to open their game. Coins after may differ by an item bought or a Loan taken between doors; Crowd Guess pays at the count.</p></div>';
     var map = '<details class="g3-pr"><summary><b>The map, and what is behind the grey doors</b></summary><ol class="g4-map">' + v.floors.map(function (row, f) {
       return "<li>" + row.map(function (k) { return '<span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + (k === "mystery" && v.mys[f] ? " (" + G4_WHAT[v.mys[f]] + ")" : "") + "</span>"; }).join(" · ") + "</li>";
     }).join("") + '</ol><p class="g3-small">The same map for everyone. From a door, two doors of the next row are in reach. The House (the first player’s rival, a computer) ended its own climb with ' + v.house.purse + " coins: " + v.house.trail.join(", ") + ".</p></details>";
-    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + moves + map);
+    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + games + moves + map);
     box.onclick = g4Click;
   }
   function g4Do(body, done) {
