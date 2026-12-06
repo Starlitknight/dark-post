@@ -1286,11 +1286,23 @@
       var sum = p.stage === "new" ? "not begun" : p.kinds.length + " of 10 doors · " + p.purse + " coins" + (p.bid != null ? " · bid " + p.bid : "");
       return '<details class="g4-moves" data-k="g4gm' + p.n + '"><summary>' + esc(hwho(p.n)) + " · " + sum + "</summary>" + (rows ? '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Door</th><th>Picked</th><th>What they did</th><th>Paid</th><th>Coins after</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : '<p class="g3-small">Nothing yet.</p>') + "</details>";
     }).join("") + '<p class="g3-small">Tap a player to open their game. Coins after may differ by an item bought or a Loan taken between doors; Crowd Guess pays at the count.</p></div>';
+    // how many players picked each door of each row, and how each game has paid so far
+    var tally = {}, paid = {};
+    P.forEach(function (p) { p.kinds.forEach(function (k, f) { tally[f + ":" + k] = (tally[f + ":" + k] || 0) + 1; var st = p.story[f]; if (st) { (paid[k] = paid[k] || { n: 0, sum: 0, up: 0, down: 0 }); paid[k].n++; paid[k].sum += st.delta; if (st.delta > 0) paid[k].up++; if (st.delta < 0) paid[k].down++; } }); });
+    var picks = '<div class="g3-pr"><b>Which doors were picked</b><div class="g4-rows">' + v.floors.map(function (row, f) {
+      var through = row.reduce(function (a, k) { return a + (tally[f + ":" + k] || 0); }, 0);
+      return '<div class="g4-row"><i>Door ' + (f + 1) + "</i>" + row.map(function (k) {
+        var n = tally[f + ":" + k] || 0;
+        return '<span class="g4-pick' + (n ? "" : " none") + '" style="--kc:' + G4_KIND[k][1] + '"><b>' + n + "</b>" + G4_KIND[k][0] + (k === "mystery" && v.mys[f] ? " <small>(" + G4_WHAT[v.mys[f]] + ")</small>" : "") + "</span>";
+      }).join("") + "<em>" + through + " through</em></div>";
+    }).join("") + '</div><div class="g3-prwrap g4-moves"><table class="g3-t g4-t" style="margin-top:12px"><thead><tr><th>Game</th><th>Played</th><th>Up</th><th>Down</th><th>Avg</th></tr></thead><tbody>' +
+      Object.keys(paid).sort(function (a, b) { return paid[b].n - paid[a].n; }).map(function (k) { var x = paid[k], avg = x.sum / x.n; return '<tr><td class="g4-l"><span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + "</span></td><td>" + x.n + "</td><td>" + x.up + "</td><td>" + x.down + "</td><td><b>" + (avg > 0 ? "+" : "") + avg.toFixed(1) + "</b></td></tr>"; }).join("") +
+      '</tbody></table></div><p class="g3-small">The number on a door is how many players opened it. Played counts finished rooms (one left unplayed counts, and paid 0). Up and Down: how many came out with more or fewer coins; Avg is the average change. Shop is Down because items cost coins. Crowd Guess shows 0 until the count.</p></div>';
     var map = '<details class="g3-pr" data-k="g4map"><summary><b>The map, and what is behind the grey doors</b></summary><ol class="g4-map">' + v.floors.map(function (row, f) {
       return "<li>" + row.map(function (k) { return '<span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + (k === "mystery" && v.mys[f] ? " (" + G4_WHAT[v.mys[f]] + ")" : "") + "</span>"; }).join(" · ") + "</li>";
     }).join("") + '</ol><p class="g3-small">The same map for everyone. From a door, two doors of the next row are in reach. The House (the first player’s rival, a computer) ended its own climb with ' + v.house.purse + " coins: " + v.house.trail.join(", ") + ".</p></details>";
     // drawn again only when something has changed, and whatever was open stays open: nothing shuts while it is read
-    var g4html = '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + games + moves + map;
+    var g4html = '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + picks + games + moves + map;
     if (g4html !== drawG4.last) { drawG4.last = g4html; setKeepingOpen(box, g4html); }
     box.onclick = g4Click;
   }
