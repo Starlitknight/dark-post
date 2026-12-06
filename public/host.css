@@ -488,3 +488,5 @@ body.mz-open { overflow: hidden; }
 .g4-d.g4-neg { color: #ff9a8c; } .g4-d.g4-live { color: #f0b54a; }
 .g4-map { margin: 10px 0 0; padding-left: 22px; font-size: 13.5px; line-height: 1.7; }
 details.g3-pr > summary { cursor: pointer; }
+
+.g4-moves { margin: 6px 0; } .g4-moves > summary { cursor: pointer; padding: 6px 0; font-size: 14px; }

@@ -4101,6 +4101,12 @@ export class Game extends DurableObject {
       return json({ error: e.message, view: this.doorsView(inv, g) }, 409);
     }
     p.q = (p.q || 0) + 1;
+    // for the GM only: every move this player made, in order (never part of a player's view)
+    {
+      const { a: _a, q: _q, ...params } = body, rm = p.room, inRoom = rm && !["begin", "bid", "tear"].includes(String(body.a));
+      (p.acts = p.acts || []).push({ at: Date.now(), a: String(body.a || ""), p: params, r: r || {}, f: inRoom ? rm.f : null, kind: inRoom ? rm.kind : null, what: inRoom ? rm.what || "" : "", d: inRoom && rm.done && rm.st.delta != null ? rm.st.delta : null, c: p.purse });
+      if (p.acts.length > 300) p.acts.shift();
+    }
     this.doorsSave(g);
     // someone finishing is news for the estate (the count of finished players) and for the GM
     if (p.stage === "done" && r && r.finished) this.broadcast({ t: "news" });
@@ -4382,6 +4388,7 @@ export class Game extends DurableObject {
         kinds: p.path.map((d, f) => g.map.floors[f][d].kind), story: p.story, bid: p.stage === "done" ? p.bid : null,
         room: p.stage === "room" && p.room ? { kind: p.room.kind, what: p.room.what, s: p.room.st.s } : null,
         guesses: p.rooms.map((r) => ({ f: r.f, guess: r.choice.guess, note: r.note || "" })),
+        acts: p.acts || [],
         redo: g.status === "open" && p.stage === "corridor" && !!p.room && !!p.room.done && !!p.room.st.left && p.room.f === p.floor,
         begunAt: p.begunAt || 0, doneAt: p.doneAt || 0, coins: this.heistBalance(n), online: online.has(n),
         seen: Math.max(seen.get(n) || 0, Number(this.get("active:" + n, "0")) || 0),

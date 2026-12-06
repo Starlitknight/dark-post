@@ -1216,10 +1216,20 @@
           (p.papers.map(function (id) { return G4_ITEM[id]; }).concat(p.x2 ? ["Double (Safe Room)"] : []).join(", ") || "–") + "</td><td class=\"g4-l\">" + g4Doors(p) + "</td><td>" + (p.bid == null ? "–" : p.bid) + "</td><td>" + (p.rival == null ? "–" : p.rival ? "P" + p.rival : "House") + "</td><td>" + p.coins + "</td><td>" + (p.online ? '<span class="g3-ok">online</span>' : esc(g3Ago(p.seen) || "–")) + "</td></tr>";
       }).join("") + "</tbody></table></div>" +
       '<p class="g3-small">Coins here are the game’s own coins (everyone began with 10): only the three prizes become estate coins. The marks under Doors so far are what each door did to that player’s coins; hover for the door.</p></div>';
+    // every move of every player, oldest first (recorded from 6 Dec, 3:45 pm: moves before that are not listed)
+    var WORD = { begin: "Began the game", open: "Opened the door", leave: "Left without playing", bid: "Bid at the Last Door", tear: "Threw an item away", bet: "Bet", flip: "Called the coin", stop: "Stopped and took the coins", again: "Chose to flip again", sit: "Sat down to play", guess: "Guessed", take: "Took", step: "Stepped on a tile", pick: "Picked", final: "Final choice", decide: "Answered the Banker", answer: "Answered the lock", note: "Left a message", buy: "Bought", rest: "Rested", };
+    var moves = '<details class="g3-pr"><summary><b>Every move of every player</b></summary>' + P.map(function (p) {
+      var rows = (p.acts || []).map(function (x) {
+        var par = Object.keys(x.p || {}).map(function (k) { return k + " " + (k === "id" && G4_ITEM[x.p[k]] ? G4_ITEM[x.p[k]] : k === "call" && typeof x.p[k] === "boolean" ? (x.p[k] ? "liar" : "believe") : x.p[k]); }).join(", ");
+        var res = Object.keys(x.r || {}).map(function (k) { return k + ": " + x.r[k]; }).join(", ");
+        return "<tr><td>" + esc(new Date(x.at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" })) + "</td><td class=\"g4-l\">" + (x.f == null ? "–" : "Door " + (x.f + 1) + " · " + G4_KIND[x.kind][0] + (x.what ? " (" + G4_WHAT[x.what] + ")" : "")) + "</td><td class=\"g4-l\">" + esc((WORD[x.a] || x.a) + (par ? " (" + par + ")" : "") + (res ? " → " + res : "")) + "</td><td>" + (x.d == null ? "" : (x.d > 0 ? "+" : "") + x.d) + "</td><td><b>" + x.c + "</b></td></tr>";
+      }).join("");
+      return '<details class="g4-moves"><summary>' + esc(hwho(p.n)) + " · " + (p.acts || []).length + " moves</summary>" + (rows ? '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Time</th><th>Where</th><th>What they did</th><th>Door paid</th><th>Coins after</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : '<p class="g3-small">No moves recorded.</p>') + "</details>";
+    }).join("") + '<p class="g3-small">Moves made before this list was added are not here; the marks under Doors so far still show what each earlier door paid.</p></details>';
     var map = '<details class="g3-pr"><summary><b>The map, and what is behind the grey doors</b></summary><ol class="g4-map">' + v.floors.map(function (row, f) {
       return "<li>" + row.map(function (k) { return '<span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + (k === "mystery" && v.mys[f] ? " (" + G4_WHAT[v.mys[f]] + ")" : "") + "</span>"; }).join(" · ") + "</li>";
     }).join("") + '</ol><p class="g3-small">The same map for everyone. From a door, two doors of the next row are in reach. The House (the first player’s rival, a computer) ended its own climb with ' + v.house.purse + " coins: " + v.house.trail.join(", ") + ".</p></details>";
-    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + map);
+    setKeepingOpen(box, '<div class="night-box g3-ctl">' + ctl + "</div>" + count + players + moves + map);
     box.onclick = g4Click;
   }
   function g4Do(body, done) {
