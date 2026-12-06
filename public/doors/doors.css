@@ -639,3 +639,6 @@ a.btn { text-decoration: none; }
 .sd-reveal .sd-rank .sd-who-row .avatar { width: 30px; height: 30px; }
 .sd-reveal .sd-rank .stamp { width: 46px; }
 .sd-reveal .sd-rv h2 { font-size: 29px; }
+/* in a room: the way back to its rules */
+.sd-rulesbtn { align-self: flex-end; margin-top: 6px; padding: 7px 10px; border: 1.5px solid var(--gold); background: #000c; color: var(--gold-hi); font: 700 12px/1 var(--label); letter-spacing: .14em; text-transform: uppercase; cursor: pointer; }
+.sd-rulesbtn:active { background: #2b2410; }

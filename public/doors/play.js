@@ -307,6 +307,22 @@
     el.hidden = !html; el.className = "sd-mapinfo" + (top ? " top" : ""); el.innerHTML = html ? html + '<button type="button" class="sd-x" data-mapclose="1" aria-label="Close">✕</button>' : "";
     if (html) sound("tick"); else mapLight(null);
   }
+  // In a room: how this room works, to read again at any time (nothing in the room is touched by reading it)
+  var SURPRISE = {
+    guard: "A guard is asleep beside a pile of coins. Take 1 to 10 coins. Each coin you take makes it more likely that he wakes: 8 in 100 for every coin. If he wakes, you drop them all and get nothing. You cannot lose coins here. You can also leave him asleep.",
+    scale: "The scale weighs your coins against the coins the House had at this door (the House is the computer that played these doors before everyone). Lighter than the House: you get 6 coins. Heavier, or the same: you lose 3. You can also walk past.",
+    whisper: "The Whisperer sells secrets. For 2 coins he tells you one true thing about a game of your choice. It can help you win there. You can also walk away.",
+    satchel: "A lost satchel with 2 items and 3 coins in it. You may take one thing: one of the items, or the coins. Or nothing.",
+  };
+  function openRules() {
+    var r = S.rules; if (!r) return;
+    sound("paper");
+    var extra = r.kind === "mystery" && SURPRISE[r.what] ? '<div class="sd-doorcard" style="--fam:#BDBDBD"><header><div><b>Behind this grey door</b></div></header><p>' + esc(SURPRISE[r.what]) + "</p></div>" : "";
+    var more = r.kind === "sticks" ? " You go first. The player who is left with only 1 stick must take it, and loses." : r.kind === "hightable" ? " You see the first card when you tap Play. 2 is the lowest card, Ace the highest, and no card comes twice." : r.kind === "locksmith" ? " You see the puzzle only after you bet. You get 1 try." : "";
+    sheet('<header><h2>How this room works</h2><button type="button" class="sd-x" data-close="1" aria-label="Close">✕</button></header><div class="sd-sheet-body">' + (extra || kindCard(r.kind, more, "")) +
+      '<p class="sd-detail">Reading this changes nothing in the room. Close it to go on.</p><button type="button" class="btn" data-close="1">Back to the room</button></div>');
+  }
+  function rulesBtn(kind, what) { S.rules = kind ? { kind: kind, what: what || "" } : null; var b = $("sd-rules"); if (b) b.hidden = !kind; }
   function openSatchel() {
     sound("paper");
     var list = S.me.papers.map(function (id) { var p = D.PAPERS[id]; return '<div class="sd-paper"><b>' + esc(p.name) + "</b><p>" + esc(p.text) + "</p>" + (p.hold ? "" : '<button type="button" data-tear="' + id + '">Throw away</button>') + "</div>"; }).join("");
@@ -425,7 +441,7 @@
       '<div class="sd-stage" id="sd-stage"><div class="sd-world" id="sd-world"></div><div class="sd-vig"></div></div>' +
       '<div class="sd-mid" id="sd-mid"></div>' +
       '<header class="sd-hud" id="sd-hud" hidden><button type="button" class="sd-mini" id="sd-mini" aria-label="Open the map"></button><div class="sd-coach" id="sd-coach" hidden><b>Your map</b>Tap it at any time to see all the paths.</div><div class="sd-where" id="sd-where"></div>' +
-      '<div class="sd-side"><div class="sd-top"><button type="button" class="sd-satchel" id="sd-satchel" aria-label="Open your satchel"></button><div class="sd-purse" id="sd-purse"><img src="' + A.DIR + 'props/coin.webp" alt=""><b>10</b></div></div><div class="sd-armed" id="sd-armed"></div></div></header>' +
+      '<div class="sd-side"><div class="sd-top"><button type="button" class="sd-satchel" id="sd-satchel" aria-label="Open your satchel"></button><div class="sd-purse" id="sd-purse"><img src="' + A.DIR + 'props/coin.webp" alt=""><b>10</b></div></div><div class="sd-armed" id="sd-armed"></div><button type="button" class="sd-rulesbtn" id="sd-rules" hidden>? How this room works</button></div></header>' +
       '<section class="sd-panel" id="sd-panel"><div class="sd-talk" id="sd-talk"><span class="sd-who" id="sd-who"></span><p class="sd-say" id="sd-say" aria-live="polite"></p><i class="sd-more" id="sd-more"></i></div><div class="sd-body" id="sd-body"></div></section>' +
       '<div class="sd-curtain" id="sd-curtain"></div><div class="sd-sheet" id="sd-sheet" hidden></div>' +
       '<div class="sd-net" id="sd-net" role="status" hidden>No connection. Trying again…</div><div class="sd-toast" id="sd-toast" role="status" hidden></div>';
@@ -653,7 +669,7 @@
   }
   async function corridor(f, back) {
     var def = corridorDef(f), grand = f >= D.FLOORS;
-    setWorld(def); where(f); mini(); body(""); $("sd-curtain").classList.remove("on");
+    setWorld(def); where(f); mini(); body(""); $("sd-curtain").classList.remove("on"); rulesBtn(null);
     var me = actor("me", meFig(), def.enter, "me", "You");
     S.floorNext = f; S.idle = null;
     say(null, "");
@@ -719,6 +735,7 @@
     var kind = rm.kind, f = rm.f, def = A.room(kind, kind === "sticks" ? rm.st.total : rm.what);
     where(f);
     var me = await enterSet(def), m = rm.m;
+    rulesBtn(kind, rm.what);
     // Double and Half Loss were used up as this door was opened (if coins can be won or lost behind it)
     armed(m); satchel(); purse(); S.frame = kind !== "gallery";
     if (m && m.x2) await say(null, "Double is on. Whatever you win or lose in this room is doubled.", !back);
@@ -733,7 +750,7 @@
     else if (kind === "sticks") await sticksRoom(rm);
     else if (kind === "mystery") await mystery(rm);
     else await people(rm);
-    armed(null); mini(); purse(); satchel();
+    armed(null); mini(); purse(); satchel(); rulesBtn(null);
     // The game is kept on the server after every move. The player goes on, or stops here and comes back later.
     $("sd-world").classList.add("leaving"); S.free = true; S.frame = false; S.focus = null;
     var next = await P(function (res) {
@@ -1273,7 +1290,9 @@
     where(D.FLOORS);
     await enterSet(def);
     armed(null); satchel(); purse(); S.frame = true;
+    rulesBtn(saved ? null : "final");
     if (!saved) await lastDoor(back);
+    rulesBtn(null);
     waiting();
   }
   async function lastDoor(back) {
@@ -1404,6 +1423,7 @@
     if (t.closest("#sd-talk")) { if (skip) return skip(); if (tapNext) return tapNext(); return; }
     if (t.closest("#sd-mini") || t.closest("#sd-coach")) return openMap();
     if (t.closest("#sd-satchel")) return openSatchel();
+    if (t.closest("#sd-rules")) return openRules();
     if (t.closest("[data-close]")) return sheet("");
     var node = t.closest("[data-node]");
     if (node) { var fd = node.getAttribute("data-node").split(","); return mapTap(+fd[0], +fd[1]); }
