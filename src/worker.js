@@ -4382,6 +4382,7 @@ export class Game extends DurableObject {
         kinds: p.path.map((d, f) => g.map.floors[f][d].kind), story: p.story, bid: p.stage === "done" ? p.bid : null,
         room: p.stage === "room" && p.room ? { kind: p.room.kind, what: p.room.what, s: p.room.st.s } : null,
         guesses: p.rooms.map((r) => ({ f: r.f, guess: r.choice.guess, note: r.note || "" })),
+        redo: g.status === "open" && p.stage === "corridor" && !!p.room && !!p.room.done && !!p.room.st.left && p.room.f === p.floor,
         begunAt: p.begunAt || 0, doneAt: p.doneAt || 0, coins: this.heistBalance(n), online: online.has(n),
         seen: Math.max(seen.get(n) || 0, Number(this.get("active:" + n, "0")) || 0),
       };
@@ -4417,6 +4418,18 @@ export class Game extends DurableObject {
         if (r.keep) this.addCoins(r.n, r.keep);
         if (r.out) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted' AND out = 0`, DOORS_GAME, r.n);
       }
+    } else if (what === "redo") {
+      // A player walked out of a room without playing it (a slip of the finger) and has not opened another door:
+      // the GM puts them back behind that door. The room is dealt afresh; a Double or Half Loss used there comes back.
+      const p = g && g.status === "open" ? g.players[Number(body.n)] : null, room = p && p.room;
+      if (!p || p.stage !== "corridor" || !room || !room.done || !room.st.left || room.f !== p.floor) return json({ error: "That player has not just walked out of a door without playing." }, 409);
+      p.trail.pop(); p.story.pop(); p.path.pop();
+      p.floor = room.f - 1; p.at = p.path.length ? p.path[p.path.length - 1] : -1;
+      if (room.m && room.m.x2) p.x2 = true;
+      if (room.m && room.m.half && !p.papers.includes("cushion")) p.papers.push("cushion");
+      p.room = null;
+      this.doorsEnter(g, p, room.f, room.d);
+      p.q = (p.q || 0) + 1;
     } else if (what === "reset") {
       // Taking a Start back: only while nobody has begun (a slip of the finger), or on a test server
       if (!g) return json({ error: "Ten Doors has not started." }, 409);

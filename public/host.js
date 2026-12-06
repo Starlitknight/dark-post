@@ -1212,7 +1212,7 @@
       '<p class="g3-small">Coins at the count: what they hold, plus or minus their Crowd Guess doors, their items (Loan, 30 Coin Bet, Interest, Insurance), half of their bid, the key, and +3 for beating their rival.</p></div>';
     var players = '<div class="g3-pr"><b>The players, as they stand</b><div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Where</th><th>Coins</th><th>Items</th><th>Doors so far</th><th>Bid</th><th>Rival</th><th>Estate coins</th><th>Last seen</th></tr></thead><tbody>' +
       P.map(function (p) {
-        return '<tr class="' + (p.stage === "done" ? "g4-fin" : p.stage === "new" ? "g4-new" : "") + '"><td class="g4-l">' + esc(hwho(p.n)) + '</td><td class="g4-l">' + esc(g4Where(p)) + "</td><td><b>" + p.purse + "</b></td><td class=\"g4-l\">" +
+        return '<tr class="' + (p.stage === "done" ? "g4-fin" : p.stage === "new" ? "g4-new" : "") + '"><td class="g4-l">' + esc(hwho(p.n)) + '</td><td class="g4-l">' + esc(g4Where(p)) + (p.redo ? ' <button type="button" class="link quiet" data-g4="redo" data-n="' + p.n + '">Walked out of door ' + (p.floor + 1) + " unplayed: put back</button>" : "") + "</td><td><b>" + p.purse + "</b></td><td class=\"g4-l\">" +
           (p.papers.map(function (id) { return G4_ITEM[id]; }).concat(p.x2 ? ["Double (Safe Room)"] : []).join(", ") || "–") + "</td><td class=\"g4-l\">" + g4Doors(p) + "</td><td>" + (p.bid == null ? "–" : p.bid) + "</td><td>" + (p.rival == null ? "–" : p.rival ? "P" + p.rival : "House") + "</td><td>" + p.coins + "</td><td>" + (p.online ? '<span class="g3-ok">online</span>' : esc(g3Ago(p.seen) || "–")) + "</td></tr>";
       }).join("") + "</tbody></table></div>" +
       '<p class="g3-small">Coins here are the game’s own coins (everyone began with 10): only the three prizes become estate coins. The marks under Doors so far are what each door did to that player’s coins; hover for the door.</p></div>';
@@ -1235,6 +1235,11 @@
     if (what === "reset") {
       if (!window.confirm("Take the start of Ten Doors back? Nobody has begun yet.")) return;
       return g4Do({ do: "reset" }, "Taken back. Ten Doors has not started.");
+    }
+    if (what === "redo") {
+      var rn = Number(b.getAttribute("data-n"));
+      if (!window.confirm("Put Player " + rn + " back behind the door they walked out of without playing? The room is dealt afresh. They must reload the page.")) return;
+      return g4Do({ do: "redo", n: rn }, "Player " + rn + " is back behind that door.");
     }
     var left = v.players.filter(function (p) { return p.stage !== "done"; });
     if (what === "nudge") return copy("Game 4, Ten Doors, is open. You play alone, in your own time: ten doors, then the Last Door. Still to finish: " + left.map(function (p) { return "Player " + p.n; }).join(", ") + ". The coins are counted when everyone has finished.", "Copied. Paste it wherever you talk to the players.");

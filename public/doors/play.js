@@ -362,7 +362,12 @@
           $("sd-go").disabled = !sel; $("sd-go").textContent = sel ? o.go(sel) : "Choose one";
         }
         if (t.closest("#sd-go") && sel) { bodyClick = null; res(sel.id); }
-        if (t.closest("#sd-pass")) { bodyClick = null; res(null); }
+        if (t.closest("#sd-pass")) {
+          // walking out of a room cannot be taken back: it is asked twice
+          var pb = t.closest("#sd-pass");
+          if (/^(Leave|Walk|Do not)/.test(o.pass) && !pb.getAttribute("data-sure")) { pb.setAttribute("data-sure", "1"); pb.textContent = "Tap again to leave. You cannot come back to this door."; sound("tick"); return; }
+          bodyClick = null; res(null);
+        }
       };
     });
   }
@@ -380,7 +385,12 @@
         if (t.closest("#sd-plus") && v < o.max) { v++; sound("tick"); draw(); }
         var q = t.closest("[data-quick]"); if (q) { v = Math.max(o.min, Math.min(o.max, +q.getAttribute("data-quick"))); sound("tick"); draw(); }
         if (t.closest("#sd-go")) { bodyClick = null; res(v); }
-        if (t.closest("#sd-pass")) { bodyClick = null; res(null); }
+        if (t.closest("#sd-pass")) {
+          // walking out of a room cannot be taken back: it is asked twice
+          var pb = t.closest("#sd-pass");
+          if (/^(Leave|Walk|Do not)/.test(o.pass) && !pb.getAttribute("data-sure")) { pb.setAttribute("data-sure", "1"); pb.textContent = "Tap again to leave. You cannot come back to this door."; sound("tick"); return; }
+          bodyClick = null; res(null);
+        }
       };
     });
   }
@@ -977,11 +987,10 @@
   async function hightable(rm) {
     var who = staff("Dealer"), H = D.HIGH, c = tint("hightable"), top = H.ladder[H.ladder.length - 1], m = rm.m, st = rm.st;
     if (st.s === "sit") {
-      await say(who, "I deal 5 cards. They are all different. 2 is the lowest. Ace is the highest.", true);
-      await say(who, "Is the next card higher or lower? Right guesses win " + H.ladder.map(function (x) { return "+" + x; }).join(", ") + ". Stop any time. One wrong guess: you lose " + coins(H.buy) + ".");
-      var id = await choose({ pass: "Leave without playing", go: function (x) { return x.id === "sit" ? "Play High or Low" : "Do not play"; }, cards: [
-        { id: "sit", icon: "ace", fam: c, title: "Play", big: "up to +" + top, sub: "Wrong guess: −" + H.buy, detail: "4 right guesses in a row win " + top + " coins. Used cards are crossed out, so you can work out your chances.", off: st.off ? "You need " + coins(D.need(H.buy, m)) + " to play" + (m && m.x2 ? " with Double on." : ".") : "" },
-        { id: "no", icon: "no", fam: c, title: "Do not play", big: "0", sub: "No risk", detail: "You win or lose nothing." },
+      await say(who, "I deal 5 cards and turn the first one over. They are all different. 2 is the lowest. Ace is the highest.", true);
+      await say(who, "You see the first card when you tap Play. Then you guess: is the next card higher or lower? Right guesses win " + H.ladder.map(function (x) { return "+" + x; }).join(", ") + ". Stop any time. One wrong guess: you lose " + coins(H.buy) + ".");
+      var id = await choose({ pass: "Leave without playing", go: function () { return "Play: show me the first card"; }, cards: [
+        { id: "sit", icon: "ace", fam: c, title: "Play", big: "up to +" + top, sub: "Wrong guess: −" + H.buy, detail: "The first card is turned over. You guess if the next one is higher or lower. 4 right guesses in a row win " + top + " coins. Used cards are crossed out, so you can work out your chances.", off: st.off ? "You need " + coins(D.need(H.buy, m)) + " to play" + (m && m.x2 ? " with Double on." : ".") : "" },
       ] });
       body("");
       rm = (await act({ a: id === "sit" ? "sit" : "leave" })).room; st = rm.st;
