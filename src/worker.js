@@ -4104,7 +4104,9 @@ export class Game extends DurableObject {
     // for the GM only: every move this player made, in order (never part of a player's view)
     {
       const { a: _a, q: _q, ...params } = body, rm = p.room, inRoom = rm && !["begin", "bid", "tear"].includes(String(body.a));
-      (p.acts = p.acts || []).push({ at: Date.now(), a: String(body.a || ""), p: params, r: r || {}, f: inRoom ? rm.f : null, kind: inRoom ? rm.kind : null, what: inRoom ? rm.what || "" : "", d: inRoom && rm.done && rm.st.delta != null ? rm.st.delta : null, c: p.purse });
+      (p.acts = p.acts || []).push({ at: Date.now(), a: String(body.a || ""), p: params, r: r || {}, f: inRoom ? rm.f : null, kind: inRoom ? rm.kind : null, what: inRoom ? rm.what || "" : "", d: inRoom && rm.done && rm.st.delta != null ? rm.st.delta : null, c: p.purse,
+        // the room as it stood after this move, and what was still hidden in it: so the GM can relive the game
+        st: inRoom ? JSON.parse(JSON.stringify(rm.st)) : null, hid: inRoom && rm.sec ? JSON.parse(JSON.stringify(rm.sec)) : null, m: inRoom ? rm.m : null });
       if (p.acts.length > 300) p.acts.shift();
     }
     this.doorsSave(g);

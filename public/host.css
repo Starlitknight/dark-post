@@ -490,3 +490,8 @@ body.mz-open { overflow: hidden; }
 details.g3-pr > summary { cursor: pointer; }
 
 .g4-moves { margin: 6px 0; } .g4-moves > summary { cursor: pointer; padding: 6px 0; font-size: 14px; }
+.g4-fine { display: block; margin-top: 5px; font-size: 12.5px; line-height: 1.5; color: var(--muted); white-space: normal; }
+.g4-moves .g4-t { min-width: 0; table-layout: auto; }
+.g4-moves .g4-t td, .g4-moves .g4-t th { white-space: normal; overflow-wrap: anywhere; }
+.g4-moves .g4-t td:first-child, .g4-moves .g4-t td:nth-last-child(-n+2) { white-space: nowrap; }
+.g4-moves .g4-t th { white-space: nowrap; overflow-wrap: normal; font-size: 10px; letter-spacing: .06em; }

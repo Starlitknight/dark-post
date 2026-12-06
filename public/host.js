@@ -1253,12 +1253,35 @@
       });
       return out.join(" · ");
     };
+    // the fine print of a door: what was dealt, shown, said and hidden (from the room as the server kept it)
+    var CARDN = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+    var fine = function (kind, what, acts, f) {
+      var withSt = acts.filter(function (x) { return x.st; }), last = withSt[withSt.length - 1], out = [];
+      if (!last) return "";
+      var st = last.st, hid = acts.reduce(function (h, x) { for (var k in x.hid || {}) h[k] = x.hid[k]; return h; }, {}), m = last.m, it = function (id) { return G4_ITEM[id] || id; };
+      if (m && (m.x2 || m.half)) out.push((m.x2 ? "Double was on" : "") + (m.x2 && m.half ? ", " : "") + (m.half ? "Half Loss was on" : ""));
+      if (kind === "croupier") { if (st.broke) out.push("had no coins to bet"); else out.push("could bet up to " + st.most + (st.stake ? "; " + st.stake + " became " + (st.lost ? 0 : st.stake * Math.pow(2, st.wins || 0)) : "")); }
+      if (kind === "hightable") { var cs = st.cards || hid.cards; if (st.off) out.push("did not have the 4 coins to play"); if (cs) out.push("cards turned: " + cs.map(function (c) { return CARDN[c - 1]; }).join(" → ") + (st.lost ? " (wrong on the last)" : "")); if (hid.cards && st.cards && hid.cards.length > st.cards.length) out.push("still face down: " + hid.cards.slice(st.cards.length).map(function (c) { return CARDN[c - 1]; }).join(", ")); }
+      if (kind === "gallery") { var tr = st.trap != null ? st.trap : hid.trap; if (tr != null) out.push("the trap was tile " + (tr + 1)); }
+      if (kind === "ace") { if (st.off) out.push("did not have the coins to play"); if (st.out) out.push("dealer turned over cards " + st.out.map(function (i) { return i + 1; }).join(" and ")); var ace = st.ace != null ? st.ace : hid.ace; if (ace != null) out.push("the ace was card " + (ace + 1) + (st.pick != null ? (st.pick === st.mine ? " (kept their card)" : " (switched)") : "")); }
+      if (kind === "boxes") { if (hid.deal) out.push("boxes held " + hid.deal.join(", ")); if (st.said != null) out.push("Banker said " + st.said); if (st.open) out.push("he opened " + Object.keys(st.open).map(function (i) { return "box " + (+i + 1) + " (" + st.open[i] + ")"; }).join(", ")); if (st.all != null) out.push("their box held " + st.all + ": he " + (st.lied ? "LIED" : "told the truth")); }
+      if (kind === "sticks") out.push(st.total + " sticks at the start" + (st.won != null ? "; " + (st.won ? "the Butler took the last one" : "they took the last one") : ""));
+      if (kind === "locksmith") { var r = hid.r, lines = st.lines || (r && r.lines); if (lines) out.push((st.rule || r.rule) + " Signs: I “" + lines[0] + "” II “" + lines[1] + "” III “" + lines[2] + "”"); var ans = st.answer != null ? st.answer : r ? r.answer : null; if (ans != null) out.push("the gold was in vault " + NUMS[ans]); if (st.forgiven) out.push("Second Chance forgave the miss"); }
+      if (kind === "broker" && st.shelf) out.push("on the shelf: " + st.shelf.map(it).join(", "));
+      if (kind === "mystery") {
+        if (what === "guard" && st.took) out.push(st.woke ? "the guard WOKE: nothing" : "the guard slept on");
+        if (what === "scale") out.push("the House had " + (f > 0 ? v.house.trail[f - 1] : 10) + " here" + (st.stepped ? ": they were " + (st.light ? "lighter" : "not lighter") : ""));
+        if (what === "whisper") { out.push("he offered: " + (st.topics || []).map(function (k) { return G4_KIND[k][0]; }).join(", ")); if (st.tip) out.push("he said: “" + st.tip + "”"); }
+        if (what === "satchel") out.push("in the satchel: " + (st.items || []).map(it).join(", ") + " and 3 coins");
+      }
+      return out.join(". ");
+    };
     var games = '<div class="g3-pr"><b>Each player’s game, door by door</b>' + P.map(function (p) {
       var coins = 10, rows = p.kinds.map(function (k, f) {
         var st = p.story[f], acts = (p.acts || []).filter(function (x) { return x.f === f; }), what = k === "mystery" ? v.mys[f] : "", g = p.guesses.filter(function (x) { return x.f === f; })[0];
         var said = tale(k, what, acts) || (g ? "guessed " + g.guess + " players" + (g.note ? " · left a message" : "") : st ? "(played before moves were recorded)" : "");
         if (st) coins += st.delta;
-        return "<tr><td>" + (f + 1) + '</td><td class="g4-l"><span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + "</span>" + (what ? " <small>(" + G4_WHAT[what] + ")</small>" : "") + '</td><td class="g4-l">' + esc(said || "in the room now") + "</td><td>" + (st ? (st.delta > 0 ? "+" : "") + st.delta : "…") + "</td><td><b>" + (st ? coins : p.purse) + "</b></td></tr>";
+        return "<tr><td>" + (f + 1) + '</td><td class="g4-l"><span style="color:' + G4_KIND[k][1] + '">' + G4_KIND[k][0] + "</span>" + (what ? " <small>(" + G4_WHAT[what] + ")</small>" : "") + '</td><td class="g4-l">' + esc(said || "in the room now") + (fine(k, what, acts, f) ? '<small class="g4-fine">' + esc(fine(k, what, acts, f)) + "</small>" : "") + "</td><td>" + (st ? (st.delta > 0 ? "+" : "") + st.delta : "…") + "</td><td><b>" + (st ? coins : p.purse) + "</b></td></tr>";
       }).join("");
       var sum = p.stage === "new" ? "not begun" : p.kinds.length + " of 10 doors · " + p.purse + " coins" + (p.bid != null ? " · bid " + p.bid : "");
       return '<details class="g4-moves" data-k="g4gm' + p.n + '"><summary>' + esc(hwho(p.n)) + " · " + sum + "</summary>" + (rows ? '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Door</th><th>Picked</th><th>What they did</th><th>Paid</th><th>Coins after</th></tr></thead><tbody>' + rows + "</tbody></table></div>" : '<p class="g3-small">Nothing yet.</p>') + "</details>";
