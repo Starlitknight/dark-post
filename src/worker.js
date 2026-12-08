@@ -4655,7 +4655,9 @@ export class Game extends DurableObject {
       const hits = g.roster.filter((n) => n !== inv.number && g.players[n].sq && on.has(g.players[n].sq[0] + "," + g.players[n].sq[1]));
       const shot = { d, m: mirrors, hits, at: Date.now() };
       // a rangefinder beam is the one exception: it also says how many squares along the beam each player stands
-      if (body.r) {
+      // a rangefinder is never wasted: once a player has as many rangefinders left as beams, every beam is one
+      const forced = (p.range || 0) > 0 && p.range >= p.beams - p.shots.length;
+      if (body.r || forced) {
         if (!(p.range > 0)) return json({ error: "You have no rangefinder left.", view: this.blackoutView(inv, g) }, 409);
         p.range -= 1; shot.r = true; shot.dist = {};
         for (const n of hits) { const sq = g.players[n].sq, i = cells.findIndex((c) => c[0] === sq[0] && c[1] === sq[1]); shot.dist[n] = i + 1; }

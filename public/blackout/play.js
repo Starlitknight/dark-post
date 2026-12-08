@@ -184,7 +184,7 @@
       var on = {}; trace(G.size, G.sq, body.d, body.m).cells.forEach(function (c) { on[c[0] + "," + c[1]] = true; });
       var shot = { d: body.d, m: body.m, hits: [1, 2, 3, 4, 5, 6, 7].filter(function (n) { var p = G.bots[n].sq; return on[p[0] + "," + p[1]]; }) };
       // the rangefinder: how many squares along the beam each player it hit stands
-      if (body.r && G.range > 0) { G.range--; shot.r = true; shot.dist = {}; var cells = trace(G.size, G.sq, body.d, body.m).cells; shot.hits.forEach(function (n) { var p = G.bots[n].sq; cells.forEach(function (c, i) { if (!shot.dist[n] && c[0] === p[0] && c[1] === p[1]) shot.dist[n] = i + 1; }); }); }
+      if ((body.r || (G.range > 0 && G.range >= G.beams - G.shots.length)) && G.range > 0) { G.range--; shot.r = true; shot.dist = {}; var cells = trace(G.size, G.sq, body.d, body.m).cells; shot.hits.forEach(function (n) { var p = G.bots[n].sq; cells.forEach(function (c, i) { if (!shot.dist[n] && c[0] === p[0] && c[1] === p[1]) shot.dist[n] = i + 1; }); }); }
       G.shots.push(shot);
     } else if (body.a === "guess" && G.status === "open") { if (body.sq) G.guesses[body.n] = body.sq; else delete G.guesses[body.n]; }
     pSave();
@@ -323,6 +323,8 @@
     for (var i = 0; i < me.beams; i++) pips += '<i class="' + (i < me.left ? "on" : "") + '"></i>';
     var hud = '<div class="bo-hud"><div class="bo-pips" aria-label="' + me.left + ' beams left">' + pips + "</div><span><b>" + me.left + "</b> beams · <b>" + me.mirrors + "</b> mirrors · <b>" + made + "/" + others.length + "</b> guessed</span></div>";
     var tabs = '<div class="bo-tabs"><button type="button" data-a="mode" data-v="fire" class="' + (S.mode === "fire" ? "on" : "") + '">FIRE</button><button type="button" data-a="mode" data-v="guess" class="' + (S.mode === "guess" ? "on" : "") + '">GUESS</button><button type="button" data-a="mode" data-v="log" class="' + (S.mode === "log" ? "on" : "") + '">LOG<sup>' + me.shots.length + "</sup></button></div>";
+    // as many rangefinders left as beams: every beam left is one, so none goes to waste
+    var rngForced = me.range > 0 && me.range >= me.left;
     var shopRow = !PRAC && V.shop ? (TESTER ? '<p class="bo-tip bo-shopnote">Tester: <a href="/blackout.html?tester=1&shop=1">open the tester\'s shop</a>. ' + me.coins + " test coins.</p>" : '<p class="bo-tip bo-shopnote">More beams, a mirror or rangefinders: walk to the shop in the estate. You have ' + me.coins + " coins.</p>") : "";
     var endBtn = PRAC ? '<button type="button" class="bo-go ' + (S.sure ? "warn" : "ghost") + '" data-a="pcount">' + (S.sure ? "TAP AGAIN TO END" : "END PRACTICE · SEE THE COUNT") + "</button>" : "";
     var panel;
@@ -336,7 +338,7 @@
         panel = '<p class="bo-tip">Tap a square: lay a mirror, turn it, lift it. <b>' + (me.mirrors - S.mirrors.length) + "</b> left. Then aim and fire.</p>" +
           (me.shots.length ? '<p class="bo-tip sweep"><i></i> Squares your beams have crossed. <b>' + darkN + "</b> still dark.</p>" : "") +
           '<div class="bo-pad">' + dbtn("l") + dbtn("u") + '<button type="button" class="bo-fire' + (S.arm ? " armed" : "") + '" data-a="fire"' + (S.dir && !S.busy ? "" : " disabled") + ">" + (S.arm ? "FIRE!" : S.dir ? "ARM" : "AIM") + "</button>" + dbtn("d") + dbtn("r") + "</div>" +
-          (me.range ? '<button type="button" class="bo-rng' + (S.rng ? " on" : "") + '" data-a="rng"><i>' + ICON.range + "</i><span><b>RANGEFINDER " + (S.rng ? "ON" : "OFF") + "</b><small>" + (S.rng ? "This beam tells you how far away each player is." : me.range + " left. Tap to use one on this beam.") + "</small></span></button>" : "") +
+          (me.range ? '<button type="button" class="bo-rng' + (S.rng || rngForced ? " on" : "") + (rngForced ? " locked" : "") + '" data-a="rng"><i>' + ICON.range + "</i><span><b>RANGEFINDER " + (S.rng || rngForced ? "ON" : "OFF") + "</b><small>" + (rngForced ? (me.left === 1 ? "Your last beam is a rangefinder, so it does not go to waste." : "Your last " + me.left + " beams are rangefinders, so none goes to waste.") : S.rng ? "This beam tells you how far away each player is." : me.range + " left. Tap to use one on this beam.") + "</small></span></button>" : "") +
           (S.arm ? '<p class="bo-tip warn">Armed. Tap FIRE! to spend a beam, or change your aim to stand down.</p>' : "") +
           (S.mirrors.length ? '<button type="button" class="bo-link" data-a="lift">Lift all mirrors</button>' : "");
       }
@@ -431,7 +433,7 @@
       else if (j.error && !j.stale) toast(j.error);
       sync(V);
     }
-    act({ a: "fire", d: d, m: mirrors, q: me.shots.length, r: !!(S.rng && me.range) }).then(function (j) { answer = j; settle(); }).catch(function () { answer = { fail: true }; settle(); });
+    act({ a: "fire", d: d, m: mirrors, q: me.shots.length, r: !!((S.rng || me.range >= me.left) && me.range) }).then(function (j) { answer = j; settle(); }).catch(function () { answer = { fail: true }; settle(); });
     runBeam(tr, function () { ran = true; settle(); });
   }
   // a beam from the log, run again
@@ -500,7 +502,10 @@
         S.busy = false; if (j.view) sync(j.view); if (j.http === 200) { sfx.hit(0); toast("Bought: " + SHOP.filter(function (x) { return x.id === v; })[0].name + "."); } else if (j.error && !j.stale) toast(j.error);
       }).catch(function () { S.busy = false; draw(); toast("No connection. Nothing was bought."); });
     }
-    if (a === "rng") { S.rng = !S.rng; S.arm = false; sfx.tick(); return draw(); }
+    if (a === "rng") {
+      if (V && V.me && V.me.range > 0 && V.me.range >= V.me.left) return toast("Your last beams are rangefinders, so none goes to waste.");
+      S.rng = !S.rng; S.arm = false; sfx.tick(); return draw();
+    }
     if (PRAC && (a === "phide" || a === "prand")) {
       if (!V || V.status !== "pick") return;
       if (a === "prand") S.pick = [Math.floor(Math.random() * G.size), Math.floor(Math.random() * G.size)];

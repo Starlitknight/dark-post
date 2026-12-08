@@ -159,6 +159,7 @@ a.bo-link { display: block; text-align: center; }
 .bo-item.on { border-color: var(--gold); background: #17140b; box-shadow: 0 0 14px rgba(247, 227, 160, 0.2); } .bo-item.on u { background: var(--gold); color: #17140b; }
 .bo-rng { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--gold); background: transparent; text-align: left; min-height: 56px; }
 .bo-rng i svg { width: 36px; height: 36px; display: block; } .bo-rng b { display: block; font-family: var(--cond); font-weight: 700; font-size: 17px; letter-spacing: 0.1em; color: var(--pale); } .bo-rng small { font-size: 13px; color: var(--dim); }
+.bo-rng.locked { cursor: default; border-color: #f7e3a0; }
 .bo-rng.on { border-style: solid; background: #17140b; box-shadow: 0 0 16px rgba(247, 227, 160, 0.35); }
 .bo-dist { display: block; font-family: var(--cond); font-weight: 700; font-size: 15px; letter-spacing: 0.08em; color: var(--pale); }
 .bo-step { display: flex; align-items: center; gap: 8px; } .bo-step button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--gold); background: transparent; color: var(--pale); font-size: 22px; line-height: 1; }

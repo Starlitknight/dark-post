@@ -41,6 +41,15 @@ ok("the GM sees the tester, its beams, buys and guesses, and the log names it", 
 ok("the count would leave the tester out", v.projection.length === R.length && !v.projection.some((r) => r.n === "T"));
 j = await H({ do: "tester", sq: "F2" }); ok("the tester cannot move once it has fired", j.http === 409);
 j = await H({ do: "tester", fresh: true }); ok("starting the tester afresh clears it", j.http === 200 && j.view.tester.shots.length === 0 && j.view.tester.coins === 40 && j.view.tester.sq === null);
+// a rangefinder is never wasted: 2 rangefinders and 2 beams left means both beams are rangefinders, asked or not
+await H({ do: "tester", sq: "E7" });
+await tact({ a: "buy", item: "range" }); await tact({ a: "buy", item: "range" });
+for (let q = 0; q < 8; q++) await tact({ a: "fire", d: "u", m: [], q });
+j = await tact({ a: "fire", d: "r", m: [], q: 8 });
+ok("with 2 rangefinders and 2 beams left, a plain beam fires as a rangefinder", j.http === 200 && j.view.me.shots[8].r === true && j.r.dist && j.r.dist[B] === 3 && j.view.me.range === 1);
+j = await tact({ a: "fire", d: "r", m: [], q: 9 });
+ok("and so does the last one", j.http === 200 && j.view.me.shots[9].r === true && j.view.me.range === 0 && j.view.me.left === 0);
+await H({ do: "tester", fresh: true });
 // practice counts
 await call("POST", "/api/blackout/practice", { e: "start" }, { "X-Seat": tok(A) });
 await call("POST", "/api/blackout/practice", { e: "done", place: 3, score: 4, finds: 3, foundBy: 2 }, { "X-Seat": tok(A) });
