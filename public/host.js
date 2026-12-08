@@ -1189,10 +1189,10 @@
     var more = $("bo-more");
     if (!more) {
       more = document.createElement("details"); more.className = "archive bo-more"; more.id = "bo-more";
-      more.innerHTML = "<summary>Estate tools: messages, who is around, coins and rooms</summary>";
+      more.innerHTML = "<summary>Estate tools: messages, who is around, reviews, nominations, coins and rooms</summary>";
       var g5 = $("g5-panel"); if (g5 && g5.parentNode) g5.parentNode.insertBefore(more, g5.nextSibling);
     }
-    ["messages-panel", "active-panel", "rooms-panel"].forEach(function (id) { var el = $(id); if (el && el.parentNode !== more) { more.appendChild(el); el.hidden = false; } });
+    ["messages-panel", "active-panel", "reviews-panel", "noms-panel", "rooms-panel"].forEach(function (id) { var el = $(id); if (el && el.parentNode !== more) { more.appendChild(el); el.hidden = false; } });
   }
   g5Only();
   function g5Load() {
