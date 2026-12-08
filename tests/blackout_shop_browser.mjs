@@ -1,0 +1,34 @@
+// The Blackout shop in the real game, in a browser at phone size: open it from the waiting screen, buy with two
+// taps, see the coins go down; then in the vault, the shop row and a rangefinder beam. Screenshots to /tmp/bos.
+import fs from "fs";
+import puppeteer from "puppeteer-core";
+const BASE = "http://127.0.0.1:8787", S = JSON.parse(fs.readFileSync("/tmp/hs/seats.json", "utf8"));
+const host = { Cookie: S.host }, tok = (n) => S.tokens[S.numOf.indexOf(n)];
+const call = async (method, path, body, headers = {}) => { const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => ({})); j.http = r.status; return j; };
+const H = (b) => call("POST", "/api/host/blackout", b, host);
+let failed = 0; const ok = (l, c) => { console.log((c ? "PASS " : "FAIL ") + l); if (!c) failed++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await H({ do: "reset" }); const R = (await H({ do: "setup" })).view.roster, A = R[0], B = R[1];
+await call("POST", "/api/host/coins", { number: A, amount: 30 }, host);
+const sqs = ["C7", "H7", "F3", "I9", "A1", "J1", "E10", "B4"]; for (let i = 0; i < R.length; i++) await H({ do: "player", n: R[i], sq: sqs[i] });
+const b = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await b.newPage(); await p.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+await p.setCookie({ name: "dp_seat", value: tok(A), url: BASE });
+const text = () => p.evaluate(() => document.getElementById("bo").innerText), tap = (s) => p.evaluate((s) => { const e = document.querySelector(s); if (!e) return false; e.click(); return true; }, s);
+await p.goto(BASE + "/blackout.html", { waitUntil: "networkidle0" });
+const c0 = (await call("GET", "/api/blackout", null, { "X-Seat": tok(A) })).me.coins;
+ok("the waiting screen offers the shop", await tap('[data-a="shop"]')); await sleep(100);
+ok("the shop shows the player's coins", new RegExp("You have " + c0 + " coins").test(await text())); await p.screenshot({ path: "/tmp/bos/s-1-shop.png" });
+await tap('[data-a="buy"][data-v="beam"]'); await sleep(80);
+ok("the first tap only arms", /TAP TO PAY 5/.test(await text()) && (await call("GET", "/api/blackout", null, { "X-Seat": tok(A) })).me.coins === c0); await p.screenshot({ path: "/tmp/bos/s-2-armed.png" });
+await tap('[data-a="buy"][data-v="beam"]'); await sleep(500);
+ok("the second tap pays", new RegExp("You have " + (c0 - 5) + " coins").test(await text()) && /1 of 2/.test(await text()));
+await tap('[data-a="buy"][data-v="range"]'); await tap('[data-a="buy"][data-v="range"]'); await sleep(500); await p.screenshot({ path: "/tmp/bos/s-3-bought.png" });
+await H({ do: "start" }); await p.reload({ waitUntil: "networkidle0" });
+ok("in the vault: 11 beams and a shop row", /11 beams/.test(await text()) && !!(await p.$(".bo-shopbtn")) && !!(await p.$(".bo-rng")));
+await tap('[data-a="rng"]'); await tap('[data-a="dir"][data-v="r"]'); await tap('[data-a="fire"]'); await tap('[data-a="fire"]'); await sleep(2600);
+ok("a rangefinder beam on the page: P" + B + ", 5 squares", new RegExp("P" + B + "\\s+5 squares").test(await p.$eval(".bo-res", (e) => e.innerText))); await p.screenshot({ path: "/tmp/bos/s-4-range.png" });
+ok("no page errors: " + errs.join(" | "), errs.length === 0);
+await b.close(); await H({ do: "reset" }); await call("POST", "/api/host/coins", { number: A, amount: -30 }, host);
+console.log(failed ? failed + " FAILED" : "ALL PASS"); process.exit(failed ? 1 : 0);

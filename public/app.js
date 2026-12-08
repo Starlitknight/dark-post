@@ -1875,6 +1875,7 @@
     }
     if (id === "arena") {
       // Game 4, Ten Doors: played on its own page; the attendant says where it stands and sends the player there
+      if (blackoutOn()) { var bstep = blackoutStep(); return { text: bstep.line, act: ["blackoutGo", bstep.cta] }; }
       if (doorsOn()) { var dstep = doorsStep(); return { text: dstep.line, act: ["doorsGo", dstep.cta] }; }
       // Game 3, The Heist: played on its own page; the attendant says where it stands and sends the player there
       if (heistOn()) {
@@ -2349,6 +2350,11 @@
       else out.push({ key: "trhelp", title: "Help open the treasury", sub: tz.found + " of " + tz.of + " letters found. 5 coins for everyone when it opens.", walk: "Share your letter in the broadcast room. The door is in the puzzle room." });
     }
     if (hall.lastWords && hall.lastWords.due) out.push({ key: "lastwords", title: "Leave your last words", sub: "One line. It stays over your head for the rest of the game.", scene: "lastwords", go: "Write them" });
+    if (blackoutIn()) {
+      var bk = hall.blackout;
+      if (bk.status === "open") out.push({ key: "blackout:on", title: "Game 5, Blackout, is on", sub: bk.left ? "You have " + plural(bk.left, "beam", "beams") + " left." : "Check your guesses before the count.", act: "blackoutGo", go: "Play" });
+      else out.push({ key: "blackout:done", title: "Blackout is over", sub: bk.out ? "See the count." : bk.keep ? "You keep " + plural(bk.keep, "coin", "coins") + ". See the count." : "See the count.", act: "blackoutGo", go: "See" });
+    }
     if (doorsIn()) {
       var db = hall.doors;
       if (db.status === "open" && db.stage !== "done") out.push({ key: "doors:" + (db.stage === "new" ? "new" : "on"), title: db.stage === "new" ? "Game 4, Ten Doors, is open" : "Go on with Ten Doors", sub: db.stage === "new" ? "Ten doors, then the Game Master. Play in your own time." : doorsStep().line, act: "doorsGo", go: "Play" });
@@ -2622,6 +2628,8 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
+      (hall.blackout && hall.blackout.status === "done" ? "" : '<button type="button" class="menu-night" data-act="blackoutPractice"><span><i>Practice · nothing counts</i><b>Blackout against bots</b></span><small>Try it</small></button>') +
+      (blackoutOn() ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>' + (hall.blackout.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 5 · Blackout</b></span><small>" + esc(blackoutStep().cta) + "</small></button>" : "") +
       (doorsOn() ? '<button type="button" class="menu-night" data-act="' + (doorsFilmOk() ? "doorsFilm" : "doorsGo") + '"><span><i>' + (hall.doors.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 4 · Ten Doors</b></span><small>" + esc(doorsStep().cta) + "</small></button>" :
       heistOn() ? '<button type="button" class="menu-night" data-act="' + ((hall.heist.status === "bribe" && !hall.heist.bribeDue) || hall.heist.status === "done" ? "heistFilm" : heistIn() && !hall.out ? "heistWalk" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc((hall.heist.status === "bribe" && !hall.heist.bribeDue) || hall.heist.status === "done" ? "Watch the count" : heistStep().cta) + "</small></button>" :
       hall.night ? '<button type="button" class="menu-night" data-act="go" data-scene="tonight"><span><i>' + (hall.night.status === "open" ? "Being played now" : "Finished") + "</i><b>Game " + hall.night.n + " · " + gameName() + "</b></span><small>" + (hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "Your cards are submitted" : "The ladder and the rules") : hall.night.opened ? "Your vaults are sealed" : "Your clue and the rules") : "See the result") + "</small></button>" : "") +
@@ -2780,7 +2788,7 @@
     var btn = $("hud-action");
     btn.hidden = !spot;
     if (spot) {
-      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && doorsOn() ? doorsStep().cta : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
+      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && blackoutOn() ? blackoutStep().cta : spot.scene === "arena" && doorsOn() ? doorsStep().cta : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
       btn.style.setProperty("--place", PLACES[stage.room].color);
     }
     measureStage();
@@ -2930,6 +2938,7 @@
     if (spot.act) return clockAct(spot.act);
     if (spot.cell) ui.cell = spot.cell;
     if (spot.ledger) ui.ledgerWho = 0; // opened from the book, the ledger shows everyone
+    if (spot.scene === "arena" && blackoutOn()) return blackoutGo(); // Blackout is played on its own page
     if (spot.scene === "arena" && doorsOn()) return doorsFilmOk() ? doorsFilm(true) : doorsGo(); // Ten Doors is played on its own page; once counted, its film
     if (spot.scene === "arena" && heistOn()) return heistStep().practice ? heistPractice() : heistGo(); // The Heist is played on its own page
     go(spot.scene === "arena" && raceOn() ? "race" : spot.scene); // while the Labyrinth is open, the arena is the way in to it
@@ -3335,6 +3344,16 @@
   function doorsOn() { return !!(hall && hall.doors && (hall.doors.status === "open" || hall.doors.status === "done")); }
   function doorsIn() { return doorsOn() && !!hall.doors.playing; }
   function doorsGo() { location.href = "/doors.html"; }
+  // Game 5, Blackout, is played on its own page. It is "on" from the moment the GM starts it, not while it is set up.
+  function blackoutOn() { return !!(hall && hall.blackout && (hall.blackout.status === "open" || hall.blackout.status === "done")); }
+  function blackoutIn() { return blackoutOn() && !!hall.blackout.playing; }
+  function blackoutGo() { location.href = "/blackout.html"; }
+  function blackoutStep() {
+    var b = hall.blackout;
+    if (b.status === "done") return { line: "Blackout is over. The count is in.", cta: "See the count" };
+    if (!b.playing) return { line: "Game 5, Blackout, is being played.", cta: "Look in" };
+    return b.left ? { line: "Game 5, Blackout, is on. You have " + plural(b.left, "beam", "beams") + " left.", cta: "Enter the vault" } : { line: "Blackout is on. Check your guesses before the count.", cta: "Check your guesses" };
+  }
   // Ten Doors has been counted and this player, who played it, has not seen the count: they are taken to it once.
   // (The page of the count writes the same key down on the server, so another phone does not send them again.)
   var DOORS_END = "doors4end";
@@ -6001,6 +6020,7 @@
 
   function go(scene) {
     // Game 1's page of results is retired: once The Heist is on, Current/Next leads to it
+    if (scene === "tonight" && blackoutOn()) return blackoutGo(); // once Blackout is on, Current/Next leads to it
     if (scene === "tonight" && doorsOn()) return doorsFilmOk() ? doorsFilm(true) : doorsGo(); // once Ten Doors is on, Current/Next leads to it
     if (scene === "tonight" && heistOn()) return heistGo();
     // back from the puzzle: the attendant has something new to say
@@ -6148,6 +6168,8 @@
     else if (name === "heistPractice") heistPractice();
     else if (name === "heistGo") heistGo();
     else if (name === "doorsGo") doorsGo();
+    else if (name === "blackoutGo") blackoutGo();
+    else if (name === "blackoutPractice") location.href = "/blackout.html?practice=1";
     else if (name === "doorsFilm") doorsFilm(true);
     else if (name === "heistWalk") heistWalk();
     else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }

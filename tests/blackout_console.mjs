@@ -1,0 +1,38 @@
+// Game 5, Blackout, in the GM console: set up, type a square and a kit, save, start, count. Run on a test server.
+import fs from "fs"; import puppeteer from "puppeteer-core";
+const BASE = "http://127.0.0.1:8787", S = JSON.parse(fs.readFileSync("/tmp/hs/seats.json", "utf8")), host = { Cookie: S.host };
+const call = async (m, p, b) => { const r = await fetch(BASE + p, { method: m, headers: { "Content-Type": "application/json", ...host }, body: b ? JSON.stringify(b) : undefined }); const j = await r.json().catch(() => ({})); j.http = r.status; return j; };
+let failed = 0; const ok = (l, c) => { console.log((c ? "PASS " : "FAIL ") + l); if (!c) failed++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await call("POST", "/api/host/blackout", { do: "reset" });
+const br = await puppeteer.launch({ executablePath: "/usr/bin/google-chrome", args: ["--no-sandbox"] });
+const p = await br.newPage(); await p.setViewport({ width: 1200, height: 1400 });
+const errs = []; p.on("pageerror", (e) => errs.push(e.message)); p.on("dialog", (d) => d.accept());
+const [hn, hv] = S.host.split("="); await p.setCookie({ name: hn, value: hv, url: BASE });
+await p.goto(BASE + "/host", { waitUntil: "networkidle0" }); await sleep(1200);
+const click = (sel) => p.evaluate((sel) => { const e = document.querySelector("#g5-box " + sel); if (!e) return false; e.click(); return true; }, sel);
+ok("the panel offers the set-up", await click('[data-g5="setup"]')); await sleep(900);
+let v = await call("GET", "/api/host/blackout"); const R = v.roster, A = R[0];
+ok("set up from the console", v.status === "setup");
+await p.type("#g5s-" + A, "c7"); await p.$eval("#g5b-" + A, (e) => { e.value = "11"; }); await p.$eval("#g5v-" + A, (e) => { e.value = "2"; });
+await sleep(7000); // a refresh while typing must not wipe the row
+ok("what is typed survives a refresh", (await p.$eval("#g5s-" + A, (e) => e.value)) === "c7");
+await click('[data-g5="save"][data-n="' + A + '"]'); await sleep(900);
+v = await call("GET", "/api/host/blackout"); const pa = v.players.find((x) => x.n === A);
+ok("a row is saved: square, beams, vest", pa.sq && pa.sq[0] === 2 && pa.sq[1] === 6 && pa.beams === 11 && pa.vest === 2);
+ok("the map shows the player", (await p.$$eval("#g5-box .g5-map td.on", (e) => e.map((x) => x.textContent))).join() === String(A));
+await p.type("#g5s-" + R[1], "C7"); await click('[data-g5="save"][data-n="' + R[1] + '"]'); await sleep(900);
+ok("a clash is refused, with a message", /already on that square/.test(await p.evaluate(() => (document.querySelector(".toast") || {}).textContent || "")));
+ok("start is disabled while squares are missing", await p.$eval('#g5-box [data-g5="start"]', (e) => e.disabled));
+await click('[data-g5="startrandom"]'); await sleep(1000);
+v = await call("GET", "/api/host/blackout");
+ok("started, the missing hidden at random on free squares", v.status === "open" && new Set(v.players.map((x) => x.sq.join())).size === R.length);
+await p.screenshot({ path: "/tmp/bos/console-open.png", clip: await p.$eval("#g5-panel", (e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y + scrollY, width: r.width, height: Math.min(r.height, 1500) }; }) });
+ok("the helper toggles", await click('[data-g5="shade"]')); await sleep(900);
+ok("helper is on", (await call("GET", "/api/host/blackout")).shade === true);
+await click('[data-g5="count"]'); await sleep(1000);
+v = await call("GET", "/api/host/blackout");
+ok("counted from the console", v.status === "done" && v.end.rank.length === R.length && /Blackout is over/.test(await p.$eval("#g5-box", (e) => e.innerText)));
+ok("no page errors " + errs.slice(0, 2).join("|"), errs.length === 0);
+await call("POST", "/api/host/blackout", { do: "reset" });
+await br.close(); console.log(failed ? failed + " FAILED" : "ALL PASS"); process.exit(failed ? 1 : 0);

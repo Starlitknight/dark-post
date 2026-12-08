@@ -502,3 +502,12 @@ details.g3-pr > summary { cursor: pointer; }
 .g4-pick { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px 4px 5px; border-radius: 6px; border-left: 4px solid var(--kc); background: #ffffff0f; font-size: 13px; }
 .g4-pick b { min-width: 22px; text-align: center; font-size: 17px; color: #fff; }
 .g4-pick.none { opacity: .45; }
+
+/* Game 5, Blackout */
+.g5-in { width: 64px; padding: 6px 6px; background: #0d0d0d; border: 1px solid #444; color: #fff; font: inherit; font-size: 14px; border-radius: 4px; }
+select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
+.g5-ok { color: #8ff0b6; white-space: nowrap; } .g5-no { color: #ff8a7a; white-space: nowrap; }
+.g5-map { border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+.g5-map th { width: 30px; height: 26px; color: var(--muted); font-weight: 700; }
+.g5-map td { width: 30px; height: 30px; border: 1px solid #262626; text-align: center; color: #555; }
+.g5-map td.on { background: #2a2210; color: #f3d98f; font-weight: 800; border-color: #6b5420; }
