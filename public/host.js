@@ -1138,28 +1138,61 @@
   }
 
 
-  // ----- Game 5: Blackout. Where everyone hides, what each beam hit, every guess, and what the count would do -----
+  // ----- Game 5: Blackout. The whole console for this game: every player's board as they see it, every beam with its
+  // mirrors, what each bought, every guess against the truth, what the count would do, and a log of every move. -----
   var g5Last = null, g5Timer = null, g5Busy = false, G5C = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", G5D = { u: "↑ up", d: "↓ down", l: "← left", r: "→ right" };
+  var G5DIR = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }, G5ITEM = { beam: "extra beam", mirror: "extra mirror", range: "rangefinder" };
+  // what the GM is looking at: a tab, a player, one of that player's beams, whether the true squares are drawn, the log filter
+  var g5UI = { tab: null, sel: null, shot: null, truth: true, log: "all" };
   function g5Sq(sq) { return sq ? G5C[sq[0]] + (sq[1] + 1) : "–"; }
-  // what a player bought in the shop, and what it cost them
+  function g5T(at) { return at ? new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }) : ""; }
+  function g5Who(n) { return n === 0 ? "You (GM)" : "P" + n; }
+  function g5Name(n) { var p = byNumber(n); return p && p.name ? p.name : ""; }
+  // the path of a beam, exactly as the game draws it: from the shooter's square, turned by that beam's own mirrors
+  function g5Trace(size, sq, d, mirrors) {
+    var m = {}; (mirrors || []).forEach(function (x) { m[x[0] + "," + x[1]] = x[2]; });
+    var dx = G5DIR[d][0], dy = G5DIR[d][1], x = sq[0], y = sq[1], cells = [], turns = [];
+    for (var guard = 0; guard < 400; guard++) {
+      x += dx; y += dy;
+      if (x < 0 || y < 0 || x >= size || y >= size) break;
+      cells.push([x, y]);
+      var k = m[x + "," + y];
+      if (k === "/") { var t = dx; dx = -dy; dy = -t; turns.push([x, y]); } else if (k === "\\") { var t2 = dx; dx = dy; dy = t2; turns.push([x, y]); }
+    }
+    return { cells: cells, turns: turns, end: [x, y] };
+  }
   function g5Bought(p) {
     var b = p.bought || {}, parts = [];
     if (b.beam) parts.push("+" + b.beam + (b.beam === 1 ? " beam" : " beams"));
     if (b.mirror) parts.push("+" + b.mirror + " mirror");
     if (b.range) parts.push(b.range + (b.range === 1 ? " rangefinder" : " rangefinders") + " (" + (p.range || 0) + " left)");
-    return parts.length ? '<div class="g3-small">Shop: ' + parts.join(", ") + " · paid " + (p.spent || 0) + "</div>" : "";
+    return parts.length ? parts.join(", ") + " · paid " + (p.spent || 0) : "nothing";
   }
+  // the console shows Blackout alone; the estate's everyday tools go in one drawer under it. Run again after the old
+  // layout code moves panels around, so they always end up back in the drawer.
+  function g5Only() {
+    var con = $("console"); if (!con) return;
+    con.classList.add("bo-only");
+    var more = $("bo-more");
+    if (!more) {
+      more = document.createElement("details"); more.className = "archive bo-more"; more.id = "bo-more";
+      more.innerHTML = "<summary>Estate tools: messages, who is around, coins and rooms</summary>";
+      var g5 = $("g5-panel"); if (g5 && g5.parentNode) g5.parentNode.insertBefore(more, g5.nextSibling);
+    }
+    ["messages-panel", "active-panel", "rooms-panel"].forEach(function (id) { var el = $(id); if (el && el.parentNode !== more) { more.appendChild(el); el.hidden = false; } });
+  }
+  g5Only();
   function g5Load() {
     if (g5Busy) return;
     g5Busy = true;
     return api("GET", "/api/host/blackout").then(function (v) { g5Busy = false; drawG5(v); }).catch(function () { g5Busy = false; });
   }
   function g5Do(body, done) {
-    return api("POST", "/api/host/blackout", body).then(function (r) { if (done) toast(done); if (r && r.view) drawG5(r.view, true); refresh().catch(function () {}); }).catch(function (err) { toast(err.message); });
+    return api("POST", "/api/host/blackout", body).then(function (r) { if (done) toast(done); if (r && r.view) drawG5(r.view, true); }).catch(function (err) { toast(err.message); });
   }
   function g5Rank(rank, done) {
     return '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Place</th><th>Player</th><th>Points</th><th>Found</th><th>Found by</th><th>Wrong</th><th>Beams</th><th>' + (done ? "Result" : "Would be") + "</th></tr></thead><tbody>" + rank.map(function (r) {
-      return '<tr class="' + (r.keep ? "g4-win" : r.out ? "g4-out" : "") + '"><td>' + r.place + '</td><td class="g4-l">' + esc(hwho(r.n)) + "</td><td><b>" + r.score + "</b></td><td>" + (r.finds.length ? r.finds.join(", ") : "–") + "</td><td>" + (r.foundBy.length ? r.foundBy.join(", ") : "–") + (r.forgiven ? " (vest −" + r.forgiven + ")" : "") + "</td><td>" + (r.wrong.length ? r.wrong.join(", ") : "–") + "</td><td>" + r.used + '</td><td class="g4-l">' + (r.keep ? "Keeps +" + r.keep + (done ? " (paid)" : "") : r.out ? "OUT" : "Safe") + "</td></tr>";
+      return '<tr class="' + (r.keep ? "g4-win" : r.out ? "g4-out" : "") + '"><td>' + r.place + '</td><td class="g4-l"><button type="button" class="link" data-g5="pick" data-n="' + r.n + '">' + esc(hwho(r.n)) + "</button></td><td><b>" + r.score + "</b></td><td>" + (r.finds.length ? r.finds.map(g5Who).join(", ") : "–") + "</td><td>" + (r.foundBy.length ? r.foundBy.map(g5Who).join(", ") : "–") + (r.forgiven ? " (vest −" + r.forgiven + ")" : "") + "</td><td>" + (r.wrong.length ? r.wrong.map(g5Who).join(", ") : "–") + "</td><td>" + r.used + '</td><td class="g4-l">' + (r.keep ? "Keeps +" + r.keep + (done ? " (paid)" : "") : r.out ? "OUT" : "Safe") + "</td></tr>";
     }).join("") + "</tbody></table></div>";
   }
   function g5Map(v) {
@@ -1167,65 +1200,168 @@
     var out = '<table class="g5-map"><tr><th></th>', c, r;
     for (c = 0; c < v.size; c++) out += "<th>" + G5C[c] + "</th>";
     out += "</tr>";
-    for (r = 0; r < v.size; r++) { out += "<tr><th>" + (r + 1) + "</th>"; for (c = 0; c < v.size; c++) out += at[c + "," + r] != null ? '<td class="on">' + at[c + "," + r] + "</td>" : "<td></td>"; out += "</tr>"; }
+    for (r = 0; r < v.size; r++) { out += "<tr><th>" + (r + 1) + "</th>"; for (c = 0; c < v.size; c++) out += at[c + "," + r] != null ? '<td class="on"><button type="button" data-g5="pick" data-n="' + at[c + "," + r] + '">' + at[c + "," + r] + "</button></td>" : "<td></td>"; out += "</tr>"; }
     return out + "</table>";
+  }
+  // one player's board, drawn as their own page draws it: their square, every beam they fired (numbered where it met the
+  // wall), the mirrors of the chosen beam, their guesses. On top, if asked, where everyone really is.
+  function g5Board(v, p) {
+    var S = 34, M = 24, W = M * 2 + S * v.size, out = ['<svg class="g5-board" viewBox="0 0 ' + W + " " + W + '" role="img" aria-label="' + esc(g5Who(p.n)) + "'s board\">"], c, r;
+    var cx = function (c) { return M + c * S + S / 2; };
+    out.push('<rect x="' + (M - 3) + '" y="' + (M - 3) + '" width="' + (S * v.size + 6) + '" height="' + (S * v.size + 6) + '" rx="6" class="g5b-frame"/>');
+    for (r = 0; r < v.size; r++) for (c = 0; c < v.size; c++) out.push('<rect x="' + (M + c * S + 1) + '" y="' + (M + r * S + 1) + '" width="' + (S - 2) + '" height="' + (S - 2) + '" rx="3" class="g5b-t"/>');
+    for (c = 0; c < v.size; c++) { out.push('<text x="' + cx(c) + '" y="' + (M - 8) + '" class="g5b-l">' + G5C[c] + "</text>"); out.push('<text x="' + (M - 12) + '" y="' + (cx(c) + 4) + '" class="g5b-l">' + (c + 1) + "</text>"); }
+    // the squares every beam crossed: what this player has swept so far
+    var swept = {};
+    p.shots.forEach(function (s) { g5Trace(v.size, p.sq, s.d, s.m).cells.forEach(function (q) { swept[q[0] + "," + q[1]] = true; }); });
+    Object.keys(swept).forEach(function (k) { var q = k.split(","); out.push('<rect x="' + (M + q[0] * S + 2) + '" y="' + (M + q[1] * S + 2) + '" width="' + (S - 4) + '" height="' + (S - 4) + '" rx="3" class="g5b-sw"/>'); });
+    var line = function (s) {
+      var tr = g5Trace(v.size, p.sq, s.d, s.m), pts = [[cx(p.sq[0]), cx(p.sq[1])]];
+      tr.turns.forEach(function (q) { pts.push([cx(q[0]), cx(q[1])]); });
+      var e = tr.end, ex = e[0] < 0 ? M : e[0] >= v.size ? M + S * v.size : cx(e[0]), ey = e[1] < 0 ? M : e[1] >= v.size ? M + S * v.size : cx(e[1]);
+      pts.push([ex, ey]);
+      return { d: "M" + pts.map(function (q) { return q[0].toFixed(1) + " " + q[1].toFixed(1); }).join(" L"), end: [ex, ey] };
+    };
+    var sel = g5UI.shot != null ? p.shots[g5UI.shot] : null;
+    p.shots.forEach(function (s, k) {
+      var L = line(s), on = sel === s, ex = Math.max(M + 9, Math.min(W - M - 9, L.end[0])), ey = Math.max(M + 9, Math.min(W - M - 9, L.end[1]));
+      out.push('<path d="' + L.d + '" class="g5b-beam' + (on ? " on" : sel ? " dim" : "") + (s.r ? " rf" : "") + '"/>');
+      out.push('<g class="g5b-num' + (on ? " on" : "") + '" data-g5="shot" data-k="' + k + '" transform="translate(' + ex + " " + ey + ')"><circle r="9"/><text y="4">' + (k + 1) + "</text></g>");
+    });
+    if (sel) sel.m.forEach(function (m) {
+      var x = cx(m[0]), y = cx(m[1]), a = m[2] === "/" ? [x + 12, y - 12, x - 12, y + 12] : [x - 12, y - 12, x + 12, y + 12];
+      out.push('<line x1="' + a[0] + '" y1="' + a[1] + '" x2="' + a[2] + '" y2="' + a[3] + '" class="g5b-mir"/>');
+    });
+    // where the others really are, only for the GM
+    if (g5UI.truth) v.players.forEach(function (o) { if (o.n !== p.n && o.sq) out.push('<g class="g5b-real" transform="translate(' + cx(o.sq[0]) + " " + cx(o.sq[1]) + ')"><circle r="12"/><text y="4">' + o.n + "</text></g>"); });
+    // this player's guesses
+    Object.keys(p.guesses || {}).forEach(function (n) {
+      var q = p.guesses[n], o = v.players.filter(function (x) { return String(x.n) === n; })[0], right = o && o.sq && o.sq[0] === q[0] && o.sq[1] === q[1];
+      out.push('<g class="g5b-guess ' + (right ? "ok" : "no") + '" transform="translate(' + (cx(q[0]) + 9) + " " + (cx(q[1]) - 9) + ')"><rect x="-13" y="-8" width="26" height="15" rx="4"/><text y="4">' + n + "?</text></g>");
+    });
+    out.push('<g class="g5b-me" transform="translate(' + cx(p.sq[0]) + " " + cx(p.sq[1]) + ')"><circle r="14"/><text y="4">' + p.n + "</text></g>");
+    return out.join("") + "</svg>";
+  }
+  function g5Shots(v, p) {
+    if (!p.shots.length) return '<p class="g3-small">No beams fired yet.</p>';
+    return '<ol class="g5-shots">' + p.shots.map(function (s, k) {
+      var hits = s.hits.length ? s.hits.map(function (n) { var o = v.players.filter(function (x) { return x.n === n; })[0]; return "<b>P" + n + "</b>" + (s.dist && s.dist[n] ? " at " + s.dist[n] + " (" + g5Sq(o && o.sq) + ")" : ""); }).join(", ") : '<span class="g3-small">nobody</span>';
+      return '<li class="' + (g5UI.shot === k ? "on" : "") + '"><button type="button" data-g5="shot" data-k="' + k + '"><span class="n">' + (k + 1) + '</span><span class="d">' + G5D[s.d] + (s.r ? ' <i class="rf">RANGEFINDER</i>' : "") + "<small>" + (s.m.length ? "mirrors " + s.m.map(function (m) { return g5Sq(m) + " " + m[2]; }).join(", ") : "no mirrors") + '</small></span><span class="h">' + hits + '</span><span class="t">' + g5T(s.at) + "</span></button></li>";
+    }).join("") + "</ol>";
+  }
+  function g5Guesses(v, p) {
+    var others = v.roster.filter(function (n) { return n !== p.n; });
+    return '<div class="g5-gs">' + others.map(function (n) {
+      var q = p.guesses[n], o = v.players.filter(function (x) { return x.n === n; })[0], right = q && o.sq && o.sq[0] === q[0] && o.sq[1] === q[1];
+      return '<span class="' + (!q ? "none" : right ? "ok" : "no") + '"><b>P' + n + "</b> " + (q ? g5Sq(q) + (right ? " ✓" : " ✗ (on " + g5Sq(o.sq) + ")") : "no guess") + "</span>";
+    }).join("") + "</div>";
+  }
+  function g5LogHtml(v, only) {
+    var list = (v.log || []).filter(function (e) { return only === "all" || String(e.n) === String(only); }).slice().reverse();
+    if (!list.length) return '<p class="g3-small">Nothing yet.' + ((v.log || []).length ? "" : " The log records every move from now on.") + "</p>";
+    return '<ol class="g5-log">' + list.map(function (e) {
+      return '<li class="k-' + e.k + '"><span class="t">' + g5T(e.at) + '</span><span class="w">' + (e.n ? '<button type="button" class="link" data-g5="pick" data-n="' + e.n + '">P' + e.n + "</button>" : "GM") + '</span><span class="x">' + esc(e.t) + "</span></li>";
+    }).join("") + "</ol>";
+  }
+  // one player, everything: their board, their beams, their guesses, what they bought, their own log
+  function g5Player(v, p, open) {
+    var r = (open ? v.projection : v.end ? v.end.rank : []).filter(function (x) { return x.n === p.n; })[0], mine = (v.log || []).filter(function (e) { return e.n === p.n && e.k === "buy"; });
+    var facts = [
+      ["Square", "<b>" + g5Sq(p.sq) + "</b>" + (p.random ? " (hidden at random)" : "")],
+      ["Beams", p.shots.length + " fired of " + p.beams],
+      ["Mirrors", p.mirrors + " per beam"],
+      ["Rangefinders", (p.bought && p.bought.range ? (p.range || 0) + " left of " + p.bought.range : "none")],
+      ["Shop", g5Bought(p) + (mine.length ? '<div class="g3-small">' + mine.map(function (e) { return g5T(e.at) + ": " + esc(e.t.replace(/^bought /, "").replace(/\. Now.*$/, "")); }).join("<br>") + "</div>" : "")],
+      ["Coins now", String(p.coins)],
+      ["Guesses", Object.keys(p.guesses || {}).length + " of " + (v.roster.length - 1)],
+      ["Points now", r ? "<b>" + r.score + "</b> · place " + r.place + (r.keep ? " (keeps +" + r.keep + ")" : r.out ? " (OUT)" : "") : "–"],
+      ["Online", p.online ? '<span class="g5-ok">● on the site now</span>' : "not now"]
+    ];
+    var kit = open || v.status === "setup" ? '<details class="g3-pr" data-k="g5kit' + p.n + '"><summary><b>Change by hand</b></summary><p class="g3-small">Beams and mirrors already include what they bought. Use this only to fix something.</p><div class="row">' +
+      '<label>Beams <input class="g5-in" id="g5b-' + p.n + '" type="number" min="1" max="30" value="' + p.beams + '"></label> <label>Mirrors <input class="g5-in" id="g5m-' + p.n + '" type="number" min="0" max="6" value="' + p.mirrors + '"></label> ' +
+      '<button type="button" class="btn ghost" data-g5="save" data-n="' + p.n + '">Save</button></div></details>' : "";
+    return '<div class="g5-pl"><div class="g5-pl-board"><div class="g5-pl-h"><h3>' + esc(hwho(p.n)) + '</h3><label class="g5-tog"><input type="checkbox" data-g5="truth"' + (g5UI.truth ? " checked" : "") + "> Show where everyone really is</label></div>" + g5Board(v, p) +
+      '<p class="g3-small g5-key"><i class="me"></i> their square <i class="sw"></i> squares their beams crossed <i class="gs"></i> their guess (green right, red wrong) <i class="rl"></i> where others really are. Tap a beam number to see its mirrors.</p></div>' +
+      '<div class="g5-pl-info"><dl class="g5-facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" +
+      "<h4>Beams" + (g5UI.shot != null ? ' <button type="button" class="link" data-g5="shot" data-k="-1">show all</button>' : "") + "</h4>" + g5Shots(v, p) +
+      "<h4>Guesses</h4>" + g5Guesses(v, p) + kit +
+      "<h4>Their log</h4>" + g5LogHtml(v, p.n) + "</div></div>";
   }
   function drawG5(v, force) {
     g5Last = v;
     var box = $("g5-box"); if (!box) return;
     // while the GM is typing in the panel, a refresh does not wipe what is being typed
-    if (!force && box.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+    if (!force && box.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName) && document.activeElement.type !== "checkbox") return;
     clearInterval(g5Timer);
-    g5Timer = setInterval(function () { if (!document.hidden && g5Last && g5Last.status === "open") g5Load(); }, 6000);
-    var html;
-    if (v.status === "none") {
-      html = '<div class="night-box g3-ctl"><p><b>Blackout is not set up.</b> Setting it up deals in the ' + v.roster.length + " players still in the game: " + esc(v.roster.map(function (n) { return "Player " + n; }).join(", ")) + ". Nothing is shown to players until you start it. If Ten Doors has not been counted, count it first.</p>" +
-        '<div class="row"><button type="button" class="btn" data-g5="setup">Set up Blackout</button></div></div>';
+    g5Timer = setInterval(function () { if (!document.hidden && g5Last && g5Last.status !== "none" && g5Last.status !== "done") g5Load(); }, 5000);
+    var html, st = v.status;
+    var steps = [["none", "Set up"], ["setup", "Players hide"], ["open", "Live"], ["done", "Counted"]], at = steps.map(function (x) { return x[0]; }).indexOf(st);
+    var stepper = '<ol class="g5-steps">' + steps.map(function (x, i) { return '<li class="' + (i < at ? "past" : i === at ? "cur" : "") + '"><span>' + (i + 1) + "</span>" + x[1] + "</li>"; }).join("") + "</ol>";
+    if (st === "none") {
+      html = stepper + '<div class="g5-next"><p><b>Blackout is not set up.</b> Setting it up deals in the ' + v.roster.length + " players still in the game: " + esc(v.roster.map(function (n) { return "P" + n; }).join(", ")) + ". From then on they can visit the shop. The game itself shows nothing until you start it.</p>" +
+        '<button type="button" class="btn" data-g5="setup">Set up Blackout</button></div>';
     } else {
-      var kit = function (p) {
-        return '<input class="g5-in" id="g5b-' + p.n + '" type="number" min="1" max="30" value="' + p.beams + '" aria-label="Beams for Player ' + p.n + '"> <input class="g5-in" id="g5m-' + p.n + '" type="number" min="0" max="6" value="' + p.mirrors + '" aria-label="Mirrors for Player ' + p.n + '"> <select class="g5-in" id="g5v-' + p.n + '" aria-label="Vest for Player ' + p.n + '"><option value="0"' + (p.vest === 0 ? " selected" : "") + '>no vest</option><option value="1"' + (p.vest === 1 ? " selected" : "") + '>vest</option><option value="2"' + (p.vest === 2 ? " selected" : "") + ">heavy vest</option></select>";
-      };
-      var ctl, rows;
-      if (v.status === "setup") {
-        var missing = v.players.filter(function (p) { return !p.sq; });
-        ctl = "<p><b>Blackout is set up, not started.</b> Type each player’s hiding square as they send it to you (a letter A to " + G5C[v.size - 1] + " and a number 1 to " + v.size + ", like C7), and what they bought: beams, mirrors, vest. Players see nothing of the game until you start it." + (missing.length ? " Still no square for " + missing.length + "." : " Everyone has a square.") + "</p>" +
-          '<div class="row"><button type="button" class="btn" data-g5="start"' + (missing.length ? " disabled" : "") + '>Start Blackout</button>' + (missing.length ? '<button type="button" class="btn ghost" data-g5="startrandom">Start, hiding the ' + missing.length + " without a square at random</button>" : "") + '<button type="button" class="link quiet" data-g5="reset">Take the set-up back</button></div>';
-        rows = v.players.map(function (p) {
-          return '<tr><td class="g4-l">' + esc(hwho(p.n)) + "</td><td><input class=\"g5-in g5-sq\" id=\"g5s-" + p.n + '" type="text" maxlength="3" value="' + (p.sq ? g5Sq(p.sq) : "") + '" placeholder="C7" aria-label="Square for Player ' + p.n + '"></td><td class="g4-l">' + kit(p) + '</td><td><button type="button" class="link" data-g5="save" data-n="' + p.n + '">Save</button></td><td>' + p.coins + g5Bought(p) + "</td></tr>";
-        }).join("");
-        html = '<div class="night-box g3-ctl">' + ctl + '</div><div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Square</th><th>Beams · mirrors · vest</th><th></th><th>Coins</th></tr></thead><tbody>' + rows + "</tbody></table></div>" + '<p class="g3-small">Save each row after typing. Players buy from the shop themselves (extra beam 5 coins, up to 2; extra mirror 10, 1; rangefinder 10, up to 2). Their coins come off at once and what they bought shows here, already counted in their beams and mirrors.</p>' + g5Map(v);
+      var P = v.players, open = st === "open", done = st === "done";
+      var fired = P.reduce(function (t, p) { return t + p.shots.length; }, 0), total = P.reduce(function (t, p) { return t + p.beams; }, 0);
+      var items = P.reduce(function (t, p) { var b = p.bought || {}; return t + (b.beam || 0) + (b.mirror || 0) + (b.range || 0); }, 0), spent = P.reduce(function (t, p) { return t + (p.spent || 0); }, 0);
+      var guesses = P.reduce(function (t, p) { return t + Object.keys(p.guesses || {}).length; }, 0);
+      var right = P.reduce(function (t, p) { return t + Object.keys(p.guesses || {}).filter(function (n) { var o = P.filter(function (x) { return String(x.n) === n; })[0], q = p.guesses[n]; return o && o.sq && o.sq[0] === q[0] && o.sq[1] === q[1]; }).length; }, 0);
+      var hidden = P.filter(function (p) { return p.sq; }).length, online = P.filter(function (p) { return p.online; }).map(function (p) { return "P" + p.n; });
+      var stat = function (b, s) { return "<div><b>" + b + "</b><small>" + s + "</small></div>"; };
+      var stats = '<div class="g5-stats">' + stat(hidden + "/" + P.length, "hidden") + stat(fired + "/" + total, "beams fired") + stat(items, "items bought · " + spent + " coins") + stat(guesses, "guesses · " + right + " right") + stat(online.length, online.length ? "online: " + online.join(", ") : "online now") + "</div>";
+      var next;
+      if (st === "setup") {
+        var missing = P.filter(function (p) { return !p.sq; });
+        next = '<div class="g5-next"><p><b>Players are hiding.</b> Type each square as it comes in, and save. ' + (missing.length ? "Still waiting for " + missing.map(function (p) { return "P" + p.n; }).join(", ") + "." : "Everyone has a square.") + " Players can buy in the shop now. The game shows nothing until you start it.</p>" +
+          '<div class="row"><button type="button" class="btn" data-g5="start"' + (missing.length ? " disabled" : "") + ">Start Blackout</button>" + (missing.length ? '<button type="button" class="btn ghost" data-g5="startrandom">Start, hiding the ' + missing.length + " without a square at random</button>" : "") + "</div></div>";
+      } else if (open) {
+        next = '<div class="g5-next"><p><b>Blackout is live</b> since ' + esc(htime(v.startedAt)) + ". Players fire and guess in their own time and can change guesses until you count. The count pays +" + v.prizes.join(", +") + " to the top three and sends the last " + v.outs + " out.</p>" +
+          '<div class="row"><button type="button" class="btn" data-g5="count">Run the count</button><button type="button" class="btn ghost" data-g5="shade">' + (v.shade ? "Helper ON · turn off" : "Helper OFF · turn on") + "</button></div></div>";
+      } else next = '<div class="g5-next"><p><b>Blackout is over.</b> Counted ' + esc(htime(v.end.at)) + ". The winners are paid and the last " + v.outs + " are out.</p></div>";
+      var tabs = (st === "setup" ? [["squares", "Squares"]] : []).concat([["players", "Players"], ["count", done ? "The count" : "Count now"], ["map", "Map"], ["log", "Game log · " + (v.log || []).length]]);
+      if (!g5UI.tab || !tabs.some(function (t) { return t[0] === g5UI.tab; })) g5UI.tab = st === "setup" ? "squares" : "players";
+      var tabbar = '<div class="g5-tabs">' + tabs.map(function (t) { return '<button type="button" data-g5="tab" data-v="' + t[0] + '" class="' + (g5UI.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
+      var body = "";
+      if (g5UI.tab === "squares") {
+        body = '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Square</th><th></th><th>Shop</th><th>Coins</th></tr></thead><tbody>' + P.map(function (p) {
+          return '<tr><td class="g4-l">' + esc(hwho(p.n)) + '</td><td><input class="g5-in g5-sq" id="g5s-' + p.n + '" type="text" maxlength="3" value="' + (p.sq ? g5Sq(p.sq) : "") + '" placeholder="C7" aria-label="Square for Player ' + p.n + '"></td><td><button type="button" class="btn ghost" data-g5="savesq" data-n="' + p.n + '">Save</button></td><td class="g4-l">' + g5Bought(p) + "</td><td>" + p.coins + "</td></tr>";
+        }).join("") + '</tbody></table></div><p class="g3-small">A letter A to ' + G5C[v.size - 1] + " and a number 1 to " + v.size + ", like C7. Two players cannot share a square. Squares are fixed once you start.</p>" + g5Map(v);
+      } else if (g5UI.tab === "players") {
+        if (g5UI.sel == null || !P.some(function (p) { return p.n === g5UI.sel; })) g5UI.sel = P[0].n;
+        var chips = '<div class="g5-chips">' + P.map(function (p) {
+          return '<button type="button" data-g5="pick" data-n="' + p.n + '" class="' + (g5UI.sel === p.n ? "on" : "") + '"><b>P' + p.n + (p.online ? ' <i class="g5-ok">●</i>' : "") + "</b><small>" + g5Sq(p.sq) + " · " + p.shots.length + "/" + p.beams + "</small></button>";
+        }).join("") + "</div>";
+        var sp = P.filter(function (p) { return p.n === g5UI.sel; })[0];
+        body = chips + (sp.sq ? g5Player(v, sp, open) : '<p class="g3-small">' + esc(hwho(sp.n)) + " has no square yet. Type it in under Squares.</p>" + '<h4>Shop</h4><p>' + g5Bought(sp) + "</p><h4>Their log</h4>" + g5LogHtml(v, sp.n));
+      } else if (g5UI.tab === "count") {
+        body = '<p class="g3-small">' + (done ? "The count as it was run." : "What the count would do if you ran it now. It changes as players guess.") + "</p>" + g5Rank(done ? v.end.rank : v.projection || [], done) + (open ? '<div class="row"><button type="button" class="btn" data-g5="count">Run the count</button></div>' : "");
+      } else if (g5UI.tab === "map") {
+        body = '<p class="g3-small">Where everyone really is. Tap a number to open that player.</p>' + g5Map(v);
       } else {
-        var open = v.status === "open", by = {}; (open ? v.projection : v.end.rank).forEach(function (r) { by[r.n] = r; });
-        ctl = open ? "<p><b>Blackout is being played.</b> Started " + esc(htime(v.startedAt)) + ". Players fire and guess in their own time and can change guesses until you run the count. The count pays +" + v.prizes.join(", +") + " to the top three and sends the last " + v.outs + ' out.</p><div class="row"><button type="button" class="btn" data-g5="count">Run the count</button><button type="button" class="btn ghost" data-g5="shade">' + (v.shade ? "Turn the helper off" : "Turn the helper on") + '</button></div><p class="g3-small">The helper shades, on a player’s own map, the squares where a chosen opponent can still be. It is ' + (v.shade ? "ON" : "OFF") + " for everyone.</p>"
-          : "<p><b>Blackout is over.</b> Counted " + esc(htime(v.end.at)) + ". The winners are paid and the last " + v.outs + " are out.</p>";
-        rows = v.players.map(function (p) {
-          var r = by[p.n] || { finds: [], wrong: [], score: 0 };
-          var gs = v.roster.filter(function (m) { return m !== p.n && p.guesses[m]; }).map(function (m) { return '<span class="' + (r.finds.indexOf(m) >= 0 ? "g5-ok" : "g5-no") + '">P' + m + " " + g5Sq(p.guesses[m]) + (r.finds.indexOf(m) >= 0 ? " ✓" : " ✗") + "</span>"; }).join(" ");
-          return '<tr><td class="g4-l">' + esc(hwho(p.n)) + (p.online ? ' <span class="g5-ok">●</span>' : "") + "</td><td><b>" + g5Sq(p.sq) + "</b></td><td>" + p.shots.length + " / " + p.beams + '</td><td class="g4-l">' + (open ? kit(p) + ' <button type="button" class="link" data-g5="save" data-n="' + p.n + '">Save</button>' : p.mirrors + " mirrors" + (p.vest ? ", " + (p.vest === 2 ? "heavy vest" : "vest") : "")) + g5Bought(p) + '</td><td class="g4-l">' + (gs || "–") + "</td><td><b>" + r.score + "</b></td></tr>";
-        }).join("");
-        var shots = '<details class="g3-pr" data-k="g5shots"><summary><b>Every beam of every player</b></summary>' + v.players.map(function (p) {
-          return '<details class="g3-pr" data-k="g5s' + p.n + '"><summary>' + esc(hwho(p.n)) + " on " + g5Sq(p.sq) + ": " + p.shots.length + " fired</summary><ol>" + p.shots.map(function (s) {
-            return "<li>" + G5D[s.d] + (s.m.length ? ", mirrors " + s.m.map(function (m) { return g5Sq(m) + " " + (m[2] === "/" ? "／" : "＼"); }).join(", ") : ", no mirrors") + ": " + (s.hits.length ? "hit " + s.hits.map(function (n) { return "P" + n; }).join(", ") : "hit nobody") + " <span class=\"g3-small\">" + esc(htime(s.at)) + "</span></li>";
-          }).join("") + "</ol></details>";
-        }).join("") + "</details>";
-        html = '<div class="night-box g3-ctl">' + ctl + '</div><div class="g3-pr"><b>' + (open ? "If you ran the count now" : "The count") + "</b>" + g5Rank(open ? v.projection : v.end.rank, !open) + '</div><div class="g3-pr"><b>The players</b><div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Square</th><th>Beams fired</th><th>' + (open ? "Beams · mirrors · vest" : "Kit") + "</th><th>Guesses</th><th>Points</th></tr></thead><tbody>" + rows + "</tbody></table></div></div>" + '<div class="g3-pr"><b>Where everyone is hiding</b>' + g5Map(v) + "</div>" + shots;
+        body = '<div class="row"><label>Show <select id="g5-logf" data-g5="logf"><option value="all">everyone</option><option value="0"' + (g5UI.log === "0" ? " selected" : "") + ">you (GM)</option>" + P.map(function (p) { return '<option value="' + p.n + '"' + (g5UI.log === String(p.n) ? " selected" : "") + ">P" + p.n + "</option>"; }).join("") + "</select></label></div>" + g5LogHtml(v, g5UI.log);
       }
+      html = stepper + next + stats + tabbar + '<div class="g5-body">' + body + "</div>" + (st !== "done" ? '<details class="g3-pr g5-danger" data-k="g5danger"><summary>Take it all back</summary><p class="g3-small">Deletes Blackout and gives back every coin spent in its shop. Only possible before anyone has fired.</p><button type="button" class="btn ghost" data-g5="reset">Take Blackout back</button></details>' : "");
     }
     if (force || html !== drawG5.last) { drawG5.last = html; setKeepingOpen(box, html); }
     box.onclick = g5Click;
+    box.onchange = function (e) {
+      if (e.target.matches('[data-g5="truth"]')) { g5UI.truth = e.target.checked; drawG5(g5Last, true); }
+      if (e.target.matches('[data-g5="logf"]')) { g5UI.log = e.target.value; drawG5(g5Last, true); }
+    };
   }
   function g5Click(ev) {
     var v = g5Last, b = ev.target.closest("[data-g5]"); if (!v || !b) return;
     var what = b.getAttribute("data-g5"), n = Number(b.getAttribute("data-n"));
+    if (what === "truth" || what === "logf") return;
+    if (what === "tab") { g5UI.tab = b.getAttribute("data-v"); return drawG5(v, true); }
+    if (what === "pick") { g5UI.tab = "players"; g5UI.sel = n; g5UI.shot = null; drawG5(v, true); var t = $("g5-box"); if (t && t.scrollIntoView) t.scrollIntoView({ block: "start", behavior: "smooth" }); return; }
+    if (what === "shot") { var k = Number(b.getAttribute("data-k")); g5UI.shot = k < 0 || g5UI.shot === k ? null : k; return drawG5(v, true); }
     if (what === "setup") {
-      if (!window.confirm("Set up Blackout for these " + v.roster.length + " players?\n\nPlayers see nothing until you start it.")) return;
+      if (!window.confirm("Set up Blackout for these " + v.roster.length + " players?\n\nThey can visit the shop from now on. The game shows nothing until you start it.")) return;
       return g5Do({ do: "setup" }, "Blackout is set up. Type in the squares.");
     }
-    if (what === "save") {
-      var body = { do: "player", n: n, beams: Number($("g5b-" + n).value), mirrors: Number($("g5m-" + n).value), vest: Number($("g5v-" + n).value) };
-      if ($("g5s-" + n)) body.sq = $("g5s-" + n).value.trim();
-      return g5Do(body, "Player " + n + " saved.");
-    }
+    if (what === "savesq") return g5Do({ do: "player", n: n, sq: $("g5s-" + n).value.trim() }, "P" + n + " saved.");
+    if (what === "save") return g5Do({ do: "player", n: n, beams: Number($("g5b-" + n).value), mirrors: Number($("g5m-" + n).value) }, "P" + n + " changed.");
     if (what === "start" || what === "startrandom") {
       if (!window.confirm("Start Blackout now?\n\nSquares are fixed from here. Players can fire at once.")) return;
       return g5Do({ do: "start", random: what === "startrandom" }, "Blackout has begun.");
@@ -1237,7 +1373,7 @@
       return g5Do({ do: "count" }, "Counted.");
     }
     if (what === "reset") {
-      if (!window.confirm("Take the set-up of Blackout back? Every square typed in is lost.")) return;
+      if (!window.confirm("Take Blackout back? Every square typed in is lost, and every coin spent in its shop goes back.")) return;
       return g5Do({ do: "reset" }, "Taken back.");
     }
   }
@@ -1469,6 +1605,7 @@
       a2.hidden = false; est.hidden = false; $("g3-panel").hidden = false;
     } else if (g2.previousElementSibling !== slot) slot.parentNode.insertBefore(g2, slot.nextSibling);
     if ($("treasury-arm")) $("treasury-arm").hidden = done; // "when stage 1 closes" means nothing once the stages are over
+    g5Only();
   }
   // about how many steps a runner needs who cannot see past their lantern
   function mazeSteps(g) {

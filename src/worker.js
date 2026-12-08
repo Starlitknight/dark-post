@@ -4486,6 +4486,9 @@ export class Game extends DurableObject {
     return g && typeof g === "object" && g.status ? g : null;
   }
   blackoutSave(g) { this.set("blackout", JSON.stringify(g)); }
+  // the game log, for the GM only: every move of every player and of the GM, in words, with the time. n is 0 for the GM.
+  blackoutLog(g, n, kind, text) { g.log = g.log || []; g.log.push({ at: Date.now(), n, k: kind, t: text }); if (g.log.length > 4000) g.log.splice(0, g.log.length - 4000); }
+  blackoutSqName(sq) { return sq ? "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[sq[0]] + (sq[1] + 1) : "?"; }
   // the squares a beam crosses, in order, not counting the square it starts from
   blackoutTrace(size, sq, d, mirrors) {
     let [x, y] = sq, [dx, dy] = BO_DIRS[d];
@@ -4581,6 +4584,7 @@ export class Game extends DurableObject {
       this.addCoins(inv.number, -item.price);
       p.bought[id] = have + 1; p.spent = (p.spent || 0) + item.price;
       if (id === "beam") p.beams += 1; else if (id === "mirror") p.mirrors += 1; else if (id === "range") p.range = (p.range || 0) + 1;
+      this.blackoutLog(g, inv.number, "buy", "bought " + ({ beam: "an extra beam", mirror: "an extra mirror", range: "a rangefinder" })[id] + " for " + item.price + " coins (" + coins + " → " + (coins - item.price) + "). Now " + p.beams + " beams, " + p.mirrors + " mirrors, " + (p.range || 0) + " rangefinder" + (p.range === 1 ? "" : "s") + ".");
       this.blackoutSave(g);
       return json({ ok: true, r: { bought: id }, view: this.blackoutView(inv, g) });
     }
@@ -4614,14 +4618,20 @@ export class Game extends DurableObject {
       }
       p.shots.push(shot);
       r = { hits, dist: shot.dist || null };
+      const ms = mirrors.length ? "mirrors " + mirrors.map((m) => this.blackoutSqName(m) + " " + m[2]).join(", ") : "no mirrors";
+      this.blackoutLog(g, inv.number, "fire", "fired beam " + p.shots.length + " of " + p.beams + (shot.r ? " (RANGEFINDER)" : "") + ": " + ({ u: "up", d: "down", l: "left", r: "right" })[d] + ", " + ms + " → " +
+        (hits.length ? "hit " + hits.map((n) => "P" + n + (shot.dist ? " at " + shot.dist[n] + " squares (" + this.blackoutSqName(g.players[n].sq) + ")" : "")).join(", ") : "hit nobody") + ".");
     } else if (a === "guess") {
       const n = Number(body.n);
       if (!g.roster.includes(n) || n === inv.number) return json({ error: "That is not a player you can guess." }, 400);
-      if (body.sq == null) delete p.guesses[n];
+      const was = p.guesses[n] || null, truth = g.players[n].sq;
+      if (body.sq == null) { delete p.guesses[n]; if (was) this.blackoutLog(g, inv.number, "guess", "took back the guess on P" + n + " (was " + this.blackoutSqName(was) + ")."); }
       else {
         const sq = this.blackoutSq(g.size, body.sq);
         if (!sq) return json({ error: "That is not a square." }, 400);
         p.guesses[n] = sq;
+        const right = truth && sq[0] === truth[0] && sq[1] === truth[1];
+        this.blackoutLog(g, inv.number, "guess", "guessed P" + n + " is on " + this.blackoutSqName(sq) + (was ? " (was " + this.blackoutSqName(was) + ")" : "") + ": " + (right ? "RIGHT" : "wrong, P" + n + " is on " + this.blackoutSqName(truth)) + ".");
       }
       r = { saved: true };
     } else return json({ error: "Unknown move." }, 400);
@@ -4635,8 +4645,8 @@ export class Game extends DurableObject {
     const online = new Set(this.onlineNumbers());
     return {
       game: BO_GAME, status: g.status, size: g.size, roster: g.roster, shade: !!g.shade, startedAt: g.startedAt || 0, prizes: BO_PRIZES, outs: BO_OUT,
-      players: g.roster.map((n) => { const p = g.players[n]; return { n, sq: p.sq, beams: p.beams, mirrors: p.mirrors, vest: p.vest || 0, range: p.range || 0, bought: p.bought || {}, spent: p.spent || 0, shots: p.shots, guesses: p.guesses, coins: this.heistBalance(n), online: online.has(n) }; }),
-      projection: g.status === "open" ? this.blackoutCount(g) : null, end: g.end || null,
+      players: g.roster.map((n) => { const p = g.players[n]; return { n, random: !!p.random, sq: p.sq, beams: p.beams, mirrors: p.mirrors, vest: p.vest || 0, range: p.range || 0, bought: p.bought || {}, spent: p.spent || 0, shots: p.shots, guesses: p.guesses, coins: this.heistBalance(n), online: online.has(n) }; }),
+      projection: g.status === "open" ? this.blackoutCount(g) : null, end: g.end || null, log: g.log || [],
     };
   }
   async hostBlackout(request) {
@@ -4648,25 +4658,33 @@ export class Game extends DurableObject {
       if (roster.length < 4) return json({ error: "Blackout needs at least 4 players still in the game." }, 409);
       g = { status: "setup", size: BO_SIZE, roster, players: {}, shade: false, startedAt: 0, end: null };
       for (const n of roster) g.players[n] = { sq: null, beams: BO_BEAMS, mirrors: BO_MIRRORS, vest: 0, range: 0, bought: {}, spent: 0, shots: [], guesses: {} };
+      this.blackoutLog(g, 0, "gm", "set up Blackout for " + roster.length + " players: " + roster.map((n) => "P" + n).join(", ") + ".");
     } else if (what === "player") {
       // one player's square and kit, as the GM sets them: the square only before the start, the kit until the count
       const p = g && g.status !== "done" ? g.players[Number(body.n)] : null;
       if (!p) return json({ error: "That player is not in Blackout." }, 409);
       if (body.sq !== undefined) {
         if (g.status !== "setup") return json({ error: "Squares are fixed once the game has begun." }, 409);
-        if (body.sq === null || body.sq === "") p.sq = null;
+        if (body.sq === null || body.sq === "") { if (p.sq) this.blackoutLog(g, 0, "gm", "cleared P" + body.n + "'s square (was " + this.blackoutSqName(p.sq) + ")."); p.sq = null; }
         else {
           const sq = this.blackoutParse(g.size, body.sq);
           if (!sq) return json({ error: "Write the square as a letter and a number, like C7." }, 400);
           const clash = g.roster.find((m) => m !== Number(body.n) && g.players[m].sq && g.players[m].sq[0] === sq[0] && g.players[m].sq[1] === sq[1]);
           if (clash) return json({ error: "Player " + clash + " is already on that square." }, 409);
+          if (!p.sq || p.sq[0] !== sq[0] || p.sq[1] !== sq[1]) this.blackoutLog(g, 0, "gm", (p.sq ? "moved P" + body.n + " from " + this.blackoutSqName(p.sq) + " to " : "hid P" + body.n + " on ") + this.blackoutSqName(sq) + ".");
           p.sq = sq;
         }
       }
       const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+      const kit0 = [p.beams, p.mirrors, p.vest || 0];
       if (body.beams !== undefined) { if (!int(body.beams, Math.max(1, p.shots.length), 30)) return json({ error: "Beams: a whole number, not fewer than already fired." }, 400); p.beams = body.beams; }
       if (body.mirrors !== undefined) { if (!int(body.mirrors, 0, 6)) return json({ error: "Mirrors: 0 to 6." }, 400); p.mirrors = body.mirrors; }
       if (body.vest !== undefined) { if (!int(body.vest, 0, 2)) return json({ error: "Vest: 0, 1 or 2." }, 400); p.vest = body.vest; }
+      const ch = [];
+      if (kit0[0] !== p.beams) ch.push("beams " + kit0[0] + " → " + p.beams);
+      if (kit0[1] !== p.mirrors) ch.push("mirrors " + kit0[1] + " → " + p.mirrors);
+      if (kit0[2] !== (p.vest || 0)) ch.push("vest " + kit0[2] + " → " + p.vest);
+      if (ch.length) this.blackoutLog(g, 0, "gm", "changed P" + body.n + ": " + ch.join(", ") + ".");
     } else if (what === "start") {
       if (!g || g.status !== "setup") return json({ error: g ? "Blackout has already begun." : "Set Blackout up first." }, 409);
       const missing = g.roster.filter((n) => !g.players[n].sq);
@@ -4679,14 +4697,17 @@ export class Game extends DurableObject {
         g.players[n].sq = sq; g.players[n].random = true;
       }
       g.status = "open"; g.startedAt = Date.now();
+      this.blackoutLog(g, 0, "gm", "started Blackout." + (missing.length ? " Hid at random: " + missing.map((n) => "P" + n + " on " + this.blackoutSqName(g.players[n].sq)).join(", ") + "." : ""));
     } else if (what === "shade") {
       if (!g || g.status === "done") return json({ error: "Blackout is not being played." }, 409);
       g.shade = body.on === true;
+      this.blackoutLog(g, 0, "gm", "turned the helper " + (g.shade ? "on" : "off") + ".");
     } else if (what === "count") {
       if (!g || g.status !== "open") return json({ error: g ? (g.status === "done" ? "Blackout has been counted." : "Blackout has not begun.") : "Blackout has not started." }, 409);
       const rank = this.blackoutCount(g);
       g.end = { at: Date.now(), rank };
       g.status = "done";
+      this.blackoutLog(g, 0, "gm", "ran the count. " + rank.map((r) => r.place + ". P" + r.n + " " + r.score + " pts" + (r.keep ? " +" + r.keep : r.out ? " OUT" : "")).join(" · "));
       for (const r of rank) {
         if (r.keep) this.addCoins(r.n, r.keep);
         if (r.out) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted' AND out = 0`, BO_GAME, r.n);

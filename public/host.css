@@ -511,3 +511,60 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-map th { width: 30px; height: 26px; color: var(--muted); font-weight: 700; }
 .g5-map td { width: 30px; height: 30px; border: 1px solid #262626; text-align: center; color: #555; }
 .g5-map td.on { background: #2a2210; color: #f3d98f; font-weight: 800; border-color: #6b5420; }
+
+/* ---- Blackout only: the console shows this game and one drawer of estate tools ---- */
+#console.bo-only > :not(.bar):not(#g5-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
+#console.bo-only #g5-panel { margin-top: 18px; }
+.bo-more { margin-top: 26px; } .bo-more > summary { font-size: 14px; } .bo-more > .panel { margin-top: 14px; }
+.g5-steps { display: flex; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; flex-wrap: wrap; }
+.g5-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid #333; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.g5-steps li span { width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #222; font-size: 12px; }
+.g5-steps li.past { color: #8c8; border-color: #2c4a2c; } .g5-steps li.past span { background: #2c4a2c; color: #cfc; }
+.g5-steps li.cur { color: #000; background: var(--gold); border-color: var(--gold); } .g5-steps li.cur span { background: #000; color: var(--gold); }
+.g5-next { padding: 14px 16px; border: 1px solid var(--gold); border-radius: 10px; background: #15120a; }
+.g5-next p { margin: 0 0 10px; line-height: 1.45; } .g5-next .row { margin: 0; }
+.g5-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1px; margin: 14px 0; background: #2a2a2a; border: 1px solid #2a2a2a; border-radius: 10px; overflow: hidden; }
+.g5-stats > div { padding: 10px 12px; background: #0d0d0d; } .g5-stats b { display: block; font-family: var(--serif); font-size: 26px; line-height: 1.05; color: var(--gold); }
+.g5-stats small { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); line-height: 1.3; }
+@media (max-width: 700px) { .g5-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .g5-stats > div:last-child { grid-column: 1 / -1; } }
+.g5-tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid #333; margin-bottom: 14px; }
+.g5-tabs button { padding: 10px 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+.g5-tabs button.on { color: var(--gold); border-bottom-color: var(--gold); }
+.g5-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.g5-chips button { min-width: 74px; padding: 8px 10px; border: 1px solid #333; border-radius: 10px; background: #0d0d0d; color: #ddd; font: inherit; cursor: pointer; text-align: left; }
+.g5-chips button b { display: block; font-size: 16px; } .g5-chips button small { display: block; font-size: 12px; color: var(--muted); }
+.g5-chips button.on { border-color: var(--gold); background: #1d180b; } .g5-chips button.on b { color: var(--gold); }
+.g5-pl { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .g5-pl { grid-template-columns: minmax(0, 1fr); } }
+.g5-pl-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; } .g5-pl-h h3 { margin: 0; font-size: 18px; color: #fff; }
+.g5-tog { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; } .g5-tog input { accent-color: var(--gold); }
+.g5-board { width: 100%; max-width: 420px; height: auto; display: block; margin-top: 8px; background: #070b0c; border-radius: 10px; }
+.g5b-frame { fill: none; stroke: #8a6e2a; stroke-width: 2; } .g5b-t { fill: #111a1c; } .g5b-sw { fill: #ff6a5822; stroke: #ff8a7a55; }
+.g5b-l { fill: #b9a46a; font-size: 11px; font-weight: 700; text-anchor: middle; }
+.g5b-beam { fill: none; stroke: #ff4a3a; stroke-width: 2.5; opacity: .55; stroke-linejoin: round; } .g5b-beam.rf { stroke: #ffd24a; } .g5b-beam.on { opacity: 1; stroke-width: 4; } .g5b-beam.dim { opacity: .12; }
+.g5b-num { cursor: pointer; } .g5b-num circle { fill: #1a0806; stroke: #ff6a58; stroke-width: 1.5; } .g5b-num text { fill: #ffd9d2; font-size: 10px; font-weight: 800; text-anchor: middle; }
+.g5b-num.on circle { fill: #ff4a3a; stroke: #fff; } .g5b-num.on text { fill: #fff; }
+.g5b-mir { stroke: #9fd8e0; stroke-width: 5; stroke-linecap: round; }
+.g5b-real circle { fill: none; stroke: #6ea8ff; stroke-width: 1.5; stroke-dasharray: 3 2; } .g5b-real text { fill: #9fc4ff; font-size: 11px; font-weight: 800; text-anchor: middle; }
+.g5b-guess rect { stroke-width: 1.5; } .g5b-guess text { font-size: 10px; font-weight: 800; text-anchor: middle; fill: #fff; }
+.g5b-guess.ok rect { fill: #1f5a2a; stroke: #7fdb8a; } .g5b-guess.no rect { fill: #5a1f1f; stroke: #ff8a7a; }
+.g5b-me circle { fill: var(--gold); stroke: #fff; stroke-width: 2; } .g5b-me text { fill: #000; font-size: 12px; font-weight: 800; text-anchor: middle; }
+.g5-key i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: -1px; }
+.g5-key i:first-child { margin-left: 0; } .g5-key i.me { background: var(--gold); } .g5-key i.sw { background: #ff6a5844; border-radius: 2px; } .g5-key i.gs { background: #1f5a2a; border: 1px solid #7fdb8a; border-radius: 3px; } .g5-key i.rl { border: 1.5px dashed #6ea8ff; }
+.g5-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 14px; margin: 0 0 6px; font-size: 14px; }
+.g5-facts dt { color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding-top: 2px; } .g5-facts dd { margin: 0; color: #ddd; }
+.g5-pl-info h4 { margin: 18px 0 8px; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.g5-shots { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.g5-shots button { width: 100%; display: grid; grid-template-columns: 26px minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 8px; border: 1px solid #262626; border-radius: 8px; background: #0d0d0d; color: #ddd; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.g5-shots li.on button { border-color: #ff6a58; background: #1a0b09; }
+.g5-shots .n { width: 22px; height: 22px; border-radius: 50%; background: #2a100c; color: #ffb0a6; font-weight: 800; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.g5-shots .d small { display: block; color: var(--muted); font-size: 12px; } .g5-shots .t { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.g5-shots .rf { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #000; background: #ffd24a; border-radius: 3px; padding: 1px 4px; }
+.g5-gs { display: flex; flex-wrap: wrap; gap: 6px; } .g5-gs span { padding: 5px 9px; border-radius: 6px; border: 1px solid #333; font-size: 13px; }
+.g5-gs .ok { border-color: #3f8a4a; color: #b8f0c0; } .g5-gs .no { border-color: #8a3f3f; color: #ffc0b8; } .g5-gs .none { color: var(--muted); }
+.g5-log { margin: 0; padding: 0; list-style: none; max-height: 560px; overflow: auto; border: 1px solid #222; border-radius: 8px; }
+.g5-log li { display: grid; grid-template-columns: 92px 56px minmax(0, 1fr); gap: 8px; padding: 7px 10px; border-bottom: 1px solid #1a1a1a; font-size: 13px; line-height: 1.4; }
+.g5-log .t { color: var(--muted); white-space: nowrap; } .g5-log .w { font-weight: 800; color: #ddd; } .g5-log .x { color: #ddd; }
+.g5-log li.k-fire .x { color: #ffcfc8; } .g5-log li.k-buy .x { color: #f3d98f; } .g5-log li.k-guess .x { color: #c8ddff; } .g5-log li.k-gm { background: #14140c; } .g5-log li.k-gm .w { color: var(--gold); }
+.g5-map td button { width: 100%; height: 100%; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
+.g5-danger { margin-top: 26px; border-color: #4a2020; } .g5-danger summary { color: #ff9a8a; }
