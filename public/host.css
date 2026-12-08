@@ -568,3 +568,5 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-log li.k-fire .x { color: #ffcfc8; } .g5-log li.k-buy .x { color: #f3d98f; } .g5-log li.k-guess .x { color: #c8ddff; } .g5-log li.k-gm { background: #14140c; } .g5-log li.k-gm .w { color: var(--gold); }
 .g5-map td button { width: 100%; height: 100%; border: 0; background: none; color: inherit; font: inherit; font-weight: 800; cursor: pointer; }
 .g5-danger { margin-top: 26px; border-color: #4a2020; } .g5-danger summary { color: #ff9a8a; }
+.g5-h { margin: 22px 0 10px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.g5-tester { margin-bottom: 18px; border-color: #3f7a8a; background: #0b1416; } .g5-tester .row { margin: 10px 0 0; flex-wrap: wrap; gap: 8px; }

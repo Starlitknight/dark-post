@@ -11,6 +11,8 @@
   var ARROW = { u: "↑", d: "↓", l: "←", r: "→" }, WORD = { u: "up", d: "down", l: "left", r: "right" };
   var box, V = null, S = { shop: /[?&]shop\b/.test(root.location.search) && !/[?&]practice\b/.test(root.location.search), pick: null, sure: false, mode: "fire", dir: null, mirrors: [], show: null, sel: null, arm: false, busy: false, view: null, how: false, fresh: false }, poll = 0, toastT = 0, audio = null;
   var PRAC = /[?&]practice\b/.test(root.location.search);
+  // the GM's tester seat: the real game, as a player sees it, from the GM's own console sign-in
+  var TESTER = !PRAC && /[?&]tester\b/.test(root.location.search), Q = TESTER ? "?tester=1" : "";
   var still = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
@@ -19,11 +21,11 @@
   var who = function (n) { return PRAC ? (n === 0 ? "You" : "Bot " + n) : "Player " + n; };
   var tag = function (n) { return PRAC ? (n === 0 ? "You" : "Bot " + n) : "P" + n; };
   var cx = function (c) { return FR + c * T + T / 2; }, cy = function (r) { return FR + r * T + T / 2; };
-  var lookOf = function (n) { return (V && V.faces && V.faces[n]) || AV.PRESETS[(n * 5 + 3) % AV.PRESETS.length]; };
+  var lookOf = function (n) { return (V && V.faces && V.faces[n]) || AV.PRESETS[n === "T" ? 0 : (n * 5 + 3) % AV.PRESETS.length]; };
   var face = function (n, ring) { return AV.draw(lookOf(n), { ring: ring || "#c9a85a", ringWidth: 3, label: n === (V && V.n) ? "You" : who(n) }); };
 
   function api(method, path, body) {
-    return fetch(path, { method: method, credentials: "same-origin", cache: "no-store", headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined })
+    return fetch(path, { method: method, credentials: "same-origin", cache: "no-store", headers: Object.assign(body ? { "Content-Type": "application/json" } : {}, TESTER ? { "X-Tester": "1" } : {}), body: body ? JSON.stringify(body) : undefined })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { j.http = r.status; return j; }); });
   }
   function toast(text) {
@@ -80,7 +82,7 @@
   function figure(n, sq, cls, tag) {
     var h = T * 1.5, w = h * 72 / 124, x = cx(sq[0]) - w / 2, y = cy(sq[1]) + T * 0.34 - h * 118 / 124;
     return '<g class="bo-fig ' + cls + '"><ellipse class="bo-ring" cx="' + cx(sq[0]) + '" cy="' + (cy(sq[1]) + T * 0.3) + '" rx="' + T * 0.4 + '" ry="' + T * 0.16 + '"/>' +
-      AV.sprite(lookOf(n), PRAC ? (n === 0 ? G.bib : null) : n).replace("<svg ", '<svg x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" ') +
+      AV.sprite(lookOf(n), PRAC ? (n === 0 ? G.bib : null) : n === "T" ? null : n).replace("<svg ", '<svg x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + h.toFixed(1) + '" ') +
       (tag ? '<g transform="translate(' + cx(sq[0]) + " " + (y - 6) + ')"><rect x="' + (tag.length > 3 ? -38 : -30) + '" y="-15" width="' + (tag.length > 3 ? 76 : 60) + '" height="26" rx="13" class="bo-tagbg"/><text class="bo-tagtx" y="4">' + tag + "</text></g>" : "") + "</g>";
   }
   // a guess: the player's portrait in a ring on the square
@@ -120,7 +122,9 @@
     else { v.end = G.end; v.all = G.all; }
     return v;
   }
+  function pNote(body) { try { api("POST", "/api/blackout/practice", body).catch(function () {}); } catch (e) {} }
   function pHide(sq) {
+    pNote({ e: "start" });
     var used = {}, k, c; used[sq[0] + "," + sq[1]] = true; G.sq = sq;
     for (k = 1; k <= 7; k++) { do { c = [Math.floor(Math.random() * G.size), Math.floor(Math.random() * G.size)]; } while (used[c[0] + "," + c[1]]); used[c[0] + "," + c[1]] = true; G.bots[k].sq = c; }
     G.status = "open"; pSave();
@@ -171,6 +175,8 @@
     rows.sort(function (a, b) { return b.score - a.score || b.finds.length - a.finds.length || a.used - b.used || (b.n || 99) - (a.n || 99) || 0; });
     rows.forEach(function (r, i) { r.place = i + 1; r.keep = [5, 3, 1][i] || 0; r.out = i >= rows.length - 2; });
     G.end = { at: Date.now(), rank: rows }; G.all = all; G.status = "done"; pSave();
+    var mine = rows.filter(function (r) { return r.n === 0; })[0];
+    if (mine) pNote({ e: "done", place: mine.place, score: mine.score, finds: mine.finds.length, foundBy: mine.foundBy.length });
   }
   // the same answers the server gives, made here
   function pAct(body) {
@@ -208,9 +214,9 @@
       else ctl = '<button type="button" class="bo-buy' + (S.buyArm === x.id ? " armed" : "") + '" data-a="buy" data-v="' + x.id + '">' + (S.buyArm === x.id ? "TAP TO PAY " + price : "BUY") + "</button>" + (n ? '<small class="bo-own">' + n + " of " + max + "</small>" : "");
       return '<div class="bo-item' + (n ? " on" : "") + '"><i>' + ICON[x.id] + "</i><span><b>" + x.name + "</b><small>" + x.what + "</small></span><em>" + price + '<img src="/art/props/coin.webp" alt=""></em><div class="bo-ctl">' + ctl + "</div></div>";
     }).join("");
-    var head = real ? '<p class="bo-tip">You have <b>' + coins + " coins</b>. What you buy is yours at once, and nobody else sees it. No refunds.</p>"
+    var head = real ? '<p class="bo-tip">' + (TESTER ? "Tester: these are <b>test coins</b>, not real ones. " : "") + 'You have <b>' + coins + " coins</b>. What you buy is yours at once, and nobody else sees it. No refunds.</p>"
       : '<p class="bo-tip">Buy before you hide. <b>Practice is free.</b> In the real game they come out of your coins.</p>';
-    var foot = real ? '<a class="bo-go bo-a" href="/">BACK TO THE ESTATE</a>' + (V.status === "open" ? '<a class="bo-link" href="/blackout.html">To the vault</a>' : "")
+    var foot = real ? (TESTER ? '<a class="bo-go bo-a" href="/blackout.html?tester=1">TO THE TESTER\'S VAULT</a><a class="bo-link" href="/host">Back to the console</a>' : '<a class="bo-go bo-a" href="/">BACK TO THE ESTATE</a>' + (V.status === "open" ? '<a class="bo-link" href="/blackout.html">To the vault</a>' : ""))
       : '<p class="bo-tip">' + (sum ? "In the real game: <b>" + sum + " coins</b>" : "Nothing bought") + '</p><button type="button" class="bo-go" data-a="pshop">' + (sum ? "DONE · CHOOSE WHERE TO HIDE" : "SKIP THE SHOP · CHOOSE WHERE TO HIDE") + "</button>";
     box.className = "gate";
     box.innerHTML = top() + '<div class="bo-shop"><h1>The shop</h1>' + head + rows + foot + "</div>" + howHtml();
@@ -258,7 +264,7 @@
     return '<div class="bo-map" id="bo-map">' + out.join("") + "</div>";
   }
   function top(sub) {
-    return '<div class="bo-top"><a href="/" aria-label="Back to the estate">‹ ESTATE</a><div class="bo-title"><small>' + (sub || (PRAC ? "PRACTICE" : "GAME 5")) + '</small><b>Blackout</b></div><button type="button" class="bo-how" data-a="how">? RULES</button></div>';
+    return '<div class="bo-top"><a href="/" aria-label="Back to the estate">‹ ESTATE</a><div class="bo-title"><small>' + (sub || (PRAC ? "PRACTICE" : TESTER ? "GAME 5 · TESTER" : "GAME 5")) + '</small><b>Blackout</b></div><button type="button" class="bo-how" data-a="how">? RULES</button></div>';
   }
   function gate(title, text) {
     var mine = V && V.n ? '<div class="bo-gateface">' + face(V.n, "#8fd6c8") + "</div>" : "";
@@ -293,6 +299,7 @@
     if (V.status === "done") return ending();
     var me = V.me;
     if (S.shop && !PRAC && (V.status === "setup" || V.status === "open")) return shopScreen();
+    if (TESTER && !me.sq) return gate("The tester has no square", "Give the tester a square in your console, then come back. Only you see this seat: nobody else's beams hit it, and the count leaves it out.");
     if (V.status === "setup") return gate(me.sq ? "You are hidden" : "Choose a square", me.sq ? "Your square is <b>" + sqName(me.sq) + "</b>. The lights go out when the GameMaster starts the game." : "Send the GameMaster your hiding square in a private message, for example C7. The lights go out when everyone is hidden.");
     var others = V.roster.filter(function (n) { return n !== V.n; }), o = { things: [], mirrors: [], old: [], lamp: me.sq }, shown = S.show != null ? me.shots[S.show] : null;
     // the squares some beam of theirs has already crossed: what is swept, and what is still dark
@@ -316,7 +323,7 @@
     for (var i = 0; i < me.beams; i++) pips += '<i class="' + (i < me.left ? "on" : "") + '"></i>';
     var hud = '<div class="bo-hud"><div class="bo-pips" aria-label="' + me.left + ' beams left">' + pips + "</div><span><b>" + me.left + "</b> beams · <b>" + me.mirrors + "</b> mirrors · <b>" + made + "/" + others.length + "</b> guessed</span></div>";
     var tabs = '<div class="bo-tabs"><button type="button" data-a="mode" data-v="fire" class="' + (S.mode === "fire" ? "on" : "") + '">FIRE</button><button type="button" data-a="mode" data-v="guess" class="' + (S.mode === "guess" ? "on" : "") + '">GUESS</button><button type="button" data-a="mode" data-v="log" class="' + (S.mode === "log" ? "on" : "") + '">LOG<sup>' + me.shots.length + "</sup></button></div>";
-    var shopRow = !PRAC && V.shop ? '<p class="bo-tip bo-shopnote">More beams, a mirror or rangefinders: walk to the shop in the estate. You have ' + me.coins + " coins.</p>" : "";
+    var shopRow = !PRAC && V.shop ? (TESTER ? '<p class="bo-tip bo-shopnote">Tester: <a href="/blackout.html?tester=1&shop=1">open the tester\'s shop</a>. ' + me.coins + " test coins.</p>" : '<p class="bo-tip bo-shopnote">More beams, a mirror or rangefinders: walk to the shop in the estate. You have ' + me.coins + " coins.</p>") : "";
     var endBtn = PRAC ? '<button type="button" class="bo-go ' + (S.sure ? "warn" : "ghost") + '" data-a="pcount">' + (S.sure ? "TAP AGAIN TO END" : "END PRACTICE · SEE THE COUNT") + "</button>" : "";
     var panel;
     if (S.mode === "fire") {

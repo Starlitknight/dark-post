@@ -63,7 +63,7 @@ ok("the count is shown as practice", /You would/.test(await text()) && /Practice
 await tap('[data-a="view"][data-v="' + g.end.rank[0].n + '"]'); await sleep(150); await shot("7-count-beams");
 ok("every bot fired all its beams and no bot guessed its own square", Object.entries(g.all).every(([k, a]) => k === "0" || (a.shots.length === g.bots[k].beams && !a.guesses[k])));
 await tap('[data-a="pagain"]'); await sleep(200); ok("practise again starts fresh, at the shop", /The shop/.test(await text()));
-ok("practice sent nothing to the game: " + posts.join(" "), posts.length === 0);
+ok("practice sent nothing to the game, only its start and its end to the practice count: " + posts.join(" "), posts.every((u) => u.endsWith("/api/blackout/practice")) && posts.length === 2);
 ok("no page errors: " + errs.slice(0, 3).join(" | "), errs.length === 0);
 // how good the bots are: 40 counts with the player idle
 const stats = await page.evaluate(async () => {

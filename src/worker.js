@@ -60,6 +60,8 @@ const BO_GAME = 5, BO_SIZE = 10, BO_BEAMS = 10, BO_MIRRORS = 2, BO_PRIZES = [5, 
 const BO_DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 // the Blackout shop: what each item costs, and how many one player may buy
 const BO_SHOP = { beam: { price: 5, max: 2 }, mirror: { price: 10, max: 1 }, range: { price: 10, max: 2 } };
+// the GM's tester seat starts with these test coins, enough to buy the whole shop
+const BO_TEST_COINS = 40;
 // a move the rules do not allow right now: the page is told why, and nothing changes
 class DoorsRefusal extends Error {}
 // the server's own dice: nothing a page could predict
@@ -510,6 +512,7 @@ export class Game extends DurableObject {
       if (path === "/api/doors/act" && method === "POST") return this.doorsAct(request);
       if (path === "/api/blackout" && method === "GET") return this.blackoutGet(request);
       if (path === "/api/blackout/act" && method === "POST") return this.blackoutAct(request);
+      if (path === "/api/blackout/practice" && method === "POST") return this.blackoutPracticeNote(request);
       if (path === "/api/heist" && method === "GET") return this.heistGet(request);
       if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
       if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
@@ -4528,6 +4531,32 @@ export class Game extends DurableObject {
     rows.forEach((r, i) => { r.place = i + 1; r.keep = BO_PRIZES[i] || 0; r.out = i >= rows.length - BO_OUT; });
     return rows;
   }
+  // The GM's tester seat: the GM plays the real game from a player's page, on a square of their own, with free test
+  // coins in the shop. Nobody else's beams ever hit the tester, the tester is in no one's guesses, and the count leaves
+  // the tester out. The tester's beams do cross the real players: the GM knows where they are anyway.
+  blackoutTesterSeat(request) { return request.headers.get("X-Tester") === "1" && this.hostAuthed(request) ? { number: "T", tester: true } : null; }
+  blackoutTesterOf(g) {
+    if (!g.tester) g.tester = { sq: null, beams: BO_BEAMS, mirrors: BO_MIRRORS, vest: 0, range: 0, bought: {}, spent: 0, shots: [], guesses: {}, coins: BO_TEST_COINS };
+    return g.tester;
+  }
+  // practice against the bots runs on the player's own page; the page says when a practice starts and how it ended
+  blackoutPractice() { try { return JSON.parse(this.get("bo_practice", "{}")) || {}; } catch (e) { return {}; } }
+  async blackoutPracticeNote(request) {
+    const inv = this.inHall(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = await readJson(request), all = this.blackoutPractice(), n = String(inv.number);
+    const r = all[n] || (all[n] = { starts: 0, games: 0, best: null, last: null, at: 0 });
+    if (body.e === "start") r.starts = Math.min(9999, r.starts + 1);
+    else if (body.e === "done") {
+      const num = (x, a, b) => (Number.isInteger(x) && x >= a && x <= b ? x : null);
+      const game = { place: num(body.place, 1, 8), score: num(body.score, -50, 50), finds: num(body.finds, 0, 7), foundBy: num(body.foundBy, 0, 7), at: Date.now() };
+      r.games = Math.min(9999, r.games + 1); r.last = game;
+      if (game.place && (!r.best || game.place < r.best.place || (game.place === r.best.place && game.score > r.best.score))) r.best = game;
+    } else return json({ error: "Start or done." }, 400);
+    r.at = Date.now();
+    this.set("bo_practice", JSON.stringify(all));
+    return json({ ok: true });
+  }
   blackoutBrief(inv) {
     const g = this.blackout();
     if (!g) return null;
@@ -4539,13 +4568,14 @@ export class Game extends DurableObject {
   }
   blackoutView(inv, g) {
     if (!g) return { status: "none" };
-    const p = g.players[inv.number] || null;
+    const p = inv.tester ? this.blackoutTesterOf(g) : g.players[inv.number] || null;
     const v = { status: g.status, size: g.size, roster: g.roster, playing: !!p, n: inv.number, faces: {} };
     // how each player looks: the same faces the gallery shows
     for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number) || r.number === inv.number) v.faces[r.number] = parseAvatar(r.avatar);
     if (p && g.status !== "done") {
       v.me = { sq: p.sq, beams: p.beams, left: p.beams - p.shots.length, mirrors: p.mirrors, vest: p.vest || 0, guesses: p.guesses,
-        shots: p.shots.map((s) => ({ d: s.d, m: s.m, hits: s.hits, r: !!s.r, dist: s.dist || null })), range: p.range || 0, bought: p.bought || {}, coins: this.heistBalance(inv.number) };
+        shots: p.shots.map((s) => ({ d: s.d, m: s.m, hits: s.hits, r: !!s.r, dist: s.dist || null })), range: p.range || 0, bought: p.bought || {}, coins: inv.tester ? p.coins : this.heistBalance(inv.number) };
+      if (inv.tester) v.tester = true;
       v.shop = BO_SHOP;
       v.shade = !!g.shade;
     }
@@ -4557,17 +4587,18 @@ export class Game extends DurableObject {
     return v;
   }
   blackoutGet(request) {
-    const inv = this.inHall(request);
+    const inv = this.blackoutTesterSeat(request) || this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
     return json(this.blackoutView(inv, this.blackout()));
   }
   async blackoutAct(request) {
-    const inv = this.inHall(request);
+    const inv = this.blackoutTesterSeat(request) || this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
     const body = await readJson(request), g = this.blackout();
     if (!g) return json({ error: "Blackout has not started." }, 409);
-    const p = g.players[inv.number];
+    const p = inv.tester ? this.blackoutTesterOf(g) : g.players[inv.number];
     if (!p) return json({ error: "You are not playing Blackout." }, 403);
+    if (inv.tester && !p.sq && String((body && body.a) || "") !== "buy") return json({ error: "Give the tester a square in the console first.", view: this.blackoutView(inv, g) }, 409);
     const a = String((body && body.a) || "");
     // the shop: open while players hide and while the game is on. The coins come off here, on the server.
     if (a === "buy") {
@@ -4579,9 +4610,9 @@ export class Game extends DurableObject {
       // a page says how many it believes it has: a purchase that is sent twice is made once
       if (typeof body.have === "number" && body.have !== have) return json({ error: "Out of step.", stale: true, view: this.blackoutView(inv, g) }, 409);
       if (have >= item.max) return json({ error: "You can buy " + item.max + " of those at most.", view: this.blackoutView(inv, g) }, 409);
-      const coins = this.heistBalance(inv.number);
+      const coins = inv.tester ? p.coins : this.heistBalance(inv.number);
       if (coins < item.price) return json({ error: "That costs " + item.price + " coins. You have " + coins + ".", view: this.blackoutView(inv, g) }, 409);
-      this.addCoins(inv.number, -item.price);
+      if (inv.tester) p.coins -= item.price; else this.addCoins(inv.number, -item.price);
       p.bought[id] = have + 1; p.spent = (p.spent || 0) + item.price;
       if (id === "beam") p.beams += 1; else if (id === "mirror") p.mirrors += 1; else if (id === "range") p.range = (p.range || 0) + 1;
       this.blackoutLog(g, inv.number, "buy", "bought " + ({ beam: "an extra beam", mirror: "an extra mirror", range: "a rangefinder" })[id] + " for " + item.price + " coins (" + coins + " → " + (coins - item.price) + "). Now " + p.beams + " beams, " + p.mirrors + " mirrors, " + (p.range || 0) + " rangefinder" + (p.range === 1 ? "" : "s") + ".");
@@ -4608,7 +4639,7 @@ export class Game extends DurableObject {
       }
       const cells = this.blackoutTrace(g.size, p.sq, d, mirrors), on = new Set(cells.map((c) => c[0] + "," + c[1]));
       // who, by number: never where along the beam, and never in the order the beam met them
-      const hits = g.roster.filter((n) => n !== inv.number && on.has(g.players[n].sq[0] + "," + g.players[n].sq[1]));
+      const hits = g.roster.filter((n) => n !== inv.number && g.players[n].sq && on.has(g.players[n].sq[0] + "," + g.players[n].sq[1]));
       const shot = { d, m: mirrors, hits, at: Date.now() };
       // a rangefinder beam is the one exception: it also says how many squares along the beam each player stands
       if (body.r) {
@@ -4641,12 +4672,13 @@ export class Game extends DurableObject {
   blackoutRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
   hostBlackoutView() {
     const g = this.blackout();
-    if (!g) return { status: "none", roster: this.blackoutRoster(), game: BO_GAME };
+    if (!g) return { status: "none", roster: this.blackoutRoster(), game: BO_GAME, practice: this.blackoutPractice() };
     const online = new Set(this.onlineNumbers());
     return {
       game: BO_GAME, status: g.status, size: g.size, roster: g.roster, shade: !!g.shade, startedAt: g.startedAt || 0, prizes: BO_PRIZES, outs: BO_OUT,
       players: g.roster.map((n) => { const p = g.players[n]; return { n, random: !!p.random, sq: p.sq, beams: p.beams, mirrors: p.mirrors, vest: p.vest || 0, range: p.range || 0, bought: p.bought || {}, spent: p.spent || 0, shots: p.shots, guesses: p.guesses, coins: this.heistBalance(n), online: online.has(n) }; }),
       projection: g.status === "open" ? this.blackoutCount(g) : null, end: g.end || null, log: g.log || [],
+      tester: g.tester || null, testCoins: BO_TEST_COINS, practice: this.blackoutPractice(),
     };
   }
   async hostBlackout(request) {
@@ -4698,6 +4730,18 @@ export class Game extends DurableObject {
       }
       g.status = "open"; g.startedAt = Date.now();
       this.blackoutLog(g, 0, "gm", "started Blackout." + (missing.length ? " Hid at random: " + missing.map((n) => "P" + n + " on " + this.blackoutSqName(g.players[n].sq)).join(", ") + "." : ""));
+    } else if (what === "tester") {
+      // the GM's own test seat: a square (changed only before the tester has fired), or a fresh start
+      if (!g || g.status === "done") return json({ error: g ? "Blackout is over." : "Set Blackout up first." }, 409);
+      if (body.fresh === true) { delete g.tester; this.blackoutTesterOf(g); this.blackoutLog(g, "T", "gm", "started the tester afresh (" + BO_TEST_COINS + " test coins)."); }
+      else {
+        const t = this.blackoutTesterOf(g);
+        if (t.shots.length) return json({ error: "The tester has fired already. Start the tester afresh to move." }, 409);
+        const sq = body.sq === "" || body.sq == null ? null : this.blackoutParse(g.size, body.sq);
+        if (body.sq && !sq) return json({ error: "Write the square as a letter and a number, like C7." }, 400);
+        t.sq = sq;
+        this.blackoutLog(g, "T", "gm", sq ? "put the tester on " + this.blackoutSqName(sq) + "." : "cleared the tester's square.");
+      }
     } else if (what === "shade") {
       if (!g || g.status === "done") return json({ error: "Blackout is not being played." }, 409);
       g.shade = body.on === true;

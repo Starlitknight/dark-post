@@ -1146,7 +1146,20 @@
   var g5UI = { tab: null, sel: null, shot: null, truth: true, log: "all" };
   function g5Sq(sq) { return sq ? G5C[sq[0]] + (sq[1] + 1) : "–"; }
   function g5T(at) { return at ? new Date(at).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }) : ""; }
-  function g5Who(n) { return n === 0 ? "You (GM)" : "P" + n; }
+  function g5Who(n) { return n === 0 ? "You (GM)" : n === "T" ? "Tester" : "P" + n; }
+  // practice against the bots, as each player's page reports it
+  function g5Prac(v, n) {
+    var r = v.practice && v.practice[n];
+    if (!r || !(r.starts || r.games)) return "none yet";
+    return r.games + " finished" + (r.starts > r.games ? ", " + (r.starts - r.games) + " left unfinished" : "") + (r.best ? " · best: place " + r.best.place + " of 8 (" + r.best.score + " pts)" : "") + (r.at ? ' <span class="g3-small">· last ' + esc(htime(r.at)) + "</span>" : "");
+  }
+  function g5PracTable(v) {
+    var nums = v.roster;
+    return '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Started</th><th>Finished</th><th>Best place</th><th>Last game</th><th>When</th></tr></thead><tbody>' + nums.map(function (n) {
+      var r = (v.practice && v.practice[n]) || {};
+      return '<tr><td class="g4-l">' + esc(hwho(n)) + "</td><td>" + (r.starts || 0) + "</td><td>" + (r.games || 0) + "</td><td>" + (r.best ? r.best.place + " (" + r.best.score + " pts)" : "–") + "</td><td>" + (r.last ? "place " + r.last.place + ", " + r.last.finds + " found, found by " + r.last.foundBy : "–") + '</td><td class="g4-l">' + (r.at ? esc(htime(r.at)) : "–") + "</td></tr>";
+    }).join("") + '</tbody></table></div><p class="g3-small">Practice runs on each player\'s own phone against seven bots and counts for nothing. Their page reports each practice it starts and how it ended.</p>';
+  }
   function g5Name(n) { var p = byNumber(n); return p && p.name ? p.name : ""; }
   // the path of a beam, exactly as the game draws it: from the shooter's square, turned by that beam's own mirrors
   function g5Trace(size, sq, d, mirrors) {
@@ -1260,7 +1273,7 @@
     var list = (v.log || []).filter(function (e) { return only === "all" || String(e.n) === String(only); }).slice().reverse();
     if (!list.length) return '<p class="g3-small">Nothing yet.' + ((v.log || []).length ? "" : " The log records every move from now on.") + "</p>";
     return '<ol class="g5-log">' + list.map(function (e) {
-      return '<li class="k-' + e.k + '"><span class="t">' + g5T(e.at) + '</span><span class="w">' + (e.n ? '<button type="button" class="link" data-g5="pick" data-n="' + e.n + '">P' + e.n + "</button>" : "GM") + '</span><span class="x">' + esc(e.t) + "</span></li>";
+      return '<li class="k-' + e.k + '"><span class="t">' + g5T(e.at) + '</span><span class="w">' + (e.n === "T" ? '<button type="button" class="link" data-g5="tab" data-v="tester">Tester</button>' : e.n ? '<button type="button" class="link" data-g5="pick" data-n="' + e.n + '">P' + e.n + "</button>" : "GM") + '</span><span class="x">' + esc(e.t) + "</span></li>";
     }).join("") + "</ol>";
   }
   // one player, everything: their board, their beams, their guesses, what they bought, their own log
@@ -1275,12 +1288,14 @@
       ["Coins now", String(p.coins)],
       ["Guesses", Object.keys(p.guesses || {}).length + " of " + (v.roster.length - 1)],
       ["Points now", r ? "<b>" + r.score + "</b> · place " + r.place + (r.keep ? " (keeps +" + r.keep + ")" : r.out ? " (OUT)" : "") : "–"],
-      ["Online", p.online ? '<span class="g5-ok">● on the site now</span>' : "not now"]
+      ["Online", p.online ? '<span class="g5-ok">● on the site now</span>' : "not now"],
+      ["Practice", g5Prac(v, p.n)]
     ];
-    var kit = open || v.status === "setup" ? '<details class="g3-pr" data-k="g5kit' + p.n + '"><summary><b>Change by hand</b></summary><p class="g3-small">Beams and mirrors already include what they bought. Use this only to fix something.</p><div class="row">' +
+    if (p.n === "T") facts = facts.filter(function (f) { return ["Points now", "Online", "Practice"].indexOf(f[0]) < 0; }).map(function (f) { return f[0] === "Coins now" ? ["Test coins", String(p.coins)] : f; });
+    var kit = p.n !== "T" && (open || v.status === "setup") ? '<details class="g3-pr" data-k="g5kit' + p.n + '"><summary><b>Change by hand</b></summary><p class="g3-small">Beams and mirrors already include what they bought. Use this only to fix something.</p><div class="row">' +
       '<label>Beams <input class="g5-in" id="g5b-' + p.n + '" type="number" min="1" max="30" value="' + p.beams + '"></label> <label>Mirrors <input class="g5-in" id="g5m-' + p.n + '" type="number" min="0" max="6" value="' + p.mirrors + '"></label> ' +
       '<button type="button" class="btn ghost" data-g5="save" data-n="' + p.n + '">Save</button></div></details>' : "";
-    return '<div class="g5-pl"><div class="g5-pl-board"><div class="g5-pl-h"><h3>' + esc(hwho(p.n)) + '</h3><label class="g5-tog"><input type="checkbox" data-g5="truth"' + (g5UI.truth ? " checked" : "") + "> Show where everyone really is</label></div>" + g5Board(v, p) +
+    return '<div class="g5-pl"><div class="g5-pl-board"><div class="g5-pl-h"><h3>' + esc(p.n === "T" ? "You, as the tester" : hwho(p.n)) + '</h3><label class="g5-tog"><input type="checkbox" data-g5="truth"' + (g5UI.truth ? " checked" : "") + "> Show where everyone really is</label></div>" + g5Board(v, p) +
       '<p class="g3-small g5-key"><i class="me"></i> their square <i class="sw"></i> squares their beams crossed <i class="gs"></i> their guess (green right, red wrong) <i class="rl"></i> where others really are. Tap a beam number to see its mirrors.</p></div>' +
       '<div class="g5-pl-info"><dl class="g5-facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" +
       "<h4>Beams" + (g5UI.shot != null ? ' <button type="button" class="link" data-g5="shot" data-k="-1">show all</button>' : "") + "</h4>" + g5Shots(v, p) +
@@ -1299,7 +1314,7 @@
     var stepper = '<ol class="g5-steps">' + steps.map(function (x, i) { return '<li class="' + (i < at ? "past" : i === at ? "cur" : "") + '"><span>' + (i + 1) + "</span>" + x[1] + "</li>"; }).join("") + "</ol>";
     if (st === "none") {
       html = stepper + '<div class="g5-next"><p><b>Blackout is not set up.</b> Setting it up deals in the ' + v.roster.length + " players still in the game: " + esc(v.roster.map(function (n) { return "P" + n; }).join(", ")) + ". From then on they can visit the shop. The game itself shows nothing until you start it.</p>" +
-        '<button type="button" class="btn" data-g5="setup">Set up Blackout</button></div>';
+        '<button type="button" class="btn" data-g5="setup">Set up Blackout</button></div><h3 class="g5-h">Practice against the bots, so far</h3>' + g5PracTable(v);
     } else {
       var P = v.players, open = st === "open", done = st === "done";
       var fired = P.reduce(function (t, p) { return t + p.shots.length; }, 0), total = P.reduce(function (t, p) { return t + p.beams; }, 0);
@@ -1318,13 +1333,13 @@
         next = '<div class="g5-next"><p><b>Blackout is live</b> since ' + esc(htime(v.startedAt)) + ". Players fire and guess in their own time and can change guesses until you count. The count pays +" + v.prizes.join(", +") + " to the top three and sends the last " + v.outs + " out.</p>" +
           '<div class="row"><button type="button" class="btn" data-g5="count">Run the count</button><button type="button" class="btn ghost" data-g5="shade">' + (v.shade ? "Helper ON · turn off" : "Helper OFF · turn on") + "</button></div></div>";
       } else next = '<div class="g5-next"><p><b>Blackout is over.</b> Counted ' + esc(htime(v.end.at)) + ". The winners are paid and the last " + v.outs + " are out.</p></div>";
-      var tabs = (st === "setup" ? [["squares", "Squares"]] : []).concat([["players", "Players"], ["count", done ? "The count" : "Count now"], ["map", "Map"], ["log", "Game log · " + (v.log || []).length]]);
+      var tabs = (st === "setup" ? [["squares", "Squares"]] : []).concat([["players", "Players"], ["count", done ? "The count" : "Count now"], ["map", "Map"], ["log", "Game log · " + (v.log || []).length], ["practice", "Practice"]], done ? [] : [["tester", "You · tester"]]);
       if (!g5UI.tab || !tabs.some(function (t) { return t[0] === g5UI.tab; })) g5UI.tab = st === "setup" ? "squares" : "players";
       var tabbar = '<div class="g5-tabs">' + tabs.map(function (t) { return '<button type="button" data-g5="tab" data-v="' + t[0] + '" class="' + (g5UI.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
       var body = "";
       if (g5UI.tab === "squares") {
-        body = '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Square</th><th></th><th>Shop</th><th>Coins</th></tr></thead><tbody>' + P.map(function (p) {
-          return '<tr><td class="g4-l">' + esc(hwho(p.n)) + '</td><td><input class="g5-in g5-sq" id="g5s-' + p.n + '" type="text" maxlength="3" value="' + (p.sq ? g5Sq(p.sq) : "") + '" placeholder="C7" aria-label="Square for Player ' + p.n + '"></td><td><button type="button" class="btn ghost" data-g5="savesq" data-n="' + p.n + '">Save</button></td><td class="g4-l">' + g5Bought(p) + "</td><td>" + p.coins + "</td></tr>";
+        body = '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Square</th><th></th><th>Shop</th><th>Coins</th><th>Practice</th></tr></thead><tbody>' + P.map(function (p) {
+          return '<tr><td class="g4-l">' + esc(hwho(p.n)) + '</td><td><input class="g5-in g5-sq" id="g5s-' + p.n + '" type="text" maxlength="3" value="' + (p.sq ? g5Sq(p.sq) : "") + '" placeholder="C7" aria-label="Square for Player ' + p.n + '"></td><td><button type="button" class="btn ghost" data-g5="savesq" data-n="' + p.n + '">Save</button></td><td class="g4-l">' + g5Bought(p) + "</td><td>" + p.coins + '</td><td class="g4-l">' + g5Prac(v, p.n) + "</td></tr>";
         }).join("") + '</tbody></table></div><p class="g3-small">A letter A to ' + G5C[v.size - 1] + " and a number 1 to " + v.size + ", like C7. Two players cannot share a square. Squares are fixed once you start.</p>" + g5Map(v);
       } else if (g5UI.tab === "players") {
         if (g5UI.sel == null || !P.some(function (p) { return p.n === g5UI.sel; })) g5UI.sel = P[0].n;
@@ -1335,10 +1350,20 @@
         body = chips + (sp.sq ? g5Player(v, sp, open) : '<p class="g3-small">' + esc(hwho(sp.n)) + " has no square yet. Type it in under Squares.</p>" + '<h4>Shop</h4><p>' + g5Bought(sp) + "</p><h4>Their log</h4>" + g5LogHtml(v, sp.n));
       } else if (g5UI.tab === "count") {
         body = '<p class="g3-small">' + (done ? "The count as it was run." : "What the count would do if you ran it now. It changes as players guess.") + "</p>" + g5Rank(done ? v.end.rank : v.projection || [], done) + (open ? '<div class="row"><button type="button" class="btn" data-g5="count">Run the count</button></div>' : "");
+      } else if (g5UI.tab === "practice") {
+        body = g5PracTable(v);
+      } else if (g5UI.tab === "tester") {
+        var T = v.tester || { sq: null, beams: 10, mirrors: 2, range: 0, bought: {}, spent: 0, shots: [], guesses: {}, coins: v.testCoins };
+        body = '<div class="g5-next g5-tester"><p><b>Your tester seat.</b> Play the real game exactly as players see it, on a square of your own, with ' + v.testCoins + " free test coins for the shop. Nobody else's beams hit the tester, no one can guess it, and the count leaves it out. Your beams do cross the real players.</p>" +
+          '<div class="row"><label>Tester\'s square <input class="g5-in g5-sq" id="g5s-T" type="text" maxlength="3" value="' + (T.sq ? g5Sq(T.sq) : "") + '" placeholder="E5"' + (T.shots.length ? " disabled" : "") + '></label> <button type="button" class="btn ghost" data-g5="savetester"' + (T.shots.length ? " disabled" : "") + ">Save</button></div>" +
+          '<div class="row"><a class="btn" href="/blackout.html?tester=1" target="_blank" rel="noopener">Open the tester\'s game</a> <a class="btn ghost" href="/blackout.html?tester=1&shop=1" target="_blank" rel="noopener">Open the tester\'s shop</a> <button type="button" class="btn ghost" data-g5="freshtester">Start the tester afresh</button></div>' +
+          '<p class="g3-small">' + (T.shots.length ? "The square is fixed now that the tester has fired. Start afresh to move it. " : "") + "Starting afresh clears the tester's beams, guesses and purchases and gives back the test coins.</p></div>" +
+          (T.sq ? g5Player(v, Object.assign({}, T, { n: "T" }), open) : "");
       } else if (g5UI.tab === "map") {
         body = '<p class="g3-small">Where everyone really is. Tap a number to open that player.</p>' + g5Map(v);
       } else {
-        body = '<div class="row"><label>Show <select id="g5-logf" data-g5="logf"><option value="all">everyone</option><option value="0"' + (g5UI.log === "0" ? " selected" : "") + ">you (GM)</option>" + P.map(function (p) { return '<option value="' + p.n + '"' + (g5UI.log === String(p.n) ? " selected" : "") + ">P" + p.n + "</option>"; }).join("") + "</select></label></div>" + g5LogHtml(v, g5UI.log);
+        var opt = function (val, label) { return '<option value="' + val + '"' + (g5UI.log === String(val) ? " selected" : "") + ">" + label + "</option>"; };
+        body = '<div class="row"><label>Show <select id="g5-logf" data-g5="logf">' + opt("all", "everyone") + opt("0", "you (GM)") + opt("T", "the tester") + P.map(function (p) { return opt(p.n, "P" + p.n); }).join("") + "</select></label></div>" + g5LogHtml(v, g5UI.log);
       }
       html = stepper + next + stats + tabbar + '<div class="g5-body">' + body + "</div>" + (st !== "done" ? '<details class="g3-pr g5-danger" data-k="g5danger"><summary>Take it all back</summary><p class="g3-small">Deletes Blackout and gives back every coin spent in its shop. Only possible before anyone has fired.</p><button type="button" class="btn ghost" data-g5="reset">Take Blackout back</button></details>' : "");
     }
@@ -1365,6 +1390,11 @@
     if (what === "start" || what === "startrandom") {
       if (!window.confirm("Start Blackout now?\n\nSquares are fixed from here. Players can fire at once.")) return;
       return g5Do({ do: "start", random: what === "startrandom" }, "Blackout has begun.");
+    }
+    if (what === "savetester") return g5Do({ do: "tester", sq: $("g5s-T").value.trim() }, "The tester's square is saved.");
+    if (what === "freshtester") {
+      if (!window.confirm("Start the tester afresh? Its beams, guesses and purchases are cleared.")) return;
+      return g5Do({ do: "tester", fresh: true }, "The tester starts afresh.");
     }
     if (what === "shade") return g5Do({ do: "shade", on: !v.shade }, v.shade ? "The helper is off." : "The helper is on.");
     if (what === "count") {
