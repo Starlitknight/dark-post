@@ -62,6 +62,8 @@ const BO_DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 const BO_SHOP = { beam: { price: 5, max: 2 }, mirror: { price: 10, max: 1 }, range: { price: 10, max: 2 } };
 // the GM's tester seat starts with these test coins, enough to buy the whole shop
 const BO_TEST_COINS = 40;
+// the number of the GM's own player seat: past every real seat, so it never takes one
+const BO_TESTER_N = 99;
 // a move the rules do not allow right now: the page is told why, and nothing changes
 class DoorsRefusal extends Error {}
 // the server's own dice: nothing a page could predict
@@ -222,7 +224,7 @@ export class Game extends DurableObject {
     // Decided once, the first time this code runs. A game that already has players starts held, because the GM
     // asked on 24 Nov 2026 that the puzzle in play stays until he says so. A new game starts with the daily change.
     if (this.get("puzzle_hold", "") === "") {
-      const playing = this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted'`).one().n > 0;
+      const playing = this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted' AND tester = 0`).one().n > 0;
       if (playing) this.set("puzzle_held_day", String(this.today()));
       this.set("puzzle_hold", playing ? "1" : "0");
     }
@@ -264,6 +266,8 @@ export class Game extends DurableObject {
     if (!columns.includes("code")) this.sql.exec(`ALTER TABLE invites ADD COLUMN code TEXT`);
     // After the tour each player is asked once: play for the whole week, or give up the place and watch.
     if (!columns.includes("committed")) this.sql.exec(`ALTER TABLE invites ADD COLUMN committed INTEGER NOT NULL DEFAULT 0`);
+    // the GM's own test seat: a real seat, left out of every list the players see
+    if (!columns.includes("tester")) this.sql.exec(`ALTER TABLE invites ADD COLUMN tester INTEGER NOT NULL DEFAULT 0`);
     for (const row of this.sql.exec(`SELECT token FROM invites WHERE code IS NULL OR code = ''`).toArray()) {
       this.sql.exec(`UPDATE invites SET code = ? WHERE token = ?`, this.newWord(), row.token);
     }
@@ -306,7 +310,7 @@ export class Game extends DurableObject {
     // player's bell, if a game is being played and the mazes can still be changed. A new game is told nothing.
     if (this.get("note_way_out", "") === "") {
       this.set("note_way_out", "1");
-      const playing = this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted'`).one().n > 0;
+      const playing = this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted' AND tester = 0`).one().n > 0;
       if (playing && this.mazeOpen() && !this.mazeLocked()) {
         this.sql.exec(`INSERT INTO messages (room, from_n, to_n, parent, body, at) VALUES ('board', ?, NULL, NULL, ?, ?)`, GM, WAY_OUT_NOTE, Date.now());
       }
@@ -426,7 +430,7 @@ export class Game extends DurableObject {
   }
 
   acceptedCount() {
-    return this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted'`).one().n;
+    return this.sql.exec(`SELECT COUNT(*) AS n FROM invites WHERE status = 'accepted' AND tester = 0`).one().n;
   }
 
   hostAuthed(request) {
@@ -779,7 +783,7 @@ export class Game extends DurableObject {
     const showCoins = !!(reveal && reveal.showChoices);
     this.expireDeals();
     const players = this.sql
-      .exec(`SELECT number, avatar, coins, extra, sealed_at, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL`)
+      .exec(`SELECT number, avatar, coins, extra, sealed_at, out FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL`)
       .toArray();
     const byNumber = new Map(players.map((p) => [p.number, p]));
     const tally = (query) => new Map(this.sql.exec(query).toArray().map((r) => [r.n, r.c]));
@@ -973,7 +977,7 @@ export class Game extends DurableObject {
     if (room === "whisper") {
       to = Number(body.with);
       const other = this.sql
-        .exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL AND number = ?`, Number.isInteger(to) ? to : -1)
+        .exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL AND number = ?`, Number.isInteger(to) ? to : -1)
         .toArray();
       if (!other.length || to === inv.number) return json({ error: "That player has not arrived yet." }, 400);
       if (other[0].out) return json({ error: "That player is out of the game." }, 400);
@@ -1423,7 +1427,7 @@ export class Game extends DurableObject {
 
   // For the GM: who has found the clock tower, and who has answered Lily's ledger.
   hostClockView() {
-    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray();
     const found = [], solved = [];
     for (const p of players) {
       let heard = [];
@@ -1533,7 +1537,7 @@ export class Game extends DurableObject {
     const open = this.sql.exec(`SELECT id, b FROM deals WHERE status = 'open' AND a = ?`, n).toArray();
     const incoming = this.sql.exec(`SELECT id, a FROM deals WHERE status = 'open' AND b = ? AND day = ?`, n, today).toArray();
     const past = this.sql.exec(`SELECT * FROM deals WHERE status != 'open' AND (a = ? OR b = ?) ORDER BY id DESC LIMIT 12`, n, n).toArray();
-    const others = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL AND out = 0 AND number != ? ORDER BY number`, n).toArray();
+    const others = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL AND out = 0 AND number != ? ORDER BY number`, n).toArray();
     return {
       open: (this.phase() === "revealed") && this.bettingOpen(),
       stake: DEAL_STAKE,
@@ -1646,7 +1650,7 @@ export class Game extends DurableObject {
   // Everyone still in the game, by number.
   activeNumbers() {
     return this.sql
-      .exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL AND out = 0 ORDER BY number`)
+      .exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL AND out = 0 ORDER BY number`)
       .toArray()
       .map((r) => r.number);
   }
@@ -1793,7 +1797,7 @@ export class Game extends DurableObject {
       shown[r.number] = [r.a, r.b];
     }
     const coins = {};
-    for (const p of this.sql.exec(`SELECT number, coins, extra FROM invites WHERE status = 'accepted' AND out = 0`).toArray()) coins[p.number] = (p.coins || 0) + (p.extra || 0);
+    for (const p of this.sql.exec(`SELECT number, coins, extra FROM invites WHERE status = 'accepted' AND tester = 0 AND out = 0`).toArray()) coins[p.number] = (p.coins || 0) + (p.extra || 0);
     const result = settle(players, plays, coins);
     for (const n of players) if (result.prize[n]) this.addCoins(n, result.prize[n]);
     if (result.out != null) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ?`, night.n, result.out);
@@ -1855,7 +1859,7 @@ export class Game extends DurableObject {
   async hostOut(request) {
     const body = await readJson(request);
     const n = Number(body.number);
-    const rows = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND number = ?`, Number.isInteger(n) ? n : -1).toArray();
+    const rows = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND tester = 0 AND number = ?`, Number.isInteger(n) ? n : -1).toArray();
     if (!rows.length) return json({ error: "That player is not in the game." }, 400);
     const night = this.night();
     const mark = body.out === false ? 0 : Math.max(1, night ? night.n : 1);
@@ -2531,7 +2535,7 @@ export class Game extends DurableObject {
   }
 
   treasurySeats() {
-    return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray().map((r) => r.number);
+    return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray().map((r) => r.number);
   }
 
   treasuryActor(request) {
@@ -2979,7 +2983,7 @@ export class Game extends DurableObject {
       authed: true,
       heist: this.heistTeams(),
       heistBy: this.get("heist_teams_by", "") ? "gm" : "draft",
-      heistCoins: Object.fromEntries(this.sql.exec(`SELECT number, COALESCE(coins, 0) + COALESCE(extra, 0) AS c FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => [r.number, r.c])),
+      heistCoins: Object.fromEntries(this.sql.exec(`SELECT number, COALESCE(coins, 0) + COALESCE(extra, 0) AS c FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0`).toArray().map((r) => [r.number, r.c])),
       hasHost,
       seats: SEATS,
       bag1Coins: BAG1_COINS,
@@ -3043,7 +3047,7 @@ export class Game extends DurableObject {
   hostActivity() {
     this.expireDeals();
     const day = this.puzzleDay();
-    const players = this.sql.exec(`SELECT number, name FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT number, name FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray();
     const solvedEver = new Map(this.sql.exec(`SELECT number AS n, COUNT(*) AS c FROM puzzle_tries WHERE solved = 1 GROUP BY number`).toArray().map((r) => [r.n, r.c]));
     const sample = players.length ? this.puzzleFor(players[0].number, day) : null;
     const cells = {};
@@ -3069,10 +3073,10 @@ export class Game extends DurableObject {
       board: {
         pos: this.positions(),
         online: this.onlineNumbers(),
-        players: this.sql.exec(`SELECT number, name, avatar, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray()
+        players: this.sql.exec(`SELECT number, name, avatar, out FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray()
           .map((r) => ({ n: r.number, name: r.name, avatar: parseAvatar(r.avatar), out: r.out || 0 })),
         // accepted and numbered, but still in the opening
-        arriving: this.sql.exec(`SELECT number, name FROM invites WHERE status = 'accepted' AND avatar IS NULL AND number IS NOT NULL ORDER BY number`).toArray()
+        arriving: this.sql.exec(`SELECT number, name FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NULL AND number IS NOT NULL ORDER BY number`).toArray()
           .map((r) => ({ n: r.number, name: r.name })),
         seats: SEATS,
       },
@@ -3087,7 +3091,7 @@ export class Game extends DurableObject {
       race: this.hostRaceView(),
       heist: this.heistTeams(),
       heistBy: this.get("heist_teams_by", "") ? "gm" : "draft",
-      heistCoins: Object.fromEntries(this.sql.exec(`SELECT number, COALESCE(coins, 0) + COALESCE(extra, 0) AS c FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => [r.number, r.c])),
+      heistCoins: Object.fromEntries(this.sql.exec(`SELECT number, COALESCE(coins, 0) + COALESCE(extra, 0) AS c FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0`).toArray().map((r) => [r.number, r.c])),
       walk: this.walkBrief(),
       casino: this.hostCasinoView(),
       ghosts: this.hostLastWordsView(),
@@ -3270,7 +3274,7 @@ export class Game extends DurableObject {
   // duels and their deals. Only what is settled counts, so nothing is given away about a bet that is still open.
   // Never a balance, a stake, a pick or who dealt with whom.
   boards() {
-    const players = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray();
     const solved = new Map(this.sql.exec(`SELECT number AS n, COUNT(*) AS c FROM puzzle_tries WHERE solved = 1 GROUP BY number`).toArray().map((r) => [r.n, r.c]));
     const net = new Map(), plays = new Map();
     const add = (n, coins) => { net.set(n, (net.get(n) || 0) + coins); plays.set(n, (plays.get(n) || 0) + 1); };
@@ -3367,7 +3371,7 @@ export class Game extends DurableObject {
   }
 
   hostTrapsView() {
-    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray();
     return {
       on: this.trapsOpen(),
       locked: this.trapsLocked(),
@@ -3411,7 +3415,7 @@ export class Game extends DurableObject {
   }
 
   hostLastWordsView() {
-    return this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND out > 0 ORDER BY number`).toArray()
+    return this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND tester = 0 AND out > 0 ORDER BY number`).toArray()
       .map((p) => { const w = this.lastWordsOf(p.number); return { n: p.number, game: p.out, text: w ? w.text : "", at: w ? w.at : 0 }; });
   }
 
@@ -3547,7 +3551,7 @@ export class Game extends DurableObject {
 
   hostMazeView() {
     const on = this.mazeOpen();
-    const players = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray();
     return {
       on,
       locked: this.mazeLocked(),
@@ -3629,7 +3633,7 @@ export class Game extends DurableObject {
   // the runners: the players still in the game, and, once the race is over, those it put out (they ran it)
   raceRunners() {
     const res = this.raceResult(), gone = new Set(res ? res.rows.filter((r) => r.out).map((r) => r.n) : []);
-    return this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray().filter((p) => !p.out || gone.has(p.number));
+    return this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray().filter((p) => !p.out || gone.has(p.number));
   }
   // ----- Game 3, The Heist: four teams -----
   // Dealt once the Labyrinth is over, from its order, like a playground pick that snakes back: the 1st to the 4th
@@ -3639,7 +3643,7 @@ export class Game extends DurableObject {
   heistTeams() {
     // the GM's pick replaces any team dealt before it, once
     if (this.get("heist_teams_by", "") !== HEIST_TEAMS_GM_V && this.raceResult()) {
-      const alive = new Set(this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => r.number));
+      const alive = new Set(this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0`).toArray().map((r) => r.number));
       if (HEIST_TEAMS_GM.flat().every((n) => alive.has(n))) {
         this.set("heist_teams", JSON.stringify(HEIST_TEAMS_GM));
         this.set("heist_teams_by", HEIST_TEAMS_GM_V);
@@ -3648,7 +3652,7 @@ export class Game extends DurableObject {
     try { const v = JSON.parse(this.get("heist_teams", "null")); if (Array.isArray(v) && v.length === HEIST_TEAMS) return v; } catch (e) {}
     const res = this.raceResult();
     if (!res) return null;
-    const alive = new Set(this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0`).toArray().map((r) => r.number));
+    const alive = new Set(this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0`).toArray().map((r) => r.number));
     const order = res.rows.filter((r) => !r.out && alive.has(r.n)).map((r) => r.n);
     const teams = Array.from({ length: HEIST_TEAMS }, () => []);
     order.forEach((n, i) => { const round = Math.floor(i / HEIST_TEAMS), pos = i % HEIST_TEAMS; teams[round % 2 ? HEIST_TEAMS - 1 - pos : pos].push(n); });
@@ -3710,7 +3714,7 @@ export class Game extends DurableObject {
   heistPlayers() {
     const teams = this.heistTeams();
     if (!teams) return [];
-    const out = new Map(this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND number IS NOT NULL`).toArray().map((r) => [r.number, r.out]));
+    const out = new Map(this.sql.exec(`SELECT number, out FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL`).toArray().map((r) => [r.number, r.out]));
     const list = [];
     teams.forEach((t, ti) => t.forEach((n) => list.push({ n, ti, gone: !!out.get(n) && out.get(n) !== HEIST_GAME })));
     return list;
@@ -3994,7 +3998,7 @@ export class Game extends DurableObject {
   }
   doorsSave(g) { this.set("doors", JSON.stringify(g)); }
   // who would be dealt in if the game started now: every player still in the game
-  doorsRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
+  doorsRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
   doorsFinished(g) { return g.roster.filter((n) => g.players[n].stage === "done").length; }
   // for the estate: where the game stands, and this player's own place in it (never anyone else's)
   doorsBrief(inv) {
@@ -4040,7 +4044,7 @@ export class Game extends DurableObject {
     const n = inv.number;
     if (!g) return { status: "none", you: n };
     const p = g.players[n] || null, faces = {};
-    for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number) || r.number === n) faces[r.number] = parseAvatar(r.avatar);
+    for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number) || r.number === n) faces[r.number] = parseAvatar(r.avatar);
     const v = {
       status: g.status, you: n, playing: !!p, n: g.roster.length, roster: g.roster, cast: faces, finished: this.doorsFinished(g),
       map: { seed: g.look, floors: g.map.floors.map((row) => row.map((x) => ({ kind: x.kind }))) },
@@ -4535,6 +4539,13 @@ export class Game extends DurableObject {
   // coins in the shop. Nobody else's beams ever hit the tester, the tester is in no one's guesses, and the count leaves
   // the tester out. The tester's beams do cross the real players: the GM knows where they are anyway.
   blackoutTesterSeat(request) { return request.headers.get("X-Tester") === "1" && this.hostAuthed(request) ? { number: "T", tester: true } : null; }
+  blackoutWho(request) {
+    const t = this.blackoutTesterSeat(request); if (t) return t;
+    const inv = this.inHall(request);
+    return inv && inv.tester ? { number: "T", tester: true, avatar: inv.avatar, seat: inv.number } : inv;
+  }
+  // the GM's own player seat: made once, signed into with its word like any player's
+  blackoutTesterInvite() { const r = this.sql.exec(`SELECT * FROM invites WHERE tester = 1 LIMIT 1`).toArray(); return r.length ? r[0] : null; }
   blackoutTesterOf(g) {
     if (!g.tester) g.tester = { sq: null, beams: BO_BEAMS, mirrors: BO_MIRRORS, vest: 0, range: 0, bought: {}, spent: 0, shots: [], guesses: {}, coins: BO_TEST_COINS };
     return g.tester;
@@ -4560,8 +4571,9 @@ export class Game extends DurableObject {
   blackoutBrief(inv) {
     const g = this.blackout();
     if (!g) return null;
-    const p = g.players[inv.number] || null;
+    const p = inv.tester ? this.blackoutTesterOf(g) : g.players[inv.number] || null;
     const b = { name: "Blackout", game: BO_GAME, status: g.status, playing: !!p };
+    if (inv.tester) b.tester = true;
     if (p) { b.left = p.beams - p.shots.length; b.hidden = !!p.sq; }
     if (p && g.status === "done" && g.end) { const r = g.end.rank.find((x) => x.n === inv.number); if (r) { b.place = r.place; b.keep = r.keep; b.out = !!r.out; b.score = r.score; } }
     return b;
@@ -4571,11 +4583,12 @@ export class Game extends DurableObject {
     const p = inv.tester ? this.blackoutTesterOf(g) : g.players[inv.number] || null;
     const v = { status: g.status, size: g.size, roster: g.roster, playing: !!p, n: inv.number, faces: {} };
     // how each player looks: the same faces the gallery shows
-    for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number) || r.number === inv.number) v.faces[r.number] = parseAvatar(r.avatar);
+    for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number) || r.number === inv.number) v.faces[r.number] = parseAvatar(r.avatar);
     if (p && g.status !== "done") {
       v.me = { sq: p.sq, beams: p.beams, left: p.beams - p.shots.length, mirrors: p.mirrors, vest: p.vest || 0, guesses: p.guesses,
         shots: p.shots.map((s) => ({ d: s.d, m: s.m, hits: s.hits, r: !!s.r, dist: s.dist || null })), range: p.range || 0, bought: p.bought || {}, coins: inv.tester ? p.coins : this.heistBalance(inv.number) };
       if (inv.tester) v.tester = true;
+      if (inv.tester && inv.avatar) v.faces.T = parseAvatar(inv.avatar);
       v.shop = BO_SHOP;
       v.shade = !!g.shade;
     }
@@ -4587,12 +4600,12 @@ export class Game extends DurableObject {
     return v;
   }
   blackoutGet(request) {
-    const inv = this.blackoutTesterSeat(request) || this.inHall(request);
+    const inv = this.blackoutWho(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
     return json(this.blackoutView(inv, this.blackout()));
   }
   async blackoutAct(request) {
-    const inv = this.blackoutTesterSeat(request) || this.inHall(request);
+    const inv = this.blackoutWho(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
     const body = await readJson(request), g = this.blackout();
     if (!g) return json({ error: "Blackout has not started." }, 409);
@@ -4669,16 +4682,17 @@ export class Game extends DurableObject {
     this.blackoutSave(g);
     return json({ ok: true, r, view: this.blackoutView(inv, g) });
   }
-  blackoutRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
+  blackoutRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
   hostBlackoutView() {
     const g = this.blackout();
-    if (!g) return { status: "none", roster: this.blackoutRoster(), game: BO_GAME, practice: this.blackoutPractice() };
+    const ts = this.blackoutTesterInvite(), seat = ts ? { code: ts.code, avatar: !!ts.avatar, entered: !!ts.entered_at, number: ts.number } : null;
+    if (!g) return { status: "none", roster: this.blackoutRoster(), game: BO_GAME, practice: this.blackoutPractice(), testerSeat: seat };
     const online = new Set(this.onlineNumbers());
     return {
       game: BO_GAME, status: g.status, size: g.size, roster: g.roster, shade: !!g.shade, startedAt: g.startedAt || 0, prizes: BO_PRIZES, outs: BO_OUT,
       players: g.roster.map((n) => { const p = g.players[n]; return { n, random: !!p.random, sq: p.sq, beams: p.beams, mirrors: p.mirrors, vest: p.vest || 0, range: p.range || 0, bought: p.bought || {}, spent: p.spent || 0, shots: p.shots, guesses: p.guesses, coins: this.heistBalance(n), online: online.has(n) }; }),
       projection: g.status === "open" ? this.blackoutCount(g) : null, end: g.end || null, log: g.log || [],
-      tester: g.tester || null, testCoins: BO_TEST_COINS, practice: this.blackoutPractice(),
+      tester: g.tester || null, testCoins: BO_TEST_COINS, practice: this.blackoutPractice(), testerSeat: seat,
     };
   }
   async hostBlackout(request) {
@@ -4730,6 +4744,15 @@ export class Game extends DurableObject {
       }
       g.status = "open"; g.startedAt = Date.now();
       this.blackoutLog(g, 0, "gm", "started Blackout." + (missing.length ? " Hid at random: " + missing.map((n) => "P" + n + " on " + this.blackoutSqName(g.players[n].sq)).join(", ") + "." : ""));
+    } else if (what === "testerseat") {
+      // the GM's own player seat, number 99: made once; the GM signs in with its word at the front door
+      if (!this.blackoutTesterInvite()) {
+        this.sql.exec(`INSERT INTO invites (token, name, created_at, code, status, number, responded_at, tester, seen_reveal) VALUES (?, ?, ?, ?, 'accepted', ?, ?, 1, 1)`, randomToken(16), "Tester (GM)", Date.now(), this.newWord(), BO_TESTER_N, Date.now());
+      }
+      // the seat skips the bag reveal of Game 1, which it never played
+      this.sql.exec(`UPDATE invites SET seen_reveal = 1 WHERE tester = 1`);
+      if (g) this.blackoutLog(g, "T", "gm", "made the GM's own tester seat.");
+      if (!g) return json({ ok: true, view: this.hostBlackoutView() });
     } else if (what === "tester") {
       // the GM's own test seat: a square (changed only before the tester has fired), or a fresh start
       if (!g || g.status === "done") return json({ error: g ? "Blackout is over." : "Set Blackout up first." }, 409);
@@ -5165,7 +5188,7 @@ export class Game extends DurableObject {
   }
 
   hostReadyView() {
-    const players = this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND avatar IS NOT NULL ORDER BY number`).toArray();
+    const players = this.sql.exec(`SELECT * FROM invites WHERE status = 'accepted' AND tester = 0 AND avatar IS NOT NULL ORDER BY number`).toArray();
     const online = this.onlineNumbers();
     const seen = new Map(this.sql.exec(`SELECT number, at FROM places`).toArray().map((r) => [r.number, r.at]));
     // the last thing each player did at the trap shop
@@ -5376,7 +5399,7 @@ export class Game extends DurableObject {
 
   doReveal() {
     const players = this.sql
-      .exec(`SELECT token, number, bag FROM invites WHERE status = 'accepted' AND out >= 0 ORDER BY number ASC`)
+      .exec(`SELECT token, number, bag FROM invites WHERE status = 'accepted' AND tester = 0 AND out >= 0 ORDER BY number ASC`)
       .toArray();
     if (!players.length) return false;
 

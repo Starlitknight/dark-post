@@ -570,3 +570,4 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-danger { margin-top: 26px; border-color: #4a2020; } .g5-danger summary { color: #ff9a8a; }
 .g5-h { margin: 22px 0 10px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
 .g5-tester { margin-bottom: 18px; border-color: #3f7a8a; background: #0b1416; } .g5-tester .row { margin: 10px 0 0; flex-wrap: wrap; gap: 8px; }
+.g5-word { font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: .2em; color: #8fe3f0; }

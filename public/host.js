@@ -1314,7 +1314,9 @@
     var stepper = '<ol class="g5-steps">' + steps.map(function (x, i) { return '<li class="' + (i < at ? "past" : i === at ? "cur" : "") + '"><span>' + (i + 1) + "</span>" + x[1] + "</li>"; }).join("") + "</ol>";
     if (st === "none") {
       html = stepper + '<div class="g5-next"><p><b>Blackout is not set up.</b> Setting it up deals in the ' + v.roster.length + " players still in the game: " + esc(v.roster.map(function (n) { return "P" + n; }).join(", ")) + ". From then on they can visit the shop. The game itself shows nothing until you start it.</p>" +
-        '<button type="button" class="btn" data-g5="setup">Set up Blackout</button></div><h3 class="g5-h">Practice against the bots, so far</h3>' + g5PracTable(v);
+        '<button type="button" class="btn" data-g5="setup">Set up Blackout</button></div>' +
+        '<div class="g5-next g5-tester" style="margin-top:14px"><p><b>Your own player seat.</b> ' + (v.testerSeat ? "Sign in with the word <b class=\"g5-word\">" + esc(v.testerSeat.code) + "</b> at the front door to walk the estate as a player." : "A real seat (number 99) to walk the estate as a player, left out of every list the players see.") + "</p>" + (v.testerSeat ? "" : '<button type="button" class="btn ghost" data-g5="testerseat">Make my player seat</button>') + "</div>" +
+        '<h3 class="g5-h">Practice against the bots, so far</h3>' + g5PracTable(v);
     } else {
       var P = v.players, open = st === "open", done = st === "done";
       var fired = P.reduce(function (t, p) { return t + p.shots.length; }, 0), total = P.reduce(function (t, p) { return t + p.beams; }, 0);
@@ -1354,7 +1356,11 @@
         body = g5PracTable(v);
       } else if (g5UI.tab === "tester") {
         var T = v.tester || { sq: null, beams: 10, mirrors: 2, range: 0, bought: {}, spent: 0, shots: [], guesses: {}, coins: v.testCoins };
-        body = '<div class="g5-next g5-tester"><p><b>Your tester seat.</b> Play the real game exactly as players see it, on a square of your own, with ' + v.testCoins + " free test coins for the shop. Nobody else's beams hit the tester, no one can guess it, and the count leaves it out. Your beams do cross the real players.</p>" +
+        var TS = v.testerSeat;
+        var seatCard = '<div class="g5-next g5-tester"><p><b>Your own player seat.</b> A real seat, number 99, with an avatar you choose: walk the estate, visit the shop and play Blackout exactly as a player does. It is left out of every list and line-up the players see. In Blackout it is this tester.</p>' +
+          (TS ? '<p>Sign in with the word <b class="g5-word">' + esc(TS.code) + "</b> at the front door, in a browser or private window where you are not signed in as a player. " + (TS.entered ? "The seat is in the estate." : TS.avatar ? "It has its avatar; it has not entered yet." : "It has no avatar yet: choose one when you sign in.") + "</p>"
+            : '<div class="row"><button type="button" class="btn" data-g5="testerseat">Make my player seat</button></div>') + "</div>";
+        body = seatCard + '<div class="g5-next g5-tester"><p><b>Your tester seat.</b> Play the real game exactly as players see it, on a square of your own, with ' + v.testCoins + " free test coins for the shop. Nobody else's beams hit the tester, no one can guess it, and the count leaves it out. Your beams do cross the real players.</p>" +
           '<div class="row"><label>Tester\'s square <input class="g5-in g5-sq" id="g5s-T" type="text" maxlength="3" value="' + (T.sq ? g5Sq(T.sq) : "") + '" placeholder="E5"' + (T.shots.length ? " disabled" : "") + '></label> <button type="button" class="btn ghost" data-g5="savetester"' + (T.shots.length ? " disabled" : "") + ">Save</button></div>" +
           '<div class="row"><a class="btn" href="/blackout.html?tester=1" target="_blank" rel="noopener">Open the tester\'s game</a> <a class="btn ghost" href="/blackout.html?tester=1&shop=1" target="_blank" rel="noopener">Open the tester\'s shop</a> <button type="button" class="btn ghost" data-g5="freshtester">Start the tester afresh</button></div>' +
           '<p class="g3-small">' + (T.shots.length ? "The square is fixed now that the tester has fired. Start afresh to move it. " : "") + "Starting afresh clears the tester's beams, guesses and purchases and gives back the test coins.</p></div>" +
@@ -1391,6 +1397,7 @@
       if (!window.confirm("Start Blackout now?\n\nSquares are fixed from here. Players can fire at once.")) return;
       return g5Do({ do: "start", random: what === "startrandom" }, "Blackout has begun.");
     }
+    if (what === "testerseat") return g5Do({ do: "testerseat" }, "Your seat is made. Sign in with its word.");
     if (what === "savetester") return g5Do({ do: "tester", sq: $("g5s-T").value.trim() }, "The tester's square is saved.");
     if (what === "freshtester") {
       if (!window.confirm("Start the tester afresh? Its beams, guesses and purchases are cleared.")) return;

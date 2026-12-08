@@ -214,7 +214,7 @@
       else ctl = '<button type="button" class="bo-buy' + (S.buyArm === x.id ? " armed" : "") + '" data-a="buy" data-v="' + x.id + '">' + (S.buyArm === x.id ? "TAP TO PAY " + price : "BUY") + "</button>" + (n ? '<small class="bo-own">' + n + " of " + max + "</small>" : "");
       return '<div class="bo-item' + (n ? " on" : "") + '"><i>' + ICON[x.id] + "</i><span><b>" + x.name + "</b><small>" + x.what + "</small></span><em>" + price + '<img src="/art/props/coin.webp" alt=""></em><div class="bo-ctl">' + ctl + "</div></div>";
     }).join("");
-    var head = real ? '<p class="bo-tip">' + (TESTER ? "Tester: these are <b>test coins</b>, not real ones. " : "") + 'You have <b>' + coins + " coins</b>. What you buy is yours at once, and nobody else sees it. No refunds.</p>"
+    var head = real ? '<p class="bo-tip">' + (TESTER || V.tester ? "Tester: these are <b>test coins</b>, not real ones. " : "") + 'You have <b>' + coins + " coins</b>. What you buy is yours at once, and nobody else sees it. No refunds.</p>"
       : '<p class="bo-tip">Buy before you hide. <b>Practice is free.</b> In the real game they come out of your coins.</p>';
     var foot = real ? (TESTER ? '<a class="bo-go bo-a" href="/blackout.html?tester=1">TO THE TESTER\'S VAULT</a><a class="bo-link" href="/host">Back to the console</a>' : '<a class="bo-go bo-a" href="/">BACK TO THE ESTATE</a>' + (V.status === "open" ? '<a class="bo-link" href="/blackout.html">To the vault</a>' : ""))
       : '<p class="bo-tip">' + (sum ? "In the real game: <b>" + sum + " coins</b>" : "Nothing bought") + '</p><button type="button" class="bo-go" data-a="pshop">' + (sum ? "DONE · CHOOSE WHERE TO HIDE" : "SKIP THE SHOP · CHOOSE WHERE TO HIDE") + "</button>";
@@ -264,7 +264,7 @@
     return '<div class="bo-map" id="bo-map">' + out.join("") + "</div>";
   }
   function top(sub) {
-    return '<div class="bo-top"><a href="/" aria-label="Back to the estate">‹ ESTATE</a><div class="bo-title"><small>' + (sub || (PRAC ? "PRACTICE" : TESTER ? "GAME 5 · TESTER" : "GAME 5")) + '</small><b>Blackout</b></div><button type="button" class="bo-how" data-a="how">? RULES</button></div>';
+    return '<div class="bo-top"><a href="/" aria-label="Back to the estate">‹ ESTATE</a><div class="bo-title"><small>' + (sub || (PRAC ? "PRACTICE" : TESTER || (V && V.tester) ? "GAME 5 · TESTER" : "GAME 5")) + '</small><b>Blackout</b></div><button type="button" class="bo-how" data-a="how">? RULES</button></div>';
   }
   function gate(title, text) {
     var mine = V && V.n ? '<div class="bo-gateface">' + face(V.n, "#8fd6c8") + "</div>" : "";
@@ -299,7 +299,7 @@
     if (V.status === "done") return ending();
     var me = V.me;
     if (S.shop && !PRAC && (V.status === "setup" || V.status === "open")) return shopScreen();
-    if (TESTER && !me.sq) return gate("The tester has no square", "Give the tester a square in your console, then come back. Only you see this seat: nobody else's beams hit it, and the count leaves it out.");
+    if ((TESTER || V.tester) && !me.sq) return gate("The tester has no square", "Give the tester a square in your console, then come back. Only you see this seat: nobody else's beams hit it, and the count leaves it out.");
     if (V.status === "setup") return gate(me.sq ? "You are hidden" : "Choose a square", me.sq ? "Your square is <b>" + sqName(me.sq) + "</b>. The lights go out when the GameMaster starts the game." : "Send the GameMaster your hiding square in a private message, for example C7. The lights go out when everyone is hidden.");
     var others = V.roster.filter(function (n) { return n !== V.n; }), o = { things: [], mirrors: [], old: [], lamp: me.sq }, shown = S.show != null ? me.shots[S.show] : null;
     // the squares some beam of theirs has already crossed: what is swept, and what is still dark
