@@ -1261,7 +1261,7 @@
         );
       },
       mount: function () {
-        (hall ? Promise.resolve() : loadHall()).then(function () { if (trapsOn()) return drawTraps(); return fetchNight().then(drawShop); }).catch(function (err) { toast(err.message); });
+        (hall ? Promise.resolve() : loadHall()).then(function () { if (blackoutShopOn()) return blackoutShopGo(); if (trapsOn() && !raceOver()) return drawTraps(); return fetchNight().then(drawShop); }).catch(function (err) { toast(err.message); });
       },
     },
 
@@ -1843,7 +1843,7 @@
   function roomOpen(id) {
     var n = hall && hall.night;
     if (id === "arena") return !!n;
-    if (id === "shop") return trapsOn() || !!(n && n.status === "open" && n.game !== "ladder");
+    if (id === "shop") return blackoutShopOn() || (trapsOn() && !raceOver()) || !!(n && n.status === "open" && n.game !== "ladder");
     if (id === "betting") return !!(hall && hall.bettingOpen);
     return true;
   }
@@ -1931,6 +1931,8 @@
       // until someone has heard Lily's story, the Clockkeeper offers it first
       return { text: heard("ck_story") ? CK[Math.floor(Date.now() / 6e5) % CK.length] : "You found the stair. Few do. This clock was built for a girl who could not see. Sit with me, and I will tell you about Lily.", go: ["clock", "Hear Lily’s story"] };
     }
+    if (id === "shop" && blackoutShopOn()) return { text: "The Blackout shop is open: extra beams, an extra mirror and rangefinders, paid in coins.", go: ["shop", "Visit the shop"] };
+    if (id === "shop" && hall && hall.blackout && !hall.blackout.playing && (hall.blackout.status === "setup" || hall.blackout.status === "open")) return { text: "The shop is open for the players in Blackout." };
     if (id === "shop" && mazeOn() && !raceOver()) {
       if (hall.maze.report) return { text: "The race is on. See who has come through your zone, and what your traps did to them.", go: ["maze", "See your zone in the race"] };
       return { text: hall.maze.locked ? "The mazes are locked. You can still look at your zone." : "The workshop is open. Your zone of the maze is waiting: shape the hedges and set your traps.", go: ["maze", hall.maze.locked ? "See your zone" : "Build your zone"] };
@@ -2629,6 +2631,7 @@
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
       (hall.blackout && hall.blackout.status === "done" ? "" : '<button type="button" class="menu-night" data-act="blackoutPractice"><span><i>Practice · nothing counts</i><b>Blackout against bots</b></span><small>Try it</small></button>') +
+      (blackoutShopOn() && hall.blackout.status === "setup" ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>Hiding now</i><b>Game 5 · Blackout</b></span><small>Your square</small></button>' : "") +
       (blackoutOn() ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>' + (hall.blackout.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 5 · Blackout</b></span><small>" + esc(blackoutStep().cta) + "</small></button>" : "") +
       (doorsOn() ? '<button type="button" class="menu-night" data-act="' + (doorsFilmOk() ? "doorsFilm" : "doorsGo") + '"><span><i>' + (hall.doors.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 4 · Ten Doors</b></span><small>" + esc(doorsStep().cta) + "</small></button>" :
       heistOn() ? '<button type="button" class="menu-night" data-act="' + ((hall.heist.status === "bribe" && !hall.heist.bribeDue) || hall.heist.status === "done" ? "heistFilm" : heistIn() && !hall.out ? "heistWalk" : "heistGo") + '"><span><i>' + ({ soon: "Starts soon", done: "Finished" }[hall.heist.status] || "Being played now") + "</i><b>Game 3 · The Heist</b></span><small>" + esc((hall.heist.status === "bribe" && !hall.heist.bribeDue) || hall.heist.status === "done" ? "Watch the count" : heistStep().cta) + "</small></button>" :
@@ -2788,7 +2791,7 @@
     var btn = $("hud-action");
     btn.hidden = !spot;
     if (spot) {
-      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && blackoutOn() ? blackoutStep().cta : spot.scene === "arena" && doorsOn() ? doorsStep().cta : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
+      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && blackoutOn() ? blackoutStep().cta : spot.scene === "arena" && doorsOn() ? doorsStep().cta : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && blackoutShopOn() ? "Visit the shop" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
       btn.style.setProperty("--place", PLACES[stage.room].color);
     }
     measureStage();
@@ -3348,6 +3351,9 @@
   function blackoutOn() { return !!(hall && hall.blackout && (hall.blackout.status === "open" || hall.blackout.status === "done")); }
   function blackoutIn() { return blackoutOn() && !!hall.blackout.playing; }
   function blackoutGo() { location.href = "/blackout.html"; }
+  // Blackout's shop is open from the set-up (while players hide) until the count, for the players in the game
+  function blackoutShopOn() { return !!(hall && hall.blackout && hall.blackout.playing && (hall.blackout.status === "setup" || hall.blackout.status === "open")); }
+  function blackoutShopGo() { location.href = "/blackout.html?shop=1"; }
   function blackoutStep() {
     var b = hall.blackout;
     if (b.status === "done") return { line: "Blackout is over. The count is in.", cta: "See the count" };

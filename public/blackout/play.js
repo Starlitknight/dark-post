@@ -9,7 +9,7 @@
   "use strict";
   var AV = root.DP_AVATAR, T = 80, FR = 50, COLS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ", DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
   var ARROW = { u: "↑", d: "↓", l: "←", r: "→" }, WORD = { u: "up", d: "down", l: "left", r: "right" };
-  var box, V = null, S = { pick: null, sure: false, mode: "fire", dir: null, mirrors: [], show: null, sel: null, arm: false, busy: false, view: null, how: false, fresh: false }, poll = 0, toastT = 0, audio = null;
+  var box, V = null, S = { shop: /[?&]shop\b/.test(root.location.search) && !/[?&]practice\b/.test(root.location.search), pick: null, sure: false, mode: "fire", dir: null, mirrors: [], show: null, sel: null, arm: false, busy: false, view: null, how: false, fresh: false }, poll = 0, toastT = 0, audio = null;
   var PRAC = /[?&]practice\b/.test(root.location.search);
   var still = root.matchMedia && root.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $ = function (id) { return document.getElementById(id); };
@@ -210,7 +210,7 @@
     }).join("");
     var head = real ? '<p class="bo-tip">You have <b>' + coins + " coins</b>. What you buy is yours at once, and nobody else sees it. No refunds.</p>"
       : '<p class="bo-tip">Buy before you hide. <b>Practice is free.</b> In the real game they come out of your coins.</p>';
-    var foot = real ? '<button type="button" class="bo-go" data-a="shop">' + (V.status === "open" ? "BACK TO THE VAULT" : "BACK") + "</button>"
+    var foot = real ? '<a class="bo-go bo-a" href="/">BACK TO THE ESTATE</a>' + (V.status === "open" ? '<a class="bo-link" href="/blackout.html">To the vault</a>' : "")
       : '<p class="bo-tip">' + (sum ? "In the real game: <b>" + sum + " coins</b>" : "Nothing bought") + '</p><button type="button" class="bo-go" data-a="pshop">' + (sum ? "DONE · CHOOSE WHERE TO HIDE" : "SKIP THE SHOP · CHOOSE WHERE TO HIDE") + "</button>";
     box.className = "gate";
     box.innerHTML = top() + '<div class="bo-shop"><h1>The shop</h1>' + head + rows + foot + "</div>" + howHtml();
@@ -262,8 +262,8 @@
   }
   function gate(title, text) {
     var mine = V && V.n ? '<div class="bo-gateface">' + face(V.n, "#8fd6c8") + "</div>" : "";
-    var shopBtn = !PRAC && V && V.me && V.status === "setup" && V.shop ? '<button type="button" class="bo-go" data-a="shop">VISIT THE SHOP · ' + V.me.coins + " COINS</button>" : "";
-    box.className = "gate"; box.innerHTML = top() + '<div class="bo-gate">' + mine + "<h1>" + esc(title) + "</h1><p>" + text + "</p>" + shopBtn + '<a class="bo-go bo-a' + (shopBtn ? " ghost" : "") + '" href="/blackout.html?practice=1">PRACTISE AGAINST BOTS</a><p><a href="/">Back to the estate</a></p></div>' + howHtml();
+    var shopBtn = !PRAC && V && V.me && V.status === "setup" && V.shop ? '<p class="bo-tip"><b>The shop is in the estate.</b> Walk to it to buy extra beams, a mirror or rangefinders. You have ' + V.me.coins + " coins.</p>" : "";
+    box.className = "gate"; box.innerHTML = top() + '<div class="bo-gate">' + mine + "<h1>" + esc(title) + "</h1><p>" + text + "</p>" + shopBtn + '<a class="bo-go bo-a" href="/blackout.html?practice=1">PRACTISE AGAINST BOTS</a><p><a href="/">Back to the estate</a></p></div>' + howHtml();
   }
   function howHtml() {
     if (!S.how) return "";
@@ -273,7 +273,7 @@
       "<p><b>Find people.</b> Cut a beam short with a mirror to see which half someone is in. Cross two beams on one square to pin them down.</p>" +
       "<p><b>Guess.</b> Name one square for each player you think you have found. Skip anyone you are unsure of. You can change guesses until the game ends.</p>" +
       "<p><b>Points.</b> +2 for each player you find. −1 each time someone finds you. −1 for each wrong guess.</p>" +
-      "<p><b>The shop.</b> Up to 2 extra beams (5 coins each), 1 extra mirror (10 coins), up to 2 rangefinders (10 coins each). A rangefinder beam also tells you how far along it each player stands.</p>" +
+      "<p><b>The shop</b>, in the estate. Up to 2 extra beams (5 coins each), 1 extra mirror (10 coins), up to 2 rangefinders (10 coins each). A rangefinder beam also tells you how far along it each player stands.</p>" +
       "<p><b>The end.</b> The top three keep 5, 3 and 1 coins. The last two are eliminated.</p>" +
       (PRAC ? "<p><b>Practice.</b> The seven others are bots. They fire and guess when you end the practice. Nothing here counts.</p>" : "") +
       '<button type="button" class="bo-go" data-a="how">BACK TO THE VAULT</button>' + (PRAC ? "" : '<a class="bo-link" href="/blackout.html?practice=1">Practise against bots</a>') + "</div></div>";
@@ -316,7 +316,7 @@
     for (var i = 0; i < me.beams; i++) pips += '<i class="' + (i < me.left ? "on" : "") + '"></i>';
     var hud = '<div class="bo-hud"><div class="bo-pips" aria-label="' + me.left + ' beams left">' + pips + "</div><span><b>" + me.left + "</b> beams · <b>" + me.mirrors + "</b> mirrors · <b>" + made + "/" + others.length + "</b> guessed</span></div>";
     var tabs = '<div class="bo-tabs"><button type="button" data-a="mode" data-v="fire" class="' + (S.mode === "fire" ? "on" : "") + '">FIRE</button><button type="button" data-a="mode" data-v="guess" class="' + (S.mode === "guess" ? "on" : "") + '">GUESS</button><button type="button" data-a="mode" data-v="log" class="' + (S.mode === "log" ? "on" : "") + '">LOG<sup>' + me.shots.length + "</sup></button></div>";
-    var shopRow = !PRAC && V.shop ? '<button type="button" class="bo-shopbtn" data-a="shop"><i>' + ICON.range + '</i><span><b>THE SHOP</b><small>Beams, a mirror, rangefinders · you have ' + me.coins + " coins</small></span><u>›</u></button>" : "";
+    var shopRow = !PRAC && V.shop ? '<p class="bo-tip bo-shopnote">More beams, a mirror or rangefinders: walk to the shop in the estate. You have ' + me.coins + " coins.</p>" : "";
     var endBtn = PRAC ? '<button type="button" class="bo-go ' + (S.sure ? "warn" : "ghost") + '" data-a="pcount">' + (S.sure ? "TAP AGAIN TO END" : "END PRACTICE · SEE THE COUNT") + "</button>" : "";
     var panel;
     if (S.mode === "fire") {
@@ -485,7 +485,6 @@
       var it = G.items || {};
       G.beams = 10 + (Number(it.beam) || 0); G.mirrors = 2 + (Number(it.mirror) || 0); G.range = Number(it.range) || 0; G.status = "pick"; pSave(); return sync(pView());
     }
-    if (!PRAC && a === "shop") { S.shop = !S.shop; S.buyArm = null; return draw(); }
     if (!PRAC && a === "buy" && V && V.me) {
       // spending real coins: the first tap arms, the second pays
       if (S.buyArm !== v) { S.buyArm = v; sfx.arm(); return draw(); }
