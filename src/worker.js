@@ -4523,18 +4523,38 @@ export class Game extends DurableObject {
     if (!m) return null;
     return this.blackoutSq(size, [m[1].toUpperCase().charCodeAt(0) - 65, Number(m[2]) - 1]);
   }
+  // beams a player had fired when they made the last of the guesses they still stand on (beams fired after it don't count)
+  blackoutUsedAtLastGuess(g, n) {
+    const p = g.players[n], held = g.roster.filter((m) => m !== n && p.guesses[m]);
+    if (!held.length) return p.shots.length;
+    let last = 0;
+    for (const m of held) {
+      let at = p.gat && p.gat[m] != null ? p.gat[m] : null;
+      if (at == null) {
+        let fired = 0;
+        const head = "guessed P" + m + " is on ";
+        for (const e of g.log || []) {
+          if (e.n !== n) continue;
+          if (e.k === "fire") fired++;
+          else if (e.k === "guess" && e.t.startsWith(head)) at = fired;
+        }
+      }
+      last = Math.max(last, at == null ? p.shots.length : at);
+    }
+    return last;
+  }
   // the score as it stands: +2 a find, -1 each time found (a vest forgives the first one or two), -1 a wrong guess
   blackoutCount(g) {
     const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
     const rows = g.roster.map((n) => {
       const p = g.players[n], finds = [], wrong = [];
       for (const m of g.roster) { if (m === n || !p.guesses[m]) continue; (same(p.guesses[m], g.players[m].sq) ? finds : wrong).push(m); }
-      return { n, finds, wrong, foundBy: [], used: p.shots.length, vest: p.vest || 0, coins: this.heistBalance(n) };
+      return { n, finds, wrong, foundBy: [], used: this.blackoutUsedAtLastGuess(g, n), fired: p.shots.length, vest: p.vest || 0, coins: this.heistBalance(n) };
     });
     const by = Object.fromEntries(rows.map((r) => [r.n, r]));
     for (const r of rows) for (const m of r.finds) by[m].foundBy.push(r.n);
     for (const r of rows) { r.forgiven = Math.min(r.vest, r.foundBy.length); r.score = 2 * r.finds.length - (r.foundBy.length - r.forgiven) - r.wrong.length; }
-    // ties: more finds, then fewer beams used, then more coins, then the lower number
+    // ties: more finds, then fewer beams fired before the last guess, then more coins, then the lower number
     rows.sort((a, b) => b.score - a.score || b.finds.length - a.finds.length || a.used - b.used || b.coins - a.coins || a.n - b.n);
     rows.forEach((r, i) => { r.place = i + 1; r.keep = BO_PRIZES[i] || 0; r.out = i >= rows.length - BO_OUT; });
     return rows;
@@ -4675,11 +4695,12 @@ export class Game extends DurableObject {
       const n = Number(body.n);
       if (!g.roster.includes(n) || n === inv.number) return json({ error: "That is not a player you can guess." }, 400);
       const was = p.guesses[n] || null, truth = g.players[n].sq;
-      if (body.sq == null) { delete p.guesses[n]; if (was) this.blackoutLog(g, inv.number, "guess", "took back the guess on P" + n + " (was " + this.blackoutSqName(was) + ")."); }
+      if (body.sq == null) { delete p.guesses[n]; if (p.gat) delete p.gat[n]; if (was) this.blackoutLog(g, inv.number, "guess", "took back the guess on P" + n + " (was " + this.blackoutSqName(was) + ")."); }
       else {
         const sq = this.blackoutSq(g.size, body.sq);
         if (!sq) return json({ error: "That is not a square." }, 400);
         p.guesses[n] = sq;
+        p.gat = p.gat || {}; p.gat[n] = p.shots.length;
         const right = truth && sq[0] === truth[0] && sq[1] === truth[1];
         this.blackoutLog(g, inv.number, "guess", "guessed P" + n + " is on " + this.blackoutSqName(sq) + (was ? " (was " + this.blackoutSqName(was) + ")" : "") + ": " + (right ? "RIGHT" : "wrong, P" + n + " is on " + this.blackoutSqName(truth)) + ".");
       }
