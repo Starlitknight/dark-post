@@ -40,8 +40,14 @@ await tap('[data-a="aim"]'); await tapCell(5, 6); await sleep(80); await tap('[d
 await tap('[data-a="fire"]'); await sleep(80); await tap('[data-a="fire"]'); await sleep(700); await shot("5a-bounce"); await sleep(1500);
 ok("with a mirror the beam hits P" + C, new RegExp("P" + C + "\\b").test(await page.$eval(".bo-res", (e) => e.innerText)) && /8 beams/.test(await text())); await shot("5-mirror-hit");
 // turn the mirror, lift it, own square, too many mirrors
-await tap('[data-a="aim"]'); await tapCell(5, 6); await tapCell(5, 6); await sleep(60);
-ok("a mirror turns and lifts", (await page.$$eval(".bo-mirror", (e) => e.length)) === 0);
+await tap('[data-a="aim"]'); await sleep(60);
+ok("after a shot the mirrors are lifted: the next beam starts clean", (await page.$$eval(".bo-mirror", (e) => e.length)) === 0 && (await page.$eval(".bo-lift", (e) => e.disabled)));
+await tapCell(5, 6); await tapCell(5, 6); await tapCell(5, 6); await sleep(60);
+ok("a mirror lays, turns and lifts", (await page.$$eval(".bo-mirror", (e) => e.length)) === 0);
+await tapCell(5, 6); await tapCell(3, 2); await sleep(60);
+ok("the lift-all button counts them", /2 of 2/.test(await page.$eval(".bo-mbar", (e) => e.innerText)) && !(await page.$eval(".bo-lift", (e) => e.disabled))); await shot("5b-mbar");
+await tap('[data-a="lift"]'); await sleep(60);
+ok("and lifts them all", (await page.$$eval(".bo-mirror", (e) => e.length)) === 0);
 await tapCell(1, 1); await tapCell(3, 3); await tapCell(4, 4); await sleep(60);
 ok("only two mirrors can be laid", (await page.$$eval(".bo-mirror", (e) => e.length)) === 2);
 await tap('[data-a="lift"]'); await sleep(60);

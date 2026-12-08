@@ -43,6 +43,23 @@ ok("the estate's shop opens the tester's Blackout shop: " + p.url(), /blackout(\
 await p.goto(BASE + "/blackout.html", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 600));
 ok("its vault is live, marked as the tester", /TESTER/.test(await p.evaluate(() => document.body.innerText)) && !!(await p.$(".bo-fire")));
 await p.screenshot({ path: "/tmp/bos/seat-vault.png" });
+// live: the seat open and walking in one browser, a real player in another; nothing about 99 reaches the player
+await p.goto(BASE + "/", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 1500));
+const meHall = await p.evaluate(() => fetch("/api/hall").then((r) => r.json()));
+ok("in its own hall the seat finds its own figure", meHall.seats.some((x) => x.number === 99 && x.avatar));
+await p.screenshot({ path: "/tmp/bos/seat-hall.png" });
+const ctx2 = await br.createBrowserContext(), q = await ctx2.newPage(); await q.setViewport({ width: 390, height: 844 });
+const frames = []; const cdp = await q.target().createCDPSession(); await cdp.send("Network.enable");
+cdp.on("Network.webSocketFrameReceived", (e) => frames.push(e.response.payloadData));
+await q.setCookie({ name: "dp_seat", value: S.tokens[0], url: BASE });
+await q.goto(BASE + "/", { waitUntil: "networkidle0" }); await new Promise((r) => setTimeout(r, 1500));
+await call("POST", "/api/move", { r: "hall", x: 0.5, y: 0.5 }, me); await call("POST", "/api/move", { r: "hall", x: 0.4, y: 0.6 }, me);
+await new Promise((r) => setTimeout(r, 800));
+const realHall = await call("GET", "/api/hall", null, real);
+ok("the player's hall: not online, no seat, no position for 99", !/\b99\b/.test(realHall.raw));
+ok("the player's live feed never mentions 99 (" + frames.length + " frames)", frames.length > 0 && !frames.some((f) => /"n":99\b|\b99\b/.test(f)));
+ok("the seat cannot write where players read", (await call("POST", "/api/messages", { room: "table", body: "hello" }, me)).http === 403 && (await call("POST", "/api/deal", { to: 2, give: 1, get: 1 }, me)).http === 403);
+await ctx2.close();
 ok("no page errors: " + errs.join(" | "), errs.length === 0);
 await br.close(); await H({ do: "reset" });
 console.log(failed ? failed + " FAILED of " + (passed + failed) : "ALL PASS (" + passed + ")"); process.exit(failed ? 1 : 0);

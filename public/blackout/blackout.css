@@ -169,6 +169,12 @@ a.bo-link { display: block; text-align: center; }
 .bo-own { font-family: var(--cond); font-weight: 700; font-size: 14px; letter-spacing: 0.08em; color: var(--pale); white-space: nowrap; } .bo-own.dim { color: var(--mute); }
 .bo-shopbtn { display: grid; grid-template-columns: 34px minmax(0, 1fr) 20px; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; border: 1px solid #6b5420; background: #17140b; text-align: left; min-height: 52px; }
 .bo-shopbtn i svg { width: 30px; height: 30px; display: block; } .bo-shopbtn b { display: block; font-family: var(--cond); font-weight: 700; font-size: 16px; letter-spacing: 0.14em; color: var(--pale); } .bo-shopbtn small { font-size: 13px; color: var(--dim); } .bo-shopbtn u { text-decoration: none; font-size: 24px; color: var(--pale); }
+.bo-mbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 10px 10px 14px; border-radius: 14px; border: 1px solid #2c4c52; background: #0a1517; }
+.bo-mbar b { font-family: var(--cond); font-weight: 700; font-size: 20px; letter-spacing: 0.04em; color: #bfeaf0; }
+.bo-mbar small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.3; color: var(--mute); }
+.bo-lift { display: flex; align-items: center; gap: 8px; flex: none; height: 48px; padding: 0 16px; border-radius: 24px; border: 2px solid #9fd8e0; background: #10262a; color: #dff6fa; font-family: var(--cond); font-weight: 700; font-size: 16px; letter-spacing: 0.12em; cursor: pointer; }
+.bo-lift svg { width: 20px; height: 20px; } .bo-lift:not(:disabled):active { transform: scale(0.97); }
+.bo-lift:disabled { border-color: #24363a; background: transparent; color: #4f6266; cursor: default; }
 .bo-shopnote { margin: 0; padding: 10px 12px; border-radius: 12px; border: 1px dashed #6b5420; }
 .bo-gate .bo-go { align-self: stretch; max-width: 420px; width: 100%; margin: 0 auto; }
 @media (prefers-reduced-motion: reduce) { .bo-aim, .bo-beamg.rest .bo-beam-glow, .bo-fig.me .bo-ring, .bo-fire.armed, .bo-res.fresh strong, .bo-res.fresh .bo-face { animation: none; } }

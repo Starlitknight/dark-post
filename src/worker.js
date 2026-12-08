@@ -808,6 +808,8 @@ export class Game extends DurableObject {
       }
       seats.push(seat);
     }
+    // the GM's own seat sees itself: no other player's list has it
+    if (inv.tester && inv.avatar) seats.push({ number: inv.number, avatar: parseAvatar(inv.avatar), since: inv.entered_at, seen: Date.now(), solved: 0, deals: 0, coins: phase === "revealed" ? (inv.coins || 0) + (inv.extra || 0) : undefined });
     const casts = this.sql.exec(`SELECT id, from_n, body, at FROM messages WHERE room = 'table' AND removed = 0 ORDER BY id DESC LIMIT 1`).toArray();
 
     const who = "p" + inv.number;
@@ -960,6 +962,7 @@ export class Game extends DurableObject {
   async postMessage(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.tester) return json({ error: "This is the GameMaster's test seat: it cannot write where players read." }, 403);
     // A player who has been eliminated is a ghost: they walk and watch, and speak to nobody, the GM included.
     // (A player who resigned their spot to watch may still ask the GM.)
     if (inv.out > 0) return json({ error: "You are out of the game. A ghost cannot speak." }, 403);
@@ -1577,6 +1580,7 @@ export class Game extends DurableObject {
   async dealOffer(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    if (inv.tester) return json({ error: "This is the GameMaster's test seat: it cannot offer players deals." }, 403);
     if (this.get("deals_closed", "") === "1") return json({ error: "The tables no longer take deals. The betting room is a casino now." }, 410);
     const body = await readJson(request);
     this.expireDeals();
@@ -2777,7 +2781,7 @@ export class Game extends DurableObject {
 
   positions() {
     const out = {};
-    for (const p of this.sql.exec(`SELECT number, room, x, y FROM places`).toArray()) out[p.number] = [p.room, p.x, p.y];
+    for (const p of this.sql.exec(`SELECT number, room, x, y FROM places WHERE number != ?`, BO_TESTER_N).toArray()) out[p.number] = [p.room, p.x, p.y];
     return out;
   }
 
@@ -2785,7 +2789,7 @@ export class Game extends DurableObject {
     const seen = new Set();
     for (const ws of this.ctx.getWebSockets()) {
       const tag = ws.deserializeAttachment();
-      if (tag && tag.n) seen.add(tag.n);
+      if (tag && tag.n && tag.n !== BO_TESTER_N) seen.add(tag.n); // the GM's seat is never online to anyone
     }
     return [...seen];
   }
@@ -2834,7 +2838,7 @@ export class Game extends DurableObject {
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ n: inv.number, at: 0, count: 0 });
     server.send(JSON.stringify({ t: "hi", online: this.onlineNumbers(), pos: this.positions(), gmLine: this.get("gm_line", "") }));
-    if (!wasHere) this.broadcast({ t: "on", n: inv.number }, server);
+    if (!wasHere && !inv.tester) this.broadcast({ t: "on", n: inv.number }, server);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -2844,7 +2848,7 @@ export class Game extends DurableObject {
     const body = await readJson(request);
     const at = this.savePosition(inv.number, String(body.r || ""), body.x, body.y);
     if (!at) return json({ error: "That is outside the set." }, 400);
-    this.broadcast({ t: body.t === "r" ? "r" : "m", n: inv.number, r: at[0], x: at[1], y: at[2] });
+    if (!inv.tester) this.broadcast({ t: body.t === "r" ? "r" : "m", n: inv.number, r: at[0], x: at[1], y: at[2] });
     return json({ ok: true });
   }
 
@@ -2868,7 +2872,7 @@ export class Game extends DurableObject {
     }
     if (m.t !== "m" && m.t !== "p" && m.t !== "r") return;
     const at = this.savePosition(tag.n, String(m.r || ""), m.x, m.y);
-    if (at) this.broadcast({ t: m.t, n: tag.n, r: at[0], x: at[1], y: at[2] }, ws);
+    if (at && tag.n !== BO_TESTER_N) this.broadcast({ t: m.t, n: tag.n, r: at[0], x: at[1], y: at[2] }, ws);
   }
 
   webSocketClose(ws) {
@@ -2892,7 +2896,7 @@ export class Game extends DurableObject {
       const t = other.deserializeAttachment();
       return t && t.n === tag.n;
     });
-    if (!others) this.broadcast({ t: "off", n: tag.n }, ws);
+    if (!others && tag.n !== BO_TESTER_N) this.broadcast({ t: "off", n: tag.n }, ws);
   }
 
   // ---------- host ----------
@@ -4749,10 +4753,10 @@ export class Game extends DurableObject {
     } else if (what === "testerseat") {
       // the GM's own player seat, number 99: made once; the GM signs in with its word at the front door
       if (!this.blackoutTesterInvite()) {
-        this.sql.exec(`INSERT INTO invites (token, name, created_at, code, status, number, responded_at, tester, seen_reveal) VALUES (?, ?, ?, ?, 'accepted', ?, ?, 1, 1)`, randomToken(16), "Tester (GM)", Date.now(), this.newWord(), BO_TESTER_N, Date.now());
+        this.sql.exec(`INSERT INTO invites (token, name, created_at, code, status, number, responded_at, tester, seen_reveal, committed) VALUES (?, ?, ?, ?, 'accepted', ?, ?, 1, 1, 1)`, randomToken(16), "Tester (GM)", Date.now(), this.newWord(), BO_TESTER_N, Date.now());
       }
       // the seat skips the bag reveal of Game 1, which it never played
-      this.sql.exec(`UPDATE invites SET seen_reveal = 1 WHERE tester = 1`);
+      this.sql.exec(`UPDATE invites SET seen_reveal = 1, committed = 1 WHERE tester = 1`);
       if (g) this.blackoutLog(g, "T", "gm", "made the GM's own tester seat.");
       if (!g) return json({ ok: true, view: this.hostBlackoutView() });
     } else if (what === "tester") {

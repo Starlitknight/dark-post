@@ -275,7 +275,7 @@
     if (!S.how) return "";
     return '<div class="bo-over" data-a="how"><div><h2>How Blackout works</h2>' +
       "<p><b>Fire.</b> A beam leaves your own square, up, down, left or right, and runs to the wall. It tells you who it hit, never where.</p>" +
-      "<p><b>Mirrors.</b> Tap a square to lay a mirror, tap again to turn it, once more to lift it. Your beam turns at each one. Move them before every shot.</p>" +
+      "<p><b>Mirrors.</b> Tap a square to lay a mirror, tap again to turn it, once more to lift it. Your beam turns at each one. They are lifted after every shot, so each beam starts clean.</p>" +
       "<p><b>Find people.</b> Cut a beam short with a mirror to see which half someone is in. Cross two beams on one square to pin them down.</p>" +
       "<p><b>Guess.</b> Name one square for each player you think you have found. Skip anyone you are unsure of. You can change guesses until the game ends.</p>" +
       "<p><b>Points.</b> +2 for each player you find. −1 each time someone finds you. −1 for each wrong guess.</p>" +
@@ -335,12 +335,14 @@
       } else if (!me.left) panel = '<p class="bo-tip">Every beam is spent. Set your guesses.</p><button type="button" class="bo-go" data-a="mode" data-v="guess">GO TO GUESSES</button>';
       else {
         var dbtn = function (d) { return '<button type="button" data-a="dir" data-v="' + d + '" class="bo-d bo-d-' + d + (S.dir === d ? " on" : "") + '" aria-label="Aim ' + WORD[d] + '">' + ARROW[d] + "</button>"; };
-        panel = '<p class="bo-tip">Tap a square: lay a mirror, turn it, lift it. <b>' + (me.mirrors - S.mirrors.length) + "</b> left. Then aim and fire.</p>" +
+        // the mirrors: how many are down, and one big button to lift them all
+        var mbar = '<div class="bo-mbar"><span><b>' + S.mirrors.length + " of " + me.mirrors + "</b> mirrors down<small>Tap a square to lay one, again to turn it, again to lift it</small></span>" +
+          '<button type="button" class="bo-lift" data-a="lift"' + (S.mirrors.length ? "" : " disabled") + '><svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="19" x2="19" y2="5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M15 15l5 5M20 15l-5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>LIFT ALL</button></div>';
+        panel = mbar +
           (me.shots.length ? '<p class="bo-tip sweep"><i></i> Squares your beams have crossed. <b>' + darkN + "</b> still dark.</p>" : "") +
           '<div class="bo-pad">' + dbtn("l") + dbtn("u") + '<button type="button" class="bo-fire' + (S.arm ? " armed" : "") + '" data-a="fire"' + (S.dir && !S.busy ? "" : " disabled") + ">" + (S.arm ? "FIRE!" : S.dir ? "ARM" : "AIM") + "</button>" + dbtn("d") + dbtn("r") + "</div>" +
           (me.range ? '<button type="button" class="bo-rng' + (S.rng || rngForced ? " on" : "") + (rngForced ? " locked" : "") + '" data-a="rng"><i>' + ICON.range + "</i><span><b>RANGEFINDER " + (S.rng || rngForced ? "ON" : "OFF") + "</b><small>" + (rngForced ? (me.left === 1 ? "Your last beam is a rangefinder, so it does not go to waste." : "Your last " + me.left + " beams are rangefinders, so none goes to waste.") : S.rng ? "This beam tells you how far away each player is." : me.range + " left. Tap to use one on this beam.") + "</small></span></button>" : "") +
-          (S.arm ? '<p class="bo-tip warn">Armed. Tap FIRE! to spend a beam, or change your aim to stand down.</p>' : "") +
-          (S.mirrors.length ? '<button type="button" class="bo-link" data-a="lift">Lift all mirrors</button>' : "");
+          (S.arm ? '<p class="bo-tip warn">Armed. Tap FIRE! to spend a beam, or change your aim to stand down.</p>' : "");
       }
     } else if (S.mode === "log") {
       // every beam so far, and for each player which beams hit them and which missed
@@ -429,7 +431,7 @@
       var j = answer;
       if (j.fail) { draw(); return toast("No connection. The beam was not fired. Try again."); }
       if (j.view) V = j.view;
-      if (j.http === 200 && V.me) { S.rng = false; S.show = V.me.shots.length - 1; S.dir = null; S.fresh = true; var hits = V.me.shots[S.show].hits; if (hits.length) hits.forEach(function (n, i) { sfx.hit(i); }); else sfx.miss(); }
+      if (j.http === 200 && V.me) { S.rng = false; S.show = V.me.shots.length - 1; S.dir = null; S.mirrors = []; S.fresh = true; var hits = V.me.shots[S.show].hits; if (hits.length) hits.forEach(function (n, i) { sfx.hit(i); }); else sfx.miss(); }
       else if (j.error && !j.stale) toast(j.error);
       sync(V);
     }

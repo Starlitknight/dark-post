@@ -1875,7 +1875,8 @@
     }
     if (id === "arena") {
       // Game 4, Ten Doors: played on its own page; the attendant says where it stands and sends the player there
-      if (blackoutOn()) { var bstep = blackoutStep(); return { text: bstep.line, act: ["blackoutGo", bstep.cta] }; }
+      if (blackoutOn()) { var bstep = blackoutStep(); return hall.blackout.status === "done" ? { text: bstep.line, act: ["blackoutGo", bstep.cta] } : { text: bstep.line, act: ["blackoutGo", bstep.cta], act2: ["blackoutPractice", "Practise vs bots"] }; }
+      if (blackoutSoon()) return { text: "Game 5 is Blackout: hide on a dark map and find the others with beams and mirrors. It begins when the GameMaster starts it. Practise it now against seven bots; nothing counts.", act: ["blackoutPractice", "Practise against bots"], act2: doorsFilmOk() ? ["doorsFilm", "Watch the Ten Doors count"] : null };
       if (doorsOn()) { var dstep = doorsStep(); return { text: dstep.line, act: ["doorsGo", dstep.cta] }; }
       // Game 3, The Heist: played on its own page; the attendant says where it stands and sends the player there
       if (heistOn()) {
@@ -2709,12 +2710,12 @@
   function dressWorld() {
     var n = hall && hall.night;
     // once The Ladder is over, the arena is dressed for The Labyrinth; once the Labyrinth is over, for The Heist
-    var set = doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
+    var set = blackoutArena() ? "blackout" : doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
     WORLD.setArena(set);
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
     WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
-    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" || set === "blackout" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
@@ -2791,7 +2792,7 @@
     var btn = $("hud-action");
     btn.hidden = !spot;
     if (spot) {
-      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && blackoutOn() ? blackoutStep().cta : spot.scene === "arena" && doorsOn() ? doorsStep().cta : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && blackoutShopOn() ? "Visit the shop" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
+      btn.textContent = spot === DUELS_SPOT ? "See your duels" : spot.scene === "arena" && blackoutOn() ? blackoutStep().cta : spot.scene === "arena" && blackoutSoon() ? "Practise Blackout" : spot.scene === "arena" && doorsOn() ? doorsStep().cta : spot.scene === "arena" && heistOn() ? heistStep().cta : spot.scene === "arena" && raceOn() ? (hall.race.ended ? "See the result" : hall.race.state === "done" ? "See your time" : hall.race.state ? "Back to the Labyrinth" : "Run the Labyrinth") : spot.scene === "arena" && hall && hall.night && hall.night.status === "open" ? (isLadder() ? (hall.night.opened ? "See your duels" : "Play your cards") : "Open the vaults") : spot.scene === "deal" && betsOn() ? (hall.bets.placed ? "See your bet" : "Place a bet") : spot.scene === "puzzle" && treasOn() ? "Open the treasury" : spot.scene === "shop" && blackoutShopOn() ? "Visit the shop" : spot.scene === "shop" && trapsOn() && !raceOver() ? "Buy traps" : spot.scene === "arena" && hall && hall.night && hall.night.status !== "open" ? "See the Game " + hall.night.n + " result" : spot.label;
       btn.style.setProperty("--place", PLACES[stage.room].color);
     }
     measureStage();
@@ -2942,6 +2943,7 @@
     if (spot.cell) ui.cell = spot.cell;
     if (spot.ledger) ui.ledgerWho = 0; // opened from the book, the ledger shows everyone
     if (spot.scene === "arena" && blackoutOn()) return blackoutGo(); // Blackout is played on its own page
+    if (spot.scene === "arena" && blackoutSoon()) { location.href = "/blackout.html?practice=1"; return; } // until it starts, the arena is where to practise it
     if (spot.scene === "arena" && doorsOn()) return doorsFilmOk() ? doorsFilm(true) : doorsGo(); // Ten Doors is played on its own page; once counted, its film
     if (spot.scene === "arena" && heistOn()) return heistStep().practice ? heistPractice() : heistGo(); // The Heist is played on its own page
     go(spot.scene === "arena" && raceOn() ? "race" : spot.scene); // while the Labyrinth is open, the arena is the way in to it
@@ -3352,6 +3354,9 @@
   function blackoutIn() { return blackoutOn() && !!hall.blackout.playing; }
   function blackoutGo() { location.href = "/blackout.html"; }
   // Blackout's shop is open from the set-up (while players hide) until the count, for the players in the game
+  // Blackout is next: set up but not started, or not yet set up once Ten Doors is over. The arena offers practice.
+  function blackoutSoon() { return !!(hall && !blackoutOn() && (hall.blackout ? hall.blackout.status === "setup" : hall.doors && hall.doors.status === "done")); }
+  function blackoutArena() { return !!(hall && (hall.blackout || (hall.doors && hall.doors.status === "done"))); }
   function blackoutShopOn() { return !!(hall && hall.blackout && hall.blackout.playing && (hall.blackout.status === "setup" || hall.blackout.status === "open")); }
   function blackoutShopGo() { location.href = "/blackout.html?shop=1"; }
   function blackoutStep() {
