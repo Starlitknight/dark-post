@@ -282,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css", "/doors/reveal.js", "/doors/reveal.css", "/laser.js", "/laserui.js", "/laser.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css", "/doors/reveal.js", "/doors/reveal.css", "/blackout/reveal.js", "/blackout/reveal.css", "/laser.js", "/laserui.js", "/laser.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -335,6 +335,7 @@
       setTimeout(raceEndCheck, 1200);
       setTimeout(heistFilmCheck, 1500);
       setTimeout(doorsFilmCheck, 1700);
+      setTimeout(blackoutFilmCheck, 1900);
       setTimeout(heistLedgerCheck, 2600);
       return data;
     });
@@ -2961,6 +2962,8 @@
     // how it ended (the last words of a player who went out, for one)
     if (doorsEndDue() && !mega) { markHeard(DOORS_END); return doorsGo(); }
     // out of the game, with last words still to leave: taken there once
+    // Blackout was counted: a player who went out sees the count before their last words
+    if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega && blackoutFilmOk() && !heard(BO_FILM)) blackoutFilm(false);
     if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega) { ui.lwShown = true; return go("lastwords"); }
     // a game has begun and this player has not been told yet
     if (nightCall()) return go("gamecall");
@@ -3352,7 +3355,31 @@
   // Game 5, Blackout, is played on its own page. It is "on" from the moment the GM starts it, not while it is set up.
   function blackoutOn() { return !!(hall && hall.blackout && (hall.blackout.status === "open" || hall.blackout.status === "done")); }
   function blackoutIn() { return blackoutOn() && !!hall.blackout.playing; }
-  function blackoutGo() { location.href = "/blackout.html"; }
+  // once Blackout is counted, "see the count" anywhere in the estate is its film; the film's last card leads to the page
+  function blackoutGo() { if (blackoutFilmOk()) return blackoutFilm(true); location.href = "/blackout.html"; }
+  // ---------- the end of Blackout, as a film: shown to every player in the estate once, like the Ten Doors count ----------
+  var BO_FILM = "blackout5film";
+  function blackoutFilmOk() { return !!(window.DP_BLACKOUT_REVEAL && hall && hall.blackout && hall.blackout.status === "done" && !demo); }
+  function blackoutFilmCheck() {
+    if (!blackoutFilmOk() || heard(BO_FILM) || mega || document.hidden || (stage && stage.entering)) return;
+    if (["gamecall", "tour", "vbrief", "vreveal", "face", "look"].indexOf(ui.scene) >= 0) return;
+    blackoutFilm(false);
+  }
+  function blackoutFilm(now) {
+    if (mega || !window.DP_BLACKOUT_REVEAL) return;
+    mega = { loading: true };
+    api("GET", "/api/blackout").then(function (v) {
+      mega = null;
+      if (!v || v.status !== "done" || !v.end) return toast("Blackout has not been counted yet.");
+      var looks = {};
+      (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
+      var done = function () { mega = null; if (stage) drawBell(); if (hall && hall.lastWords && hall.lastWords.due && !ui.lwShown) { ui.lwShown = true; go("lastwords"); } };
+      var film = window.DP_BLACKOUT_REVEAL.play({ view: v, looks: looks, now: !!now, onClose: done,
+        onStart: function () { markHeard(BO_FILM); },
+        onAction: function (a) { done(); if (a === "blackout") location.href = "/blackout.html"; } });
+      mega = { box: document.getElementById("bk"), timers: [], finale: true, film: film };
+    }).catch(function (err) { mega = null; toast(err.message); });
+  }
   // Blackout's shop is open from the set-up (while players hide) until the count, for the players in the game
   // Blackout is next: set up but not started, or not yet set up once Ten Doors is over. The arena offers practice.
   function blackoutSoon() { return !!(hall && !blackoutOn() && (hall.blackout ? hall.blackout.status === "setup" : hall.doors && hall.doors.status === "done")); }
@@ -3361,7 +3388,7 @@
   function blackoutShopGo() { location.href = "/blackout.html?shop=1"; }
   function blackoutStep() {
     var b = hall.blackout;
-    if (b.status === "done") return { line: "Blackout is over. The count is in.", cta: "See the count" };
+    if (b.status === "done") return { line: "Blackout is over. The count is in.", cta: blackoutFilmOk() ? "Watch the count" : "See the count" };
     if (!b.playing) return { line: "Game 5, Blackout, is being played.", cta: "Look in" };
     return b.left ? { line: "Game 5, Blackout, is on. You have " + plural(b.left, "beam", "beams") + " left.", cta: "Enter the vault" } : { line: "Blackout is on. Check your guesses before the count.", cta: "Check your guesses" };
   }
@@ -3524,7 +3551,7 @@
     mega = { loading: true };
     api("GET", "/api/night").then(function (v) { mega = null; if (v && v.mega && v.result && v.status === "done") megaPlay(v, true); }).catch(function () { mega = null; });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); setTimeout(doorsFilmCheck, 1700); setTimeout(heistLedgerCheck, 2600); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); setTimeout(doorsFilmCheck, 1700); setTimeout(blackoutFilmCheck, 1900); setTimeout(heistLedgerCheck, 2600); } });
 
   // ---------- the end of The Heist, as a film: each part shown to every player once ----------
   // Part 1 ("The Count") when the GM runs the count; part 2 ("The Bribes") when the GM closes the bribes. A player who

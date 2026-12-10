@@ -4814,6 +4814,8 @@ export class Game extends DurableObject {
       if (g.status === "done" && g.end) {
         for (const r of g.end.rank) if (r.keep) this.addCoins(r.n, -r.keep);
         this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, BO_GAME);
+        // on a test server, the count's film can be watched afresh
+        if (test) for (const n of g.roster) { const had = JSON.parse(this.get("heard:" + n, "[]")); if (had.includes("blackout5film")) this.set("heard:" + n, JSON.stringify(had.filter((k) => k !== "blackout5film"))); }
       }
       // and whatever anyone paid in the shop goes back to them
       for (const n of g.roster) if (g.players[n].spent) this.addCoins(n, g.players[n].spent);
