@@ -85,7 +85,7 @@
   const WBOX = {"lair-sleep":[538,206,838,618],"lair-stir":[539,217,836,607],"lair-restless":[536,217,841,634],"lair-growl":[151,110,1544,714],"lair-awake":[194,136,1499,679],"rime-sleep":[551,148,885,621],"rime-stir":[551,146,879,621],"rime-restless":[457,148,979,618],"rime-growl":[17,90,1886,727],"rime-awake":[271,46,1393,747],"vesperax-sleep":[523,216,884,529],"vesperax-stir":[506,217,900,526],"vesperax-restless":[437,162,968,583],"vesperax-growl":[460,169,994,608],"vesperax-awake":[17,17,1886,781]};
   function useGeo() {
     WIDE = PUB && document.body.classList.contains("desk");
-    [IW, IH, FEET, TH, MEX, FLX] = WIDE ? [1920, 1080, 905, 215, 255, 960] : [1080, 1920, 1356, 230, 520, 550];
+    [IW, IH, FEET, TH, MEX, FLX] = WIDE ? [1920, 1080, 905, 215, 205, 960] : [1080, 1920, 1356, 230, 520, 550];
     TWINKLES = WIDE ? T_WIDE : T_TALL;
   }
   useGeo();
@@ -105,9 +105,19 @@
     const dd = D[d.id];
     app.style.setProperty("--dc", dd.col); app.style.setProperty("--glow", dd.glow); app.style.setProperty("--fl", dd.flash);
     const layer = (m) => { const b = WBOX[d.look + "-" + m]; return '<img class="m dl" data-m="' + m + '" src="art/w-' + d.look + "-" + m + '.webp" alt="" draggable="false" style="left:' + (b[0] / 19.2).toFixed(3) + "%;top:" + (b[1] / 10.8).toFixed(3) + "%;width:" + (b[2] / 19.2).toFixed(3) + "%;height:" + (b[3] / 10.8).toFixed(3) + '%">'; };
-    $("#scene").innerHTML = '<div class="frame" id="frame"><div class="imgbox' + (WIDE ? " wide" : "") + '" id="imgbox">' + (WIDE ? '<img class="bg" src="art/w-' + d.look + '-bg.jpg" alt="" draggable="false">' : "") + '<div class="breath" id="breath"><div class="twitch" id="twitch">' +
+    let depth = "", front = "";
+    if (WIDE) {
+      // light and air: the sky's own light, a glow off the hoard, a shadow where he lies, drifting motes at two depths
+      const b = WBOX[d.look + "-sleep"], cx = (b[0] + b[2] / 2) / 19.2, base = (b[1] + b[3]) / 10.8, top = b[1] / 10.8;
+      const mote = (i, near) => '<i style="left:' + ((i * 61 + (near ? 13 : 29)) % 100) + "%;--d:" + (near ? 9 + (i % 5) * 2 : 14 + (i % 7) * 2) + "s;--w:-" + ((i * 2.3) % 14).toFixed(1) + "s;--s:" + (near ? 5 + (i % 3) * 3 : 2 + (i % 3)) + 'px"></i>';
+      depth = '<div class="skylight ' + d.look + '"></div><div class="pool" style="left:' + (cx - 26) + "%;width:52%;top:" + (top + 4) + "%;height:" + (base - top + 6) + '%"></div>' +
+        '<div class="motes far ' + d.look + '">' + Array.from({ length: 22 }, (_, i) => mote(i, false)).join("") + "</div>" +
+        '<div class="lie" style="left:' + (cx - 24) + "%;width:48%;top:" + (base - 7) + '%;height:10%"></div>';
+      front = '<div class="motes near ' + d.look + '">' + Array.from({ length: 9 }, (_, i) => mote(i, true)).join("") + '</div><div class="grade" id="grade"></div><div class="vig"></div>';
+    }
+    $("#scene").innerHTML = '<div class="frame" id="frame"><div class="imgbox' + (WIDE ? " wide" : "") + '" id="imgbox">' + (WIDE ? '<img class="bg" src="art/w-' + d.look + '-bg.jpg" alt="" draggable="false">' + depth : "") + '<div class="breath" id="breath"><div class="twitch" id="twitch">' +
       LOOKS.concat("awake").map((m) => (WIDE ? layer(m) : '<img class="m" data-m="' + m + '" src="' + artOf(d, m) + '" alt="" draggable="false">')).join("") +
-      '</div><div class="redglow" id="redglow"></div></div>' + (WIDE ? '<div class="floor"></div>' : "") + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
+      '</div><div class="redglow" id="redglow"></div></div>' + (WIDE ? '<div class="floor"></div>' + front : "") + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
       '<svg class="over" id="over" viewBox="0 0 ' + IW + " " + IH + '" preserveAspectRatio="none"></svg></div></div><div class="flash" id="flash"></div>';
     mood = ""; idleTwitch();
   }
@@ -117,6 +127,7 @@
     o = o || {};
     let h = dragon().flavour === "liar" ? FLARE() : "";
     if (o.none) return h;
+    if (WIDE) h += '<ellipse cx="' + MEX + '" cy="' + (FEET + 4) + '" rx="' + TH * 0.3 + '" ry="' + TH * 0.06 + '" fill="#000" opacity=".5" filter="url(#soft)"/><defs><filter id="soft" x="-50%" y="-200%" width="200%" height="500%"><feGaussianBlur stdDeviation="7"/></filter></defs>';
     h += THIEF.at(YOU, MEX, FEET, TH, { cls: "me" + (o.reach ? " reach" : ""), id: "me", extra: o.crown ? '<path d="M' + (MEX - 30) + " " + (FEET - 212) + "l-7 -34 21 18 16 -28 16 28 21 -18 -7 34z" + '" fill="#EDB93B" stroke="#1B1436" stroke-width="4" stroke-linejoin="round"/>' : "" });
     return h + '<g id="fx"></g>';
   }
@@ -130,6 +141,7 @@
     document.querySelectorAll("#breath img.m").forEach((im) => { im.classList.toggle("fast", !!fast); im.classList.toggle("slow", !!slow); im.classList.toggle("on", im.dataset.m === m); });
     const br = $("#breath"); br.style.setProperty("--br", { sleep: "4.6s", stir: "3.4s", restless: "2.4s", growl: "1.4s", awake: "1s" }[m] || "4s"); br.classList.toggle("shiver", m === "growl");
     $("#redglow").style.opacity = m === "growl" ? 0.3 : m === "restless" ? 0.12 : 0;
+    const ib = $("#imgbox"); if (ib) ib.dataset.mood = m;
     mood = m;
   }
   const flare = () => { const f = $("#flare"); if (f) f.classList.toggle("on", !!(T && T.N && !T.N.ended && F.flare(T))); };
@@ -226,6 +238,7 @@
     const cat = T.catLeft > 0 ? '<span class="catc" title="Cat\'s Luck">' + ICON.img("perk-cat", 26, "Cat's Luck") + (T.catLeft > 1 ? "×" + T.catLeft : "") + "</span>" : "";
     const SAVE = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z" fill="none" stroke="#FFE39A" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 3v6h8V3M8 21v-7h8v7" fill="none" stroke="#FFE39A" stroke-width="2.2" stroke-linejoin="round"/></svg>';
     $("#hud").innerHTML = '<span class="dface" style="background-image:url(' + artOf(d, "sleep") + ");background-position:" + D[d.id].face + '"></span>' +
+      '<div class="dn">' + d.name + "<small>" + d.title + " · rob " + d.goal + " gold</small></div>" +
       '<div class="prog"><div class="fill" style="width:' + pct + '%"></div>' + ICON.coinI(22) + '<span class="v" id="bankv">' + T.bank + "<small>/" + d.goal + "</small></span></div>" +
       '<div class="hearts">' + hs + "</div>" + cat + '<button class="ib" id="saveb" aria-label="Save progress">' + SAVE + '</button><button class="ib" id="menub" aria-label="Menu">' + ICON.menu + "</button>";
     $("#menub").onclick = openMenu;
@@ -256,6 +269,7 @@
   function lair(pick) {
     stage = pick ? "pick" : "intro"; save();
     const d = dragon(), dd = D[d.id], o = $("#intro"), first = T.picks === 0;
+    if (WIDE) scene("sleep", { none: true });
     app.style.setProperty("--dc", dd.col); app.style.setProperty("--glow", dd.glow);
     const ids = pick ? F.offers(T) : [], heal = pick && !first && X.canPick(T, "heal");
     let sel = null, hearts = "";
@@ -471,7 +485,7 @@
   function robbed(d0, last) {
     const d = X.DRAGONS[d0], dd = D[d.id], o = $("#robbed");
     app.style.setProperty("--dc", dd.col);
-    o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + "'s empty lair\" style=\"background-image:url(" + artOf(d, "empty") + ')"></div><div class="lbl2">Dragon ' + (d0 + 1) + ' of 3</div><h2>' + d.name + ' is robbed!</h2><div class="gl2">' + T.nights[d0] + (T.nights[d0] === 1 ? " night" : " nights") + "</div><p>" +
+    o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + "'s empty lair\" style=\"background-image:url(" + (WIDE ? "art/w-" + d.look + "-bg.jpg" : artOf(d, "empty")) + ')"></div><div class="lbl2">Dragon ' + (d0 + 1) + ' of 3</div><h2>' + d.name + ' is robbed!</h2><div class="gl2">' + T.nights[d0] + (T.nights[d0] === 1 ? " night" : " nights") + "</div><p>" +
       (last ? "All three hoards. " + X.counted(T) + " nights in all." : "Next: " + X.DRAGONS[d0 + 1].name + " " + X.DRAGONS[d0 + 1].title + ", " + X.DRAGONS[d0 + 1].goal + " gold. Heal, or take a power.") + '</p></div><div class="bot"><button class="btn p w" id="rnext">' + (last ? "See the table" : "Onward") + "</button></div>";
     FULL.forEach((id) => ov(id, false)); ov("robbed", true); SFX.play("win");
     stage = last ? "end" : "pick"; save();
@@ -544,7 +558,9 @@
     const R = T.result, o = $("#end"), bad = R && !R.done, me = pubMe();
     o.classList.add("pubend");
     o.innerHTML = '<div class="rcard-wrap"><div class="rcard-wait">Counting your gold…</div><img class="rcard" id="rcard" alt="Your Dragon Hoard result card" hidden></div>' +
-      '<div class="bot"><div class="btns"><button class="btn p" id="pubshare" disabled>Share</button><button class="btn s" id="pubagain">Play again</button></div>' +
+      '<div class="bot"><div class="endhead"><div class="t">' + (R ? (R.done ? "Robbed all three." : R.why === "cap" ? "Dawn came." : X.DRAGONS[Math.min(R.dragons || 0, 2)].name + " caught you.") : "") + '</div><div class="s" id="endsub">' +
+      (R ? (R.done ? R.nights + " nights · " + (R.hearts || 0) + (R.hearts === 1 ? " heart" : " hearts") + " left · " : R.nights + " nights · ") + (R.total || 0).toLocaleString("en-US") + " gold" : "") + '</div><div class="r" id="endrank"></div></div>' +
+      '<div class="btns"><button class="btn p" id="pubshare" disabled>Share</button><button class="btn s" id="pubagain">Play again</button></div>' +
       (me && !me.saved ? '<button class="savenudge" id="pubnudge">Save your profile to keep your stats</button>' : "") +
       '<div class="links"><button id="pubboard">Leaderboard</button><button id="pubprof">Profile</button><button id="totitle">Title</button></div></div>';
     ov("end", true); SFX.play(bad ? "lose" : "win");
@@ -557,6 +573,7 @@
     let P = null; try { P = await api("GET", "/api/pub/profile"); } catch (e) {}
     const last = P && P.last, isBest = !!(P && P.best && last && P.best.done === last.done && P.best.nights === last.nights && P.best.total === last.total && (P.best.hearts || 0) === (last.hearts || 0));
     const rank = last && P.of ? { n: last.rank, of: Math.max(P.of, last.rank), best: isBest } : null;
+    if (rank && $("#endrank")) $("#endrank").textContent = (rank.best ? "New best · " : "") + "#" + rank.n + " of " + rank.of + " in the world";
     let cv = null; try { cv = await drawCard(R, me ? me.name : "Thief", { rank: rank && rank.n, best: rank && rank.best, world: P && P.world }); } catch (e) {}
     const wait = o.querySelector(".rcard-wait");
     if (!cv) { if (wait) wait.textContent = R ? (R.done ? "All three robbed in " + R.nights + " nights" : R.total + " gold") : ""; return; }
@@ -800,10 +817,11 @@
       '</div><div class="bot" style="padding-top:8px"><div class="btns"><button class="btn q" id="hskip" style="flex:.6">' + (then ? "Skip" : "Close") + '</button><button class="btn p" id="hnext">Next</button></div></div>';
     ov("how", true);
     const rail = $("#rail"); let i = 0;
-    const mark = () => { i = Math.round(rail.scrollLeft / rail.clientWidth); $("#hnext").textContent = i === PAGES.length - 1 ? (then ? "Let's go" : "Got it") : "Next · " + (i + 1) + "/" + PAGES.length; };
-    rail.onscroll = mark; mark();
+    const all = () => rail.scrollWidth <= rail.clientWidth + 4;
+    const mark = () => { i = Math.round(rail.scrollLeft / rail.clientWidth); $("#hnext").textContent = all() || i === PAGES.length - 1 ? (then ? "Let's go" : "Got it") : "Next · " + (i + 1) + "/" + PAGES.length; };
+    rail.onscroll = mark; mark(); requestAnimationFrame(mark);
     const done = () => { store.set(KEY.how, 1); ov("how", false); o.innerHTML = ""; if (then) then(); };
-    $("#hnext").onclick = () => { SFX.play("tap"); if (i >= PAGES.length - 1) return done(); rail.scrollTo({ left: (i + 1) * rail.clientWidth, behavior: "smooth" }); };
+    $("#hnext").onclick = () => { SFX.play("tap"); if (all() || i >= PAGES.length - 1) return done(); rail.scrollTo({ left: (i + 1) * rail.clientWidth, behavior: "smooth" }); };
     $("#hskip").onclick = () => { SFX.play("tap"); done(); };
   }
 
