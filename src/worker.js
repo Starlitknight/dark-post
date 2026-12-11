@@ -5031,7 +5031,8 @@ export class Game extends DurableObject {
     });
     const t = this.sql.exec(`SELECT COUNT(*) AS heists, COALESCE(SUM(done), 0) AS robbed, COALESCE(SUM(dragons), 0) AS dragons, COALESCE(SUM(total), 0) AS gold FROM pub_runs WHERE pid = ?`, p.id).one();
     const of = this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE b_done IS NOT NULL AND hidden = 0`).one().n;
-    const out = { name: p.name, saved: !!p.pw, since: p.created, stats: { heists: t.heists, robbed: t.robbed, dragons: t.dragons, gold: t.gold }, recent: runs, of };
+    const w = this.sql.exec(`SELECT COUNT(*) AS heists, COALESCE(SUM(done), 0) AS robbed FROM pub_runs`).one();
+    const out = { name: p.name, saved: !!p.pw, since: p.created, stats: { heists: t.heists, robbed: t.robbed, dragons: t.dragons, gold: t.gold }, recent: runs, of, world: { heists: w.heists, robbed: w.robbed } };
     if (p.b_done !== null && p.b_done !== undefined) out.best = Object.assign(this.pubRow(p), { rank: this.pubAhead({ done: !!p.b_done, nights: p.b_nights, hearts: p.b_hearts, total: p.b_total }, p.id) + 1 });
     if (runs[0]) out.last = Object.assign({}, runs[0], { rank: this.pubAhead(runs[0], p.id) + 1 });
     return out;

@@ -631,13 +631,15 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
     let P = null; try { P = await api("GET", "/api/pub/profile"); } catch (e) {}
     const last = P && P.last, isBest = !!(P && P.best && last && P.best.done === last.done && P.best.nights === last.nights && P.best.total === last.total && (P.best.hearts || 0) === (last.hearts || 0));
     const rank = last && P.of ? { n: last.rank, of: Math.max(P.of, last.rank), best: isBest } : null;
-    let cv = null; try { cv = await drawCard(R, me ? me.name : "Thief", rank); } catch (e) {}
+    let cv = null; try { cv = await drawCard(R, me ? me.name : "Thief", { rank: rank && rank.n, best: rank && rank.best, world: P && P.world }); } catch (e) {}
     const wait = o.querySelector(".rcard-wait");
     if (!cv) { if (wait) wait.textContent = R ? (R.done ? "All three robbed in " + R.nights + " nights" : R.total + " gold") : ""; return; }
     const img = $("#rcard"); img.src = cv.toDataURL("image/png"); img.hidden = false; if (wait) wait.remove();
     const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
-    const text = (R && R.done ? "I robbed all three dragons in " + R.nights + " nights" : "I stole " + (R ? R.total : 0).toLocaleString("en-US") + " gold from sleeping dragons") +
-      (rank ? " (#" + rank.n + " in the world)" : "") + ". Can you beat me?";
+    const g0 = R ? (R.total || 0).toLocaleString("en-US") : "0", dn = R ? X.DRAGONS[Math.min(R.dragons || 0, 2)].name : "";
+    const text = !R ? "Rob three sleeping dragons." : R.done ? "I robbed all three dragons in " + R.nights + " nights" + (rank ? ", #" + rank.n + " in the world" : "") + ". Can you do it faster?"
+      : R.why === "cap" ? "Dawn came with " + g0 + " gold in my bank and " + dn + " still asleep. Can you rob all three dragons?"
+      : dn + " caught me with " + g0 + " gold banked. Can you rob all three dragons?";
     const sh = $("#pubshare"); sh.disabled = false;
     sh.onclick = () => shareCard(blob, text);
   }
@@ -656,71 +658,94 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
   // ---------- the results card: 1080 x 1350, drawn here so it can be shared as a picture ----------
   const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
   const FACE = { lair: [30, 590, 660, 610], rime: [40, 540, 700, 684], vesperax: [60, 470, 720, 702] }; // head and paws in each 1080 x 1920 scene
-  async function drawCard(R, name, rank) {
+  // the card tells a small story: who caught you, who you never even saw, how rare a full heist is, and a dare
+  async function drawCard(R, name, info) {
     if (!R) return null;
+    info = info || {};
     const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d");
     if (!g.roundRect) g.roundRect = function (x, y, w, h, r) { this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
-    await Promise.all(['800 40px "Alegreya Sans"', '700 40px "Alegreya Sans"', '700 100px "Grenze Gotisch"'].map((f) => document.fonts.load(f).catch(() => {})));
-    const D = X.DRAGONS, at = Math.min(R.dragons || 0, 2), dg = D[at];
-    const scene = R.done ? ["art/poster.jpg", 250] : R.why === "cap" ? ["art/" + dg.look + "-sleep.webp", 430] : ["art/" + dg.look + "-awake.webp", 120];
-    const [bg, coin, heart, heart0, ...faces] = await Promise.all([loadImg(scene[0]), loadImg("art/coin.webp"), loadImg("art/heart.webp"), loadImg("art/heart-empty.webp"),
-      ...D.map((d) => loadImg("art/" + d.look + "-sleep.webp"))]);
-    const GOLD = "#c9a85a", PALE = "#f7e3a0", RED = "#ff7a6a", INK = "#05081a";
+    await Promise.all(['800 40px "Alegreya Sans"', '700 40px "Alegreya Sans"', '500 40px "Alegreya Sans"', '700 100px "Grenze Gotisch"'].map((f) => document.fonts.load(f).catch(() => {})));
+    const D = X.DRAGONS, at = Math.min(R.dragons || 0, 2), dg = D[at], won = !!R.done, cap = !won && R.why === "cap";
+    const scene = won ? ["art/poster.jpg", 250] : cap ? ["art/" + dg.look + "-sleep.webp", 430] : ["art/" + dg.look + "-awake.webp", 110];
+    const [bg, heart, heart0, ...faces] = await Promise.all([loadImg(scene[0]), loadImg("art/heart.webp"), loadImg("art/heart-empty.webp"), ...D.map((d) => loadImg("art/" + d.look + "-sleep.webp"))]);
+    const GOLD = "#c9a85a", PALE = "#f7e3a0", RED = "#ff7a6a", INK = "#05081a", DCOL = ["#ff8a6a", "#8fe6ff", "#d9a6ff"];
+    const font = (w, s, f) => (g.font = w + " " + s + "px " + (f === "d" ? '"Grenze Gotisch"' : '"Alegreya Sans"'));
+    const spaced = (t, x, y, sp) => { g.textAlign = "left"; const cs = [...t], ws = cs.map((ch) => g.measureText(ch).width), tw = ws.reduce((p, q) => p + q, 0) + sp * (cs.length - 1); let cx = x - tw / 2; cs.forEach((ch, i) => { g.fillText(ch, cx, y); cx += ws[i] + sp; }); return tw; };
+    const fit = (t, w0, max, f) => { let s2 = max; font(w0, s2, f); while (g.measureText(t).width > 960 && s2 > 40) { s2 -= 3; font(w0, s2, f); } return s2; };
+    let seed = (R.total || 7) * 31 + (R.nights || 3); const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     g.fillStyle = INK; g.fillRect(0, 0, W, H);
-    // the scene, faded into the night
-    g.drawImage(bg, 0, scene[1], 1080, 820, 0, 0, W, 820);
-    let gr = g.createLinearGradient(0, 380, 0, 820); gr.addColorStop(0, "rgba(5,8,26,0)"); gr.addColorStop(0.62, "rgba(5,8,26,.86)"); gr.addColorStop(1, INK);
-    g.fillStyle = gr; g.fillRect(0, 380, W, 440);
-    gr = g.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, "rgba(5,8,26,.55)"); gr.addColorStop(1, "rgba(5,8,26,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, 160);
-    const spaced = (t, x, y, sp) => { const ws = [...t].map((ch) => g.measureText(ch).width), tw = ws.reduce((a, b) => a + b, 0) + sp * (ws.length - 1); let cx = x - tw / 2; [...t].forEach((ch, i) => { g.fillText(ch, cx, y); cx += ws[i] + sp; }); };
-    g.textAlign = "left"; g.textBaseline = "alphabetic";
-    g.font = '800 28px "Alegreya Sans"'; g.fillStyle = PALE; spaced("DRAGON HOARD", W / 2, 72, 10);
-    // the verdict
-    const big = R.done ? "Robbed all three" : R.why === "cap" ? "Out of nights" : "Burned by " + dg.name;
-    let fs = 112; g.font = '700 ' + fs + 'px "Grenze Gotisch"'; while (g.measureText(big).width > 960 && fs > 60) { fs -= 4; g.font = '700 ' + fs + 'px "Grenze Gotisch"'; }
-    g.textAlign = "center";
-    gr = g.createLinearGradient(0, 690 - fs, 0, 700); gr.addColorStop(0, R.done ? "#fff6d2" : "#ffd2c6"); gr.addColorStop(1, R.done ? "#edb93b" : "#ff7a6a");
-    g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 24; g.shadowOffsetY = 6; g.fillStyle = gr; g.fillText(big, W / 2, 700); g.shadowColor = "transparent";
-    g.textAlign = "left"; g.font = '700 34px "Alegreya Sans"'; g.fillStyle = "#e2dccb"; spaced(name.toUpperCase(), W / 2, 760, 6);
-    // three tiles
-    const tile = (x, label, draw) => {
-      g.beginPath(); g.roundRect(x, 812, 300, 158, 26); g.fillStyle = "#0c1440"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#263162"; g.stroke();
-      draw(x + 150, 892); g.textAlign = "left"; g.font = '800 22px "Alegreya Sans"'; g.fillStyle = "#8a8fa6"; spaced(label, x + 150, 942, 4);
-    };
-    const val = (t, cx, cy, icon) => { g.font = '800 66px "Alegreya Sans"'; g.textAlign = "left"; const w = g.measureText(t).width + (icon ? 54 : 0); g.fillStyle = PALE; g.fillText(t, cx - w / 2, cy + 8); if (icon) g.drawImage(icon, cx - w / 2 + w - 46, cy - 38, 46, 46); };
-    const hearts = (cx, cy) => { const n = R.hearts || 0; [0, 1, 2].forEach((i) => g.drawImage(i < n ? heart : heart0, cx - 96 + i * 66, cy - 46, 60, 60)); };
-    const gold = (R.total || 0).toLocaleString("en-US");
-    if (R.done) { tile(75, "NIGHTS", (cx, cy) => val(String(R.nights), cx, cy)); tile(390, "HEARTS LEFT", hearts); tile(705, "GOLD", (cx, cy) => val(gold, cx, cy, coin)); }
-    else { tile(75, "DRAGONS", (cx, cy) => val((R.dragons || 0) + "/3", cx, cy)); tile(390, "NIGHTS", (cx, cy) => val(String(R.nights), cx, cy)); tile(705, "GOLD", (cx, cy) => val(gold, cx, cy, coin)); }
-    // the three dragons: robbed, where it ended, not reached
-    const xs = [270, 540, 810], cy = 1072, r = 66, beaten = R.done ? 3 : R.dragons || 0;
-    g.lineWidth = 6; g.setLineDash([2, 16]); g.lineCap = "round";
-    [0, 1].forEach((i) => { g.strokeStyle = i < beaten ? GOLD : "#2b3360"; g.beginPath(); g.moveTo(xs[i] + r + 16, cy); g.lineTo(xs[i + 1] - r - 16, cy); g.stroke(); });
+    // the scene, full bleed, sinking into the night
+    g.drawImage(bg, 0, scene[1], 1080, 860, 0, 0, W, 860);
+    let gr = g.createLinearGradient(0, 430, 0, 860); gr.addColorStop(0, "rgba(5,8,26,0)"); gr.addColorStop(0.55, "rgba(5,8,26,.82)"); gr.addColorStop(1, INK); g.fillStyle = gr; g.fillRect(0, 430, W, 431);
+    gr = g.createLinearGradient(0, 0, 0, 200); gr.addColorStop(0, "rgba(5,8,26,.7)"); gr.addColorStop(1, "rgba(5,8,26,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, 200);
+    gr = g.createRadialGradient(W / 2, 560, 40, W / 2, 560, 620); gr.addColorStop(0, won ? "rgba(237,185,59,.22)" : cap ? "rgba(143,166,255,.14)" : "rgba(255,96,48,.26)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, 900);
+    // glints of gold (or embers) drifting over the hoard
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * W, y = 230 + rnd() * 560, r = 1.5 + rnd() * 4.5, a = 0.35 + rnd() * 0.6, col = won || cap ? [255, 226, 150] : [255, 150, 90];
+      const sg = g.createRadialGradient(x, y, 0, x, y, r * 4); sg.addColorStop(0, "rgba(" + col + "," + a + ")"); sg.addColorStop(1, "rgba(" + col + ",0)"); g.fillStyle = sg; g.fillRect(x - r * 4, y - r * 4, r * 8, r * 8);
+      if (r > 4.6) { g.strokeStyle = "rgba(255,240,200," + a + ")"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - r * 3, y); g.lineTo(x + r * 3, y); g.moveTo(x, y - r * 3); g.lineTo(x, y + r * 3); g.stroke(); }
+    }
+    // the masthead, and where this heist stands in the world
+    font(800, 26); g.fillStyle = PALE; spaced("DRAGON HOARD", W / 2, 66, 12);
+    if (info.rank) {
+      const t = (info.best ? "NEW BEST · " : "") + "#" + info.rank + " IN THE WORLD"; font(800, 24); const tw = [...t].reduce((p, ch) => p + g.measureText(ch).width + 5, -5) + 56;
+      g.beginPath(); g.roundRect(W / 2 - tw / 2, 92, tw, 48, 24); g.fillStyle = "rgba(10,12,30,.72)"; g.fill(); g.lineWidth = 2; g.strokeStyle = GOLD; g.stroke(); g.fillStyle = PALE; spaced(t, W / 2, 125, 5);
+    }
+    // the story, in a line
+    const line1 = won ? "Robbed all three." : cap ? "Dawn came." : ["Ignis woke up.", "Rimehorn remembered.", "The eclipse saw me."][at];
+    const gold = (R.total || 0).toLocaleString("en-US"), nn = R.nights + (R.nights === 1 ? " night" : " nights");
+    const line2 = won ? (R.hearts === 3 ? "Three dragons. " + nn + ". Not a scratch." : "Three dragons in " + nn + ".")
+      : cap ? D[at].name + " still sleeps on his hoard."
+      : at === 2 ? "One dragon from glory. " + gold + " gold banked." : "Caught on night " + R.nights + ", " + gold + " gold banked.";
+    g.textAlign = "center"; let fs = fit(line1, 700, 118, "d");
+    gr = g.createLinearGradient(0, 676 - fs, 0, 686); gr.addColorStop(0, won ? "#fff6d2" : cap ? "#e6ecff" : "#ffe0d6"); gr.addColorStop(1, won ? "#edb93b" : cap ? "#9fb2ff" : "#ff6a4a");
+    g.shadowColor = "rgba(0,0,0,.75)"; g.shadowBlur = 28; g.shadowOffsetY = 6; g.fillStyle = gr; g.fillText(line1, W / 2, 686); g.shadowColor = "transparent";
+    g.textAlign = "center"; fit(line2, 500, 38); g.fillStyle = "#e9e2cf"; g.fillText(line2, W / 2, 742);
+    font(800, 24); g.fillStyle = GOLD; const nw = spaced(name.toUpperCase(), W / 2, 794, 8);
+    g.strokeStyle = "rgba(201,168,90,.6)"; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - nw / 2 - 90, 785); g.lineTo(W / 2 - nw / 2 - 24, 785); g.moveTo(W / 2 + nw / 2 + 24, 785); g.lineTo(W / 2 + nw / 2 + 90, 785); g.stroke();
+    // the three dragons: robbed, the one that caught you, and the ones you never saw
+    const xs = [250, 540, 830], cy = 926, r = 72, beaten = won ? 3 : R.dragons || 0;
+    g.lineWidth = 5; g.setLineDash([2, 14]); g.lineCap = "round";
+    [0, 1].forEach((i) => { g.strokeStyle = i < beaten ? GOLD : "#2b3360"; g.beginPath(); g.moveTo(xs[i] + r + 18, cy); g.lineTo(xs[i + 1] - r - 18, cy); g.stroke(); });
     g.setLineDash([]);
     D.forEach((d, i) => {
-      const st = i < beaten ? "won" : i === beaten && !R.done ? "lost" : "far", f = FACE[d.look];
-      g.save(); g.globalAlpha = st === "far" ? 0.3 : 1; g.beginPath(); g.arc(xs[i], cy, r, 0, Math.PI * 2); g.clip();
-      g.drawImage(faces[i], f[0], f[1], f[2], f[2], xs[i] - r, cy - r, r * 2, r * 2); g.restore();
-      g.lineWidth = 6; g.strokeStyle = st === "won" ? GOLD : st === "lost" ? RED : "#2b3360"; g.beginPath(); g.arc(xs[i], cy, r + 3, 0, Math.PI * 2); g.stroke();
-      if (st !== "far") {
-        const bx = xs[i] + 48, by = cy - 50; g.beginPath(); g.arc(bx, by, 22, 0, Math.PI * 2); g.fillStyle = st === "won" ? "#1d1a0c" : "#2a0c12"; g.fill(); g.lineWidth = 4; g.strokeStyle = st === "won" ? GOLD : RED; g.stroke();
+      const st = i < beaten ? "won" : i === beaten && !won ? (cap ? "dawn" : "lost") : "far", f = FACE[d.look];
+      if (st === "won") { const hg = g.createRadialGradient(xs[i], cy, r * 0.6, xs[i], cy, r * 1.7); hg.addColorStop(0, "rgba(237,185,59,.35)"); hg.addColorStop(1, "rgba(237,185,59,0)"); g.fillStyle = hg; g.fillRect(xs[i] - r * 2, cy - r * 2, r * 4, r * 4); }
+      g.save(); g.beginPath(); g.arc(xs[i], cy, r, 0, Math.PI * 2); g.clip();
+      g.drawImage(faces[i], f[0], f[1], f[2], f[2], xs[i] - r, cy - r, r * 2, r * 2);
+      if (st === "far") { g.fillStyle = "rgba(6,9,28,.93)"; g.fillRect(xs[i] - r, cy - r, r * 2, r * 2); }
+      g.restore();
+      g.lineWidth = 6; g.strokeStyle = st === "won" ? GOLD : st === "lost" ? RED : st === "dawn" ? "#9fb2ff" : "#2b3360"; g.beginPath(); g.arc(xs[i], cy, r + 3, 0, Math.PI * 2); g.stroke();
+      if (st === "far") { font(700, 84, "d"); g.textAlign = "center"; g.fillStyle = "rgba(201,168,90,.55)"; g.fillText("?", xs[i], cy + 28); }
+      if (st === "won" || st === "lost") {
+        const bx = xs[i] + 54, by = cy - 54; g.beginPath(); g.arc(bx, by, 22, 0, Math.PI * 2); g.fillStyle = st === "won" ? "#1d1a0c" : "#2a0c12"; g.fill(); g.lineWidth = 4; g.strokeStyle = st === "won" ? GOLD : RED; g.stroke();
         g.beginPath(); g.lineWidth = 6; g.strokeStyle = st === "won" ? PALE : RED;
         if (st === "won") { g.moveTo(bx - 10, by + 1); g.lineTo(bx - 3, by + 9); g.lineTo(bx + 11, by - 8); } else { g.moveTo(bx - 8, by - 8); g.lineTo(bx + 8, by + 8); g.moveTo(bx + 8, by - 8); g.lineTo(bx - 8, by + 8); }
         g.stroke();
       }
-      g.textAlign = "left"; g.font = '800 22px "Alegreya Sans"'; g.fillStyle = st === "far" ? "#4a5280" : ["#ff8a6a", "#8fe6ff", "#d9a6ff"][i]; spaced(d.name.toUpperCase(), xs[i], cy + r + 40, 4);
+      font(800, 24); g.fillStyle = st === "far" ? "#56608f" : DCOL[i]; spaced(st === "far" ? "? ? ?" : d.name.toUpperCase(), xs[i], cy + r + 40, 5);
+      font(800, 18); g.fillStyle = st === "won" ? GOLD : st === "lost" ? RED : "#56608f"; spaced(st === "won" ? "ROBBED" : st === "lost" ? "CAUGHT ME" : st === "dawn" ? "STILL ASLEEP" : "NEVER SEEN", xs[i], cy + r + 66, 4);
     });
-    // where it ranks
-    if (rank) {
-      const t = (rank.best ? "NEW BEST  ·  " : "") + "#" + rank.n + " OF " + rank.of + " IN THE WORLD";
-      g.font = '800 28px "Alegreya Sans"'; const tw = [...t].reduce((a, ch) => a + g.measureText(ch).width + 5, -5) + 64;
-      g.beginPath(); g.roundRect(W / 2 - tw / 2, 1198, tw, 58, 29); g.fillStyle = "#17140b"; g.fill(); g.lineWidth = 2.5; g.strokeStyle = GOLD; g.stroke();
-      g.fillStyle = PALE; spaced(t, W / 2, 1237, 5);
-    }
-    g.textAlign = "center"; g.font = '700 28px "Alegreya Sans"'; g.fillStyle = "#8a8fa6";
-    const host = location.host.replace(/^www\./, "") + "/dragon", lead = "Can you beat me?   ", lw = g.measureText(lead).width, hw = g.measureText(host).width;
-    g.textAlign = "left"; g.fillText(lead, W / 2 - (lw + hw) / 2, 1316); g.fillStyle = PALE; g.fillText(host, W / 2 - (lw + hw) / 2 + lw, 1316);
+    // the numbers, quietly
+    const cols = won ? [[String(R.nights), "NIGHTS"], ["hearts", "HEARTS LEFT"], [gold, "GOLD"]] : [[String(R.nights), "NIGHTS"], [gold, "GOLD BANKED"], [(R.dragons || 0) + " of 3", "DRAGONS"]];
+    cols.forEach(([v, l], i) => {
+      const x = [270, 540, 810][i];
+      if (v === "hearts") [0, 1, 2].forEach((k) => g.drawImage(k < (R.hearts || 0) ? heart : heart0, x - 80 + k * 54, 1106, 50, 50));
+      else { font(800, 56); g.textAlign = "center"; g.fillStyle = PALE; g.fillText(v, x, 1152); }
+      font(800, 18); g.fillStyle = "#8a8fa6"; spaced(l, x, 1182, 4);
+      if (i) { g.strokeStyle = "#263162"; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 135, 1108); g.lineTo(x - 135, 1184); g.stroke(); }
+    });
+    // how rare a full heist is: true numbers only, and only once there are enough of them
+    const wd = info.world || {}, hz = wd.heists || 0, rb = wd.robbed || 0;
+    const rare = rb === 0 && hz >= 5 ? "Nobody has robbed all three. Yet." : won && rb === 1 ? "The first thief ever to rob all three." : hz >= 10 && rb > 0 && hz / rb >= 2 ? "Only 1 heist in " + Math.round(hz / rb) + " robs all three." : "";
+    if (rare) { font(500, 30); g.textAlign = "center"; g.fillStyle = "#c9c2ae"; g.fillText(rare, W / 2, 1228); }
+    // the dare
+    gr = g.createLinearGradient(0, 1254, 0, H); gr.addColorStop(0, "#fbe39a"); gr.addColorStop(1, "#e2a93e"); g.fillStyle = gr; g.fillRect(0, 1254, W, H - 1254);
+    g.textAlign = "center"; font(700, 52, "d"); g.fillStyle = "#1b1406"; g.fillText(won ? "Can you do it faster?" : "Can you rob all three?", W / 2, 1310);
+    const foot = (location.host.replace(/^www\./, "") + "/dragon").toUpperCase() + "  ·  FREE  ·  NO SIGN-UP";
+    let ff = 22; font(800, ff); while ([...foot].reduce((p, ch) => p + g.measureText(ch).width + 3, 0) > 1000 && ff > 14) font(800, --ff);
+    g.fillStyle = "#3a2a0a"; spaced(foot, W / 2, 1338, 3);
     return c;
   }
   // ---------- your profile: totals, best, last heists; save it with a password, or log in to one ----------
