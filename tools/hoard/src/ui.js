@@ -77,24 +77,45 @@
   const ROMAN = ["", "I", "II", "III"];
 
   // ---------- the lair ----------
-  const IW = 1080, IH = 1920, FEET = 1356, TH = 230, MEX = 520;
-  const TWINKLES = [[0.2, 0.55], [0.36, 0.62], [0.78, 0.5], [0.88, 0.6], [0.55, 0.64], [0.12, 0.64], [0.66, 0.58]];
+  // two shapes of lair: the tall painting on phones, and on a computer the wide one, where the dragon is a layer of
+  // his own (cut out against the empty lair) so he can breathe, twitch and flinch on a still background
+  let IW = 1080, IH = 1920, FEET = 1356, TH = 230, MEX = 520, FLX = 550, WIDE = false, TWINKLES;
+  const T_TALL = [[0.2, 0.55], [0.36, 0.62], [0.78, 0.5], [0.88, 0.6], [0.55, 0.64], [0.12, 0.64], [0.66, 0.58]];
+  const T_WIDE = [[0.14, 0.62], [0.27, 0.66], [0.72, 0.58], [0.86, 0.64], [0.58, 0.7], [0.08, 0.68], [0.66, 0.66]];
+  const WBOX = {"lair-sleep":[538,206,838,618],"lair-stir":[539,217,836,607],"lair-restless":[536,217,841,634],"lair-growl":[151,110,1544,714],"lair-awake":[194,136,1499,679],"rime-sleep":[551,148,885,621],"rime-stir":[551,146,879,621],"rime-restless":[457,148,979,618],"rime-growl":[17,90,1886,727],"rime-awake":[271,46,1393,747],"vesperax-sleep":[523,216,884,529],"vesperax-stir":[506,217,900,526],"vesperax-restless":[437,162,968,583],"vesperax-growl":[460,169,994,608],"vesperax-awake":[17,17,1886,781]};
+  function useGeo() {
+    WIDE = PUB && document.body.classList.contains("desk");
+    [IW, IH, FEET, TH, MEX, FLX] = WIDE ? [1920, 1080, 905, 215, 330, 960] : [1080, 1920, 1356, 230, 520, 550];
+    TWINKLES = WIDE ? T_WIDE : T_TALL;
+  }
+  useGeo();
+  let twitchT = 0;
+  function idleTwitch() {
+    clearTimeout(twitchT);
+    twitchT = setTimeout(() => {
+      const t = $("#twitch");
+      if (t && WIDE && ["sleep", "stir", "restless"].includes(mood)) { t.classList.remove("tw1", "tw2"); void t.offsetWidth; t.classList.add(Math.random() < 0.5 ? "tw1" : "tw2"); }
+      idleTwitch();
+    }, (mood === "restless" ? 1800 : mood === "stir" ? 3200 : 5200) * (0.6 + Math.random() * 0.8));
+  }
   function buildScene() {
     const d = dragon();
+    useGeo();
     look = d.look;
     const dd = D[d.id];
     app.style.setProperty("--dc", dd.col); app.style.setProperty("--glow", dd.glow); app.style.setProperty("--fl", dd.flash);
-    $("#scene").innerHTML = '<div class="frame" id="frame"><div class="imgbox" id="imgbox"><div class="breath" id="breath">' +
-      LOOKS.concat("awake").map((m) => '<img class="m" data-m="' + m + '" src="' + artOf(d, m) + '" alt="" draggable="false">').join("") +
-      '<div class="redglow" id="redglow"></div></div>' + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
+    const layer = (m) => { const b = WBOX[d.look + "-" + m]; return '<img class="m dl" data-m="' + m + '" src="art/w-' + d.look + "-" + m + '.webp" alt="" draggable="false" style="left:' + (b[0] / 19.2).toFixed(3) + "%;top:" + (b[1] / 10.8).toFixed(3) + "%;width:" + (b[2] / 19.2).toFixed(3) + "%;height:" + (b[3] / 10.8).toFixed(3) + '%">'; };
+    $("#scene").innerHTML = '<div class="frame" id="frame"><div class="imgbox' + (WIDE ? " wide" : "") + '" id="imgbox">' + (WIDE ? '<img class="bg" src="art/w-' + d.look + '-bg.jpg" alt="" draggable="false">' : "") + '<div class="breath" id="breath"><div class="twitch" id="twitch">' +
+      LOOKS.concat("awake").map((m) => (WIDE ? layer(m) : '<img class="m" data-m="' + m + '" src="' + artOf(d, m) + '" alt="" draggable="false">')).join("") +
+      '</div><div class="redglow" id="redglow"></div></div>' + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
       '<svg class="over" id="over" viewBox="0 0 ' + IW + " " + IH + '" preserveAspectRatio="none"></svg></div></div><div class="flash" id="flash"></div>';
-    mood = "";
+    mood = ""; idleTwitch();
   }
   // the eclipse in Vesperax's sky, which flares whenever he is truly growling
-  const FLARE = '<defs><radialGradient id="flg"><stop offset=".3" stop-color="#F3D9FF"/><stop offset=".55" stop-color="#B266FF" stop-opacity=".8"/><stop offset="1" stop-color="#B266FF" stop-opacity="0"/></radialGradient></defs><g class="flare" id="flare"><circle cx="550" cy="340" r="150" fill="url(#flg)"/><circle cx="550" cy="340" r="62" fill="#05081a"/></g>';
+  const FLARE = () => { const [x, y, r, k] = WIDE ? [960, 117, 125, 50] : [550, 340, 150, 62]; return '<defs><radialGradient id="flg"><stop offset=".3" stop-color="#F3D9FF"/><stop offset=".55" stop-color="#B266FF" stop-opacity=".8"/><stop offset="1" stop-color="#B266FF" stop-opacity="0"/></radialGradient></defs><g class="flare" id="flare"><circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="url(#flg)"/><circle cx="' + x + '" cy="' + y + '" r="' + k + '" fill="#05081a"/></g>'; };
   function crew(o) {
     o = o || {};
-    let h = dragon().flavour === "liar" ? FLARE : "";
+    let h = dragon().flavour === "liar" ? FLARE() : "";
     if (o.none) return h;
     h += THIEF.at(YOU, MEX, FEET, TH, { cls: "me" + (o.reach ? " reach" : ""), id: "me", extra: o.crown ? '<path d="M' + (MEX - 30) + " " + (FEET - 212) + "l-7 -34 21 18 16 -28 16 28 21 -18 -7 34z" + '" fill="#EDB93B" stroke="#1B1436" stroke-width="4" stroke-linejoin="round"/>' : "" });
     return h + '<g id="fx"></g>';
@@ -116,6 +137,13 @@
   function fit() {
     const box = $("#imgbox"); if (!box) return;
     const fr = $("#frame"), W = app.clientWidth, H = app.clientHeight;
+    if (WIDE) {
+      // cover the window; if it is wider than the painting, crop more sky than floor so the thief keeps his feet
+      const s = Math.max(W / IW, H / IH), bw = IW * s, bh = IH * s, top = Math.round((H - bh) * 0.6), left = Math.round((W - bw) / 2);
+      Object.assign(fr.style, { left: "0px", top: "0px", width: W + "px", height: H + "px" });
+      Object.assign(box.style, { left: left + "px", top: top + "px", width: bw + "px", height: bh + "px" });
+      box.classList.remove("fadetop"); return;
+    }
     if (app.classList.contains("titleon")) {
       const m = 12, room = app.classList.contains("pubnew") ? (PUB ? 252 : 316) : app.classList.contains("realoffer") ? (PUB ? 190 : 250) : 158, fh = H - m - room;
       const s = Math.min((W - m * 2) / IW, fh / 1440), fw = IW * s, fl = (W - fw) / 2, it = Math.max(0, fh - 1440 * s);
@@ -141,7 +169,10 @@
     showMood(m, false, slow);
     if (up) { SFX.play("grumble"); jolt(); }
   }
-  function jolt() { const s = $("#scene"); s.classList.remove("jolt"); void s.offsetWidth; s.classList.add("jolt"); }
+  function jolt() {
+    if (WIDE) { const t = $("#twitch"); if (t) { t.classList.remove("tw1", "tw2", "flinch"); void t.offsetWidth; t.classList.add("flinch"); } return; }
+    const s = $("#scene"); s.classList.remove("jolt"); void s.offsetWidth; s.classList.add("jolt");
+  }
   function shake() { const s = $("#scene"); s.classList.remove("shake"); void s.offsetWidth; s.classList.add("shake"); }
   const reach = (on) => { const me = $("#me"); if (me) me.classList.toggle("reach", on); };
   const flash = (ms) => $("#flash").animate([{ opacity: 0 }, { opacity: 0.9 }, { opacity: 0 }], { duration: ms || 900, easing: "ease-out" });
@@ -153,7 +184,7 @@
     let h = "";
     for (let i = 0; i < n; i++) {
       const x = MEX + (Math.random() - 0.5) * 150, y = FEET - Math.random() * 200, r = 4 + Math.random() * 7;
-      const dx = kind === "void" ? (550 - x) * 0.5 : (Math.random() - 0.5) * 80, dy = kind === "ice" ? 30 + Math.random() * 60 : -(120 + Math.random() * 200);
+      const dx = kind === "void" ? (FLX - x) * 0.5 : (Math.random() - 0.5) * 80, dy = kind === "ice" ? 30 + Math.random() * 60 : -(120 + Math.random() * 200);
       h += '<circle class="pt" cx="' + x.toFixed(0) + '" cy="' + y.toFixed(0) + '" r="' + r.toFixed(1) + '" fill="' + pick1(c) + '" style="--dx:' + dx.toFixed(0) + "px;--dy:" + dy.toFixed(0) + "px;--d:" + (Math.random() * 1.2).toFixed(2) + "s;--t:" + (1.2 + Math.random()).toFixed(2) + 's"/>';
     }
     fx.innerHTML += h;
@@ -263,7 +294,7 @@
     const z = $("#intro .lz"); if (!z) return;
     const W = z.clientWidth, H = z.clientHeight, sh = z.querySelector(".lz-sheet").offsetHeight;
     // the whole painting always shows: it fits the width, or the height above the cards if that is less; never cropped
-    const avail = Math.max(H * 0.52, H - sh + 70), s = Math.min(W / IW, avail / 1410), w = IW * s;
+    const avail = Math.max(H * 0.52, H - sh + 70), s = Math.min(W / 1080, avail / 1410), w = 1080 * s;
     Object.assign(z.querySelector(".lz-art").style, { width: w + "px", left: (W - w) / 2 + "px", top: Math.max(0, avail - 1410 * s) + "px" });
     z.style.setProperty("--fa", avail - 190 + "px"); z.style.setProperty("--fz", avail - 15 + "px");
   }
@@ -796,7 +827,7 @@
     $("#howb").onclick = () => { SFX.init(); howTo(); };
     $("#bestb").onclick = () => { SFX.init(); bestScreen(); };
     if (!ok) T = null;
-    if (PUB) pubTitle(); else if (Q.get("practice") !== "1") realOffer();
+    if (PUB) { pubTitle(); landVideo(); } else if (Q.get("practice") !== "1") realOffer();
   }
   // the real run: offered on the title when the game server has one for this player
   async function realOffer() {
@@ -876,11 +907,12 @@
     const sizeDesk = () => {
       document.body.classList.toggle("desk", innerWidth >= 760 && innerHeight >= 560);
       document.body.classList.toggle("deskwide", innerWidth >= 1140 && innerHeight >= 560);
+      landVideo(); const was = WIDE; useGeo(); if (was !== WIDE && $("#imgbox") && T) { buildScene(); $("#over").innerHTML = crew(); showMood(LOOKS[T.N ? F.face(T) : 0] || "sleep"); }
       fit(); if ($("#intro .lz")) lairFit();
     };
     sizeDesk(); addEventListener("resize", sizeDesk);
     // on a computer the title is a full-window landing; the game itself keeps its portrait column
-    const land = () => { const on = app.classList.contains("titleon"); if (document.body.classList.contains("landing") !== on) { document.body.classList.toggle("landing", on); requestAnimationFrame(fit); } };
+    const land = () => { const on = app.classList.contains("titleon"); if (document.body.classList.contains("landing") !== on) { document.body.classList.toggle("landing", on); requestAnimationFrame(fit); } landVideo(); };
     new MutationObserver(land).observe(app, { attributes: true, attributeFilter: ["class"] }); land();
     deskBoard(); setInterval(() => { if (!document.hidden) deskBoard(); }, 30000);
   }
@@ -890,6 +922,21 @@
     const list = $("#drlist"); if (!list) return;
     list.innerHTML = b.top.length ? b.top.slice(0, 10).map((x) => '<div class="dr-row' + (x.me ? " me" : "") + '"><span class="dr-rk">' + x.rank + '</span><span class="dr-nm">' + esc(x.name) + '</span><span class="dr-sc">' + (x.done ? x.nights + " nights" : x.total + " gold") + "</span></div>").join("") : '<p class="dr-none">Nobody yet. Be the first thief on the board.</p>';
     $("#drme").innerHTML = b.me ? "You: <b>#" + b.me.rank + "</b> of " + b.of + " · " + (b.me.done ? b.me.nights + " nights" : b.me.total + " gold") : b.of ? b.of + (b.of === 1 ? " thief" : " thieves") + " on the board" : "";
+  }
+  // the desktop landing breathes: the art team's loop of Vesperax asleep (he opens an eye now and then) behind the real
+  // title and buttons. Computers only; the still stays for phones and for anyone who asks their system for less motion.
+  let LANDV = null;
+  function landVideo() {
+    const want = PUB && document.body.classList.contains("desk") && app.classList.contains("titleon") && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const t = $("#title");
+    if (!want) { if (LANDV) { LANDV.pause(); LANDV.remove(); } return; }
+    if (!LANDV) {
+      LANDV = document.createElement("video"); LANDV.id = "landv";
+      Object.assign(LANDV, { muted: true, loop: true, autoplay: true, playsInline: true, preload: "auto", poster: "art/land.jpg" });
+      LANDV.setAttribute("muted", ""); LANDV.setAttribute("playsinline", ""); LANDV.setAttribute("aria-hidden", "true"); LANDV.src = "art/land.mp4";
+    }
+    if (t && LANDV.parentNode !== t) t.insertBefore(LANDV, t.firstChild);
+    LANDV.play().catch(() => {});
   }
   // keys on a desktop: 1 2 3 grab, B bank, H hum
   addEventListener("keydown", (e) => {
