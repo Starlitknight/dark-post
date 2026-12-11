@@ -7,9 +7,9 @@
   const DRAGONS = [
     { id: "ignis", name: "Ignis", title: "the Red", goal: 250, mult: 1, wake: 1, look: "lair", flavour: "honest",
       tell: "His face never lies." },
-    { id: "rimehorn", name: "Rimehorn", title: "the Frost", goal: 500, mult: 1, wake: 1.5, look: "rime", flavour: "memory",
+    { id: "rimehorn", name: "Rimehorn", title: "the Frost", goal: 500, mult: 1, wake: 1.25, look: "rime", flavour: "memory",
       tell: "Frost lingers. Tonight's noise sets tomorrow's sleep." },
-    { id: "vesperax", name: "Vesperax", title: "the Eclipse", goal: 1000, mult: 1, wake: 2.2, look: "vesperax", flavour: "liar",
+    { id: "vesperax", name: "Vesperax", title: "the Eclipse", goal: 1000, mult: 1, wake: 1.5, look: "vesperax", flavour: "liar",
       tell: "His face can lie. The eclipse never does." },
   ];
   // how deeply he sleeps tonight: his starting point, hidden behind words
