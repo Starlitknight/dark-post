@@ -1519,6 +1519,29 @@
     }).join("");
     return '<label class="g5-tog">Show <select data-g6="logf">' + opts.replace('value="all"', 'value="all"' + (who === "all" ? " selected" : "")) + "</select></label>" + '<ul class="g6-logs">' + (rows || '<li class="g3-small">Nothing yet.</li>') + "</ul>";
   }
+  // the public page (/dragon): anyone plays with a name; the GM sees the board and can hide a name from it
+  var g6PubData = null, g6PubBusy = false;
+  function g6PubLoad(body) {
+    if (g6PubBusy && !body) return;
+    g6PubBusy = true;
+    return api("POST", "/api/host/pub", body || {}).then(function (r) { g6PubBusy = false; g6PubData = r; if (g6Last) drawG6(g6Last, true); }).catch(function (err) { g6PubBusy = false; toast(err.message); });
+  }
+  function g6Pub() {
+    var d = g6PubData;
+    if (!d) { g6PubLoad(); return '<p class="g3-small">Loading the public game…</p>'; }
+    var c = d.counts || {};
+    var link = location.origin + "/dragon";
+    var btn = function (x) { return x.hidden ? '<button type="button" class="link" data-g6="pubshow" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Show</button>' : '<button type="button" class="link" data-g6="pubhide" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Hide</button>'; };
+    var head = '<div class="g5-next"><p><b>Public Dragon Hoard</b> at <a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(link) + "</a>. Anyone plays with just a name; every roll is made on the server. " +
+      (c.players || 0) + " names · " + (c.runs || 0) + " heists started · " + (c.finished || 0) + " finished · " + (c.today || 0) + " played in the last day · " + (c.saved || 0) + " saved with a password.</p>" +
+      '<div class="row"><button type="button" class="btn ghost" data-g6="pubload">Refresh</button></div></div>';
+    var rows = (d.top || []).map(function (x, i) {
+      return "<tr" + (x.hidden ? ' style="opacity:.45"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(x.name) + "</td><td>" + (x.done ? "All 3 · " + x.nights + " nights · " + x.hearts + " ♥" : (x.why === "cap" ? "Out of nights" : "Burned") + " · " + x.total + " gold") + "</td><td>" + x.runs + "</td><td>" + btn(x) + "</td></tr>";
+    }).join("");
+    var fresh = (d.fresh || []).map(function (x) { return "<li>" + esc(x.name) + (x.hidden ? " (hidden)" : "") + ' <small class="g3-small">' + esc(htime(x.created)) + " · " + x.runs + " heists</small> " + btn(x) + "</li>"; }).join("");
+    return head + "<h4>The board (best run each)</h4>" + (rows ? '<table class="g3-table"><thead><tr><th>#</th><th>Name</th><th>Best</th><th>Heists</th><th></th></tr></thead><tbody>' + rows + "</tbody></table>" : '<p class="g3-small">Nobody has finished a heist yet.</p>') +
+      "<h4>Newest names</h4>" + (fresh ? "<ul>" + fresh + "</ul>" : '<p class="g3-small">No names yet.</p>');
+  }
   function drawG6(v, force) {
     g6Last = v;
     var box = $("g6-box"); if (!box) return;
@@ -1532,8 +1555,8 @@
     else if (st === "setup") next = '<div class="g5-next"><p><b>Dealt in.</b> ' + v.roster.length + " players. The power deck, the same for everyone, in order: " + esc((v.deck || []).map(function (k) { return v.powers[k]; }).join(", ")) + ". Each pick offers the first 3 a player does not have.</p>" + '<button type="button" class="btn" data-g6="start">Start Dragon Hoard</button></div>';
     else if (st === "open") next = '<div class="g5-next"><p><b>Dragon Hoard is live</b> since ' + esc(htime(v.startedAt)) + ". Each player plays one run in their own time; every roll is made on the server. The count pays +" + v.prizes.join(", +") + " to the top three and sends the last " + v.outs + " out. Nobody sees anyone else's run before the count.</p>" + '<button type="button" class="btn" data-g6="count">Run the count</button></div>';
     else next = '<div class="g5-next"><p><b>Dragon Hoard is over.</b> Counted ' + esc(htime(v.end.at)) + ". The winners are paid and the last " + v.outs + " are out.</p></div>";
-    var tabs = [["players", "Players"], ["count", st === "done" ? "The count" : "Count now"], ["log", "Game log · " + (v.log || []).length], ["practice", "Practice"], ["tester", "You · tester"]];
-    if (st === "none") tabs = [["practice", "Practice"]];
+    var tabs = [["players", "Players"], ["count", st === "done" ? "The count" : "Count now"], ["log", "Game log · " + (v.log || []).length], ["practice", "Practice"], ["tester", "You · tester"], ["public", "Public"]];
+    if (st === "none") tabs = [["practice", "Practice"], ["public", "Public"]];
     if (!g6UI.tab || !tabs.some(function (t) { return t[0] === g6UI.tab; })) g6UI.tab = tabs[0][0];
     var tabbar = '<div class="g5-tabs">' + tabs.map(function (t) { return '<button type="button" data-g6="tab" data-v="' + t[0] + '" class="' + (g6UI.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
     var body = "", P = v.players || [];
@@ -1545,6 +1568,7 @@
     } else if (g6UI.tab === "count") body = g6Rank(v, st === "done" ? v.end.rank : v.projection || [], st === "done");
     else if (g6UI.tab === "log") body = g6Log(v);
     else if (g6UI.tab === "practice") body = g6Prac(v);
+    else if (g6UI.tab === "public") body = g6Pub();
     else if (g6UI.tab === "tester") {
       var TS = v.testerSeat;
       body = '<div class="g5-next g5-tester"><p><b>Your own player seat.</b> ' + (TS ? "Play Dragon Hoard exactly as a player does, on the real server rolls, left out of the count." : "Make the tester seat in the Blackout panel first.") + "</p>" +
@@ -1571,6 +1595,12 @@
       if (!window.confirm("Run the count now?\n\n" + (going.length ? going.length + " player" + (going.length === 1 ? " has" : "s have") + " not finished; they count as unfinished.\n\n" : "") + "The top three are paid, the last " + v.outs + " go out, and everyone sees the table.")) return;
       return g6Do({ do: "count" }, "Counted.");
     }
+    if (what === "pubhide" || what === "pubshow") {
+      var pid = b.getAttribute("data-id"), pn = b.getAttribute("data-name");
+      if (what === "pubhide" && !window.confirm("Hide " + pn + " from the public leaderboard?")) return;
+      return g6PubLoad({ do: what === "pubhide" ? "hide" : "unhide", id: pid });
+    }
+    if (what === "pubload") return g6PubLoad();
     if (what === "freshtester") { if (!window.confirm("Start the tester afresh?")) return; return g6Do({ do: "freshtester" }, "The tester starts afresh."); }
     if (what === "reset") { if (!window.confirm("Take Dragon Hoard back? It is deleted.")) return; return g6Do({ do: "reset" }, "Taken back."); }
   }

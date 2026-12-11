@@ -59,6 +59,8 @@ const DOORS_GAME = 4, DOORS_GRACE = 4;
 // Game 5, Blackout: the mark for going out here, the map's side, what each player starts with, and what the count pays
 const BO_GAME = 5, BO_SIZE = 10, BO_BEAMS = 10, BO_MIRRORS = 2, BO_PRIZES = [5, 3, 1], BO_OUT = 2;
 // Game 6, Dragon Hoard: the rules live in public/hoard/engine.js, shared with the player's page
+// names refused on the public board (matched inside the name, after undoing simple number-for-letter swaps)
+const PUB_BLOCKED = ["fuck", "shit", "cunt", "nigg", "faggot", "whore", "hitler", "nazi", "porn", "pussy", "penis", "retard", "rapist", "gamemaster", "admin"];
 // Dragon Hoard's order of merit: finishers by fewest nights (then hearts, then gold), everyone else by gold
 const hdBetter = (a, b) => (a.done !== b.done ? (a.done ? -1 : 1) : a.done ? (a.nights || 0) - (b.nights || 0) || (b.hearts || 0) - (a.hearts || 0) || (b.total || 0) - (a.total || 0) : (b.total || 0) - (a.total || 0));
 const HD_GAME = 6, HD_PRIZES = [5, 3, 1], HD_OUT = 2;
@@ -161,6 +163,18 @@ export default {
       return new Response(null, { status: 302, headers: { Location: new URL("/", url).toString(), "Cache-Control": "no-store", ...SECURITY_HEADERS } });
     }
 
+    // Dragon Hoard for everyone: a short address for the public page
+    if (url.pathname === "/dragon" || url.pathname === "/dragon/") {
+      return new Response(null, { status: 302, headers: { Location: new URL("/hoard/?play=1", url).toString(), "Cache-Control": "no-store", ...SECURITY_HEADERS } });
+    }
+    // The public game lives in its own game object, apart from the season, so strangers never reach the season's
+    // data and a rush of them cannot slow the season down. Its admin route is only for the GM console, from inside.
+    if (url.pathname === "/api/pub/admin") return new Response("Not found", { status: 404, headers: SECURITY_HEADERS });
+    if (url.pathname.startsWith("/api/pub/")) {
+      const stub = env.GAME.get(env.GAME.idFromName("public-hoard"));
+      return stub.fetch(request);
+    }
+
     if (url.pathname.startsWith("/api/")) {
       const stub = env.GAME.get(env.GAME.idFromName("season-1"));
       return stub.fetch(request);
@@ -194,6 +208,9 @@ export class Game extends DurableObject {
     // Added after the first release: a portrait for each player, and the rooms' messages.
     const columns = this.sql.exec(`PRAGMA table_info(invites)`).toArray().map((c) => c.name);
     if (!columns.includes("avatar")) this.sql.exec(`ALTER TABLE invites ADD COLUMN avatar TEXT`);
+    // the tester column must exist before the first query below that reads it (a brand-new database, such as the
+    // public game's, would otherwise fail on its first request)
+    if (!columns.includes("tester")) { this.sql.exec(`ALTER TABLE invites ADD COLUMN tester INTEGER NOT NULL DEFAULT 0`); columns.push("tester"); }
     this.sql.exec(`CREATE TABLE IF NOT EXISTS messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       room TEXT NOT NULL,
@@ -463,6 +480,7 @@ export class Game extends DurableObject {
         const text = await request.text();
         request = new Request(request.url, { method, headers: request.headers, body: text });
       }
+      if (path.startsWith("/api/pub/")) return this.pubRoute(request, path, method);
       this.maybeAutoReveal();
       this.maybeEndNight();
 
@@ -583,6 +601,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/blackout" && method === "POST") return this.hostBlackout(request);
         if (path === "/api/host/hoard" && method === "GET") return json(this.hostHoardView());
         if (path === "/api/host/hoard" && method === "POST") return this.hostHoard(request);
+        if (path === "/api/host/pub" && (method === "GET" || method === "POST")) return this.hostPub(request, method);
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
         if (path === "/api/host/walk/step" && method === "POST") return this.hostWalk(request, "step");
@@ -4845,6 +4864,233 @@ export class Game extends DurableObject {
     if (T.result) this.hoardLog(g, who, "end", T.result.done ? "ROBBED ALL THREE in " + T.result.nights + " nights, " + T.result.hearts + " hearts left, " + T.result.total + " gold." : (T.result.why === "cap" ? "ran out of nights" : "BURNED OUT") + " at " + H.DRAGONS[T.result.dragons].name + " with " + T.result.total + " gold, after " + T.result.nights + " nights.");
     this.hoardSave(g);
     return json({ ok: true, r, view: this.hoardView(inv, g) });
+  }
+  // ---------- Dragon Hoard for everyone: the public page at /dragon. No accounts: a player picks a name and is given a
+  // secret key that stays on their phone. Every roll is made here, exactly as in the season's real run, so the world
+  // board can be trusted. This runs in its own game object ("public-hoard"), never the season's. ----------
+  pubInit() {
+    if (this._pubReady) return;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS pub_players (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, name TEXT NOT NULL, lname TEXT NOT NULL UNIQUE,
+      created INTEGER NOT NULL, runs INTEGER NOT NULL DEFAULT 0, finished INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0,
+      run TEXT, seq INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL DEFAULT 0,
+      b_done INTEGER, b_nights INTEGER, b_hearts INTEGER, b_total INTEGER, b_dragons INTEGER, b_why TEXT, b_powers TEXT, b_at INTEGER, pw TEXT)`);
+    if (!this.sql.exec(`PRAGMA table_info(pub_players)`).toArray().some((c) => c.name === "pw")) this.sql.exec(`ALTER TABLE pub_players ADD COLUMN pw TEXT`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS pub_limits (k TEXT PRIMARY KEY, n INTEGER NOT NULL)`);
+    // every finished heist, so a thief can see their stats and history
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS pub_runs (n INTEGER PRIMARY KEY AUTOINCREMENT, pid TEXT NOT NULL, done INTEGER NOT NULL, nights INTEGER, hearts INTEGER,
+      total INTEGER, dragons INTEGER, why TEXT, powers TEXT, at INTEGER NOT NULL)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS pub_runs_pid ON pub_runs (pid, n)`);
+    this._pubReady = true;
+  }
+  async pubRoute(request, path, method) {
+    this.pubInit();
+    if (path === "/api/pub/hello" && method === "POST") return this.pubHello(request);
+    if (path === "/api/pub/me" && method === "GET") { const p = this.pubWho(request); return p ? json(this.pubView(p)) : json({ error: "Pick a name first." }, 401); }
+    if (path === "/api/pub/start" && method === "POST") return this.pubStart(request);
+    if (path === "/api/pub/act" && method === "POST") return this.pubAct(request);
+    if (path === "/api/pub/board" && method === "GET") return json(this.pubBoard(this.pubWho(request)));
+    if (path === "/api/pub/profile" && method === "GET") { const p = this.pubWho(request); return p ? json(this.pubProfile(p)) : json({ error: "Pick a name first." }, 401); }
+    if (path === "/api/pub/save" && method === "POST") return this.pubSave(request);
+    if (path === "/api/pub/login" && method === "POST") return this.pubLogin(request);
+    if (path === "/api/pub/admin" && method === "POST") return this.pubAdmin(request);
+    return json({ error: "Not found." }, 404);
+  }
+  pubWho(request) {
+    const t = String(request.headers.get("X-Pub-Token") || "");
+    if (!/^[0-9a-f]{32}$/.test(t)) return null;
+    return this.sql.exec(`SELECT * FROM pub_players WHERE token = ?`, t).toArray()[0] || null;
+  }
+  pubHex(bytes) { return [...crypto.getRandomValues(new Uint8Array(bytes))].map((b) => b.toString(16).padStart(2, "0")).join(""); }
+  // names: 2 to 16 letters, numbers, spaces and - _ . '; nothing obviously hateful or crude, and not the GM's titles
+  pubName(raw) {
+    const name = String(raw || "").normalize("NFKC").replace(/\s+/g, " ").trim();
+    if (name.length < 2 || name.length > 16) return { error: "Pick a name of 2 to 16 characters." };
+    if (!/^[\p{L}\p{N} _.'-]+$/u.test(name)) return { error: "Use letters, numbers, spaces and - _ . ' only." };
+    const flat = name.toLowerCase().replace(/[0]/g, "o").replace(/[1|]/g, "i").replace(/3/g, "e").replace(/4/g, "a").replace(/5/g, "s").replace(/7/g, "t").replace(/[^\p{L}]/gu, "");
+    if (PUB_BLOCKED.some((w) => flat.includes(w))) return { error: "Pick another name." };
+    return { name, lname: name.toLowerCase() };
+  }
+  async pubHello(request) {
+    const body = (await readJson(request)) || {}, nm = this.pubName(body.name);
+    if (nm.error) return json({ error: nm.error }, 400);
+    // at most 12 new names a day from one address, so nobody floods the board
+    const ip = String(request.headers.get("CF-Connecting-IP") || "?"), day = Math.floor(Date.now() / 864e5);
+    const key = "n:" + day + ":" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip + ":" + this.pubSalt())))).slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const used = (this.sql.exec(`SELECT n FROM pub_limits WHERE k = ?`, key).toArray()[0] || { n: 0 }).n;
+    if (used >= 12) return json({ error: "Too many new names from here today. Try again tomorrow." }, 429);
+    if (this.sql.exec(`SELECT 1 FROM pub_players WHERE lname = ?`, nm.lname).toArray().length) return json({ error: "That name is taken. If it's yours, log in.", taken: true }, 409);
+    const id = this.pubHex(6), token = this.pubHex(16);
+    this.sql.exec(`INSERT INTO pub_players (id, token, name, lname, created) VALUES (?, ?, ?, ?, ?)`, id, token, nm.name, nm.lname, Date.now());
+    this.sql.exec(`INSERT INTO pub_limits (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1`, key);
+    this.sql.exec(`DELETE FROM pub_limits WHERE k < ?`, "n:" + (day - 2));
+    return json({ ok: true, id, token, name: nm.name });
+  }
+  pubSalt() { let s = this.get("pub_salt", ""); if (!s) { s = this.pubHex(16); this.set("pub_salt", s); } return s; }
+  pubRun(p) { try { return p.run ? JSON.parse(p.run) : null; } catch (e) { return null; } }
+  pubView(p) {
+    const run = this.pubRun(p), v = { status: "open", playing: true, public: true, seq: p.seq, name: p.name, runs: p.runs, saved: !!p.pw, me: null };
+    if (run) v.me = this.hoardMine(run);
+    if (p.b_done !== null && p.b_done !== undefined) v.best = this.pubRow(p);
+    return v;
+  }
+  pubRow(p) {
+    let powers = []; try { powers = JSON.parse(p.b_powers || "[]"); } catch (e) {}
+    return { name: p.name, done: !!p.b_done, nights: p.b_nights, hearts: p.b_hearts, total: p.b_total, dragons: p.b_dragons, why: p.b_why, powers, at: p.b_at };
+  }
+  pubStart(request) {
+    const p = this.pubWho(request);
+    if (!p) return json({ error: "Pick a name first." }, 401);
+    const run = this.pubRun(p);
+    if (run && !run.T.result) return json({ ok: true, view: this.pubView(p) });
+    const H = globalThis.DP_HOARD;
+    H.setRandom(() => this.hoardRand());
+    const T = H.newThief(p.name);
+    const fresh = { T, stats: { grabs: 0, small: 0, big: 0, gem: 0, near: 0, wakes: 0, cats: 0, hums: 0, banks: 0, banked: 0, lost: 0 } };
+    this.sql.exec(`UPDATE pub_players SET run = ?, seq = 0, runs = runs + 1, at = ? WHERE id = ?`, JSON.stringify(fresh), Date.now(), p.id);
+    return json({ ok: true, view: this.pubView(this.sql.exec(`SELECT * FROM pub_players WHERE id = ?`, p.id).one()) });
+  }
+  async pubAct(request) {
+    const p = this.pubWho(request);
+    if (!p) return json({ error: "Pick a name first." }, 401);
+    const body = (await readJson(request)) || {}, run = this.pubRun(p);
+    const back = (error, extra) => json(Object.assign({ error, view: this.pubView(p) }, extra || {}), 409);
+    if (!run) return back("Start a heist first.");
+    const H = globalThis.DP_HOARD, T = run.T, st = run.stats;
+    if (T.result) return back("This heist is over.");
+    if (typeof body.seq === "number" && body.seq !== p.seq) return back("Out of step.", { stale: true });
+    H.setRandom(() => this.hoardRand());
+    const a = String(body.a || "");
+    let r = {};
+    if (a === "pick") {
+      const id = String(body.id || "");
+      if (T.status !== "picking" || !H.canTake(T, id)) return back("You can't take that now.");
+      H.takePick(T, id);
+    } else if (a === "dusk") {
+      if (T.status !== "dusk") return back("Not now.");
+      H.dusk(T);
+    } else if (a === "grab") {
+      const m = String(body.m || "");
+      if (T.status !== "night" || !H.MOVE[m] || !H.canMove(T, m)) return back("You can't do that now.");
+      const ev = H.act(T, m);
+      st.grabs++; st[m]++;
+      if (ev.near) st.near++;
+      if (ev.cat) st.cats++;
+      if (ev.woke) { st.wakes++; st.lost += ev.lost || 0; }
+      r = { m, gold: ev.gold || 0, near: !!ev.near, cat: !!ev.cat, dropped: ev.dropped || 0, woke: !!ev.woke, lost: ev.lost || 0, kept: ev.kept || 0,
+        froze: !!ev.froze, charm: !!ev.charm, dare: ev.dare || 0, calm: !!ev.calm, smoke: !!ev.smoke, getaway: ev.getaway || 0 };
+    } else if (a === "hum") {
+      if (T.status !== "night" || !H.hum(T)) return back("You can't hum now.");
+      st.hums++;
+    } else if (a === "bank") {
+      if (T.status !== "night" || !T.N || T.N.ended || T.N.moves === 0) return back("Nothing to bank.");
+      st.banks++; st.banked += T.N.sack;
+      H.bank(T);
+    } else return json({ error: "Unknown move." }, 400);
+    const now = Date.now();
+    this.sql.exec(`UPDATE pub_players SET run = ?, seq = seq + 1, at = ? WHERE id = ?`, JSON.stringify(run), now, p.id);
+    if (T.result) {
+      // a finished heist goes on the board if it beats this thief's best
+      const R = T.result, mine = { done: !!R.done, nights: R.nights, hearts: R.hearts || 0, total: R.total };
+      const best = p.b_done === null || p.b_done === undefined ? null : { done: !!p.b_done, nights: p.b_nights, hearts: p.b_hearts, total: p.b_total };
+      if (!best || hdBetter(mine, best) < 0)
+        this.sql.exec(`UPDATE pub_players SET b_done = ?, b_nights = ?, b_hearts = ?, b_total = ?, b_dragons = ?, b_why = ?, b_powers = ?, b_at = ? WHERE id = ?`,
+          R.done ? 1 : 0, R.nights, R.hearts || 0, R.total, R.dragons, R.why || null, JSON.stringify(Object.keys(T.powers)), now, p.id);
+      this.sql.exec(`UPDATE pub_players SET finished = finished + 1 WHERE id = ?`, p.id);
+      this.sql.exec(`INSERT INTO pub_runs (pid, done, nights, hearts, total, dragons, why, powers, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        p.id, R.done ? 1 : 0, R.nights, R.hearts || 0, R.total, R.dragons, R.why || null, JSON.stringify(Object.keys(T.powers)), now);
+    }
+    return json({ ok: true, r, view: this.pubView(this.sql.exec(`SELECT * FROM pub_players WHERE id = ?`, p.id).one()) });
+  }
+  // the world board: everyone's best run. Finishers first, by fewest nights, then hearts, then gold; then everyone else by gold
+  pubBoard(me) {
+    const order = `b_done DESC, CASE WHEN b_done = 1 THEN b_nights ELSE 0 END ASC, CASE WHEN b_done = 1 THEN b_hearts ELSE 0 END DESC, b_total DESC, b_at ASC`;
+    const rows = this.sql.exec(`SELECT * FROM pub_players WHERE b_done IS NOT NULL AND hidden = 0 ORDER BY ${order} LIMIT 50`).toArray();
+    const of = this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE b_done IS NOT NULL AND hidden = 0`).one().n;
+    const top = rows.map((p, i) => Object.assign(this.pubRow(p), { rank: i + 1, me: !!me && p.id === me.id }));
+    const out = { top, of };
+    if (me && me.b_done !== null && me.b_done !== undefined) {
+      const d = me.b_done, n = me.b_nights, h = me.b_hearts, t = me.b_total;
+      const ahead = d
+        ? this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE hidden = 0 AND b_done = 1 AND (b_nights < ? OR (b_nights = ? AND (b_hearts > ? OR (b_hearts = ? AND b_total > ?))))`, n, n, h, h, t).one().n
+        : this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE hidden = 0 AND b_done IS NOT NULL AND (b_done = 1 OR b_total > ?)`, t).one().n;
+      out.me = Object.assign(this.pubRow(me), { rank: ahead + 1, me: true, hidden: !!me.hidden });
+    }
+    return out;
+  }
+  // how many other thieves' best heists beat this result (hidden thieves and this thief left out)
+  pubAhead(x, pid) {
+    return x.done
+      ? this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE hidden = 0 AND id != ? AND b_done = 1 AND (b_nights < ? OR (b_nights = ? AND (b_hearts > ? OR (b_hearts = ? AND b_total > ?))))`, pid, x.nights, x.nights, x.hearts, x.hearts, x.total).one().n
+      : this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE hidden = 0 AND id != ? AND b_done IS NOT NULL AND (b_done = 1 OR b_total > ?)`, pid, x.total).one().n;
+  }
+  // a thief's own page: totals, best, where the last heist would place, and the last ten heists
+  pubProfile(p) {
+    const runs = this.sql.exec(`SELECT * FROM pub_runs WHERE pid = ? ORDER BY n DESC LIMIT 10`, p.id).toArray().map((r) => {
+      let powers = []; try { powers = JSON.parse(r.powers || "[]"); } catch (e) {}
+      return { done: !!r.done, nights: r.nights, hearts: r.hearts, total: r.total, dragons: r.dragons, why: r.why, powers, at: r.at };
+    });
+    const t = this.sql.exec(`SELECT COUNT(*) AS heists, COALESCE(SUM(done), 0) AS robbed, COALESCE(SUM(dragons), 0) AS dragons, COALESCE(SUM(total), 0) AS gold FROM pub_runs WHERE pid = ?`, p.id).one();
+    const of = this.sql.exec(`SELECT COUNT(*) AS n FROM pub_players WHERE b_done IS NOT NULL AND hidden = 0`).one().n;
+    const out = { name: p.name, saved: !!p.pw, since: p.created, stats: { heists: t.heists, robbed: t.robbed, dragons: t.dragons, gold: t.gold }, recent: runs, of };
+    if (p.b_done !== null && p.b_done !== undefined) out.best = Object.assign(this.pubRow(p), { rank: this.pubAhead({ done: !!p.b_done, nights: p.b_nights, hearts: p.b_hearts, total: p.b_total }, p.id) + 1 });
+    if (runs[0]) out.last = Object.assign({}, runs[0], { rank: this.pubAhead(runs[0], p.id) + 1 });
+    return out;
+  }
+  // passwords: PBKDF2-SHA256 with a salt of its own, never stored or logged as typed
+  async pubHash(pw, salt) {
+    salt = salt || this.pubHex(16);
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 100000 }, key, 256);
+    return "p1$" + salt + "$" + [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  async pubSave(request) {
+    const p = this.pubWho(request);
+    if (!p) return json({ error: "Pick a name first." }, 401);
+    if (p.pw) return json({ error: "This profile is already saved." }, 409);
+    const body = (await readJson(request)) || {}, pw = String(body.password || "");
+    if (pw.length < 6 || pw.length > 64) return json({ error: "Use 6 to 64 characters." }, 400);
+    this.sql.exec(`UPDATE pub_players SET pw = ? WHERE id = ?`, await this.pubHash(pw), p.id);
+    return json({ ok: true, saved: true });
+  }
+  async pubLogin(request) {
+    const body = (await readJson(request)) || {}, pw = String(body.password || "");
+    const lname = String(body.name || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 32);
+    // at most 20 wrong tries an hour from one address, and 10 an hour on one name (x: and y: sort after the n: name keys)
+    const ip = String(request.headers.get("CF-Connecting-IP") || "?"), hour = Math.floor(Date.now() / 36e5);
+    const ih = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip + ":" + this.pubSalt())))).slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+    const kIp = "x:" + hour + ":" + ih, kName = "y:" + hour + ":" + lname;
+    const tries = (k) => (this.sql.exec(`SELECT n FROM pub_limits WHERE k = ?`, k).toArray()[0] || { n: 0 }).n;
+    if (tries(kIp) >= 20 || tries(kName) >= 10) return json({ error: "Too many tries. Wait an hour and try again." }, 429);
+    const p = lname ? this.sql.exec(`SELECT * FROM pub_players WHERE lname = ?`, lname).toArray()[0] : null;
+    let ok = false;
+    if (p && p.pw && pw) {
+      const [, salt, want] = p.pw.split("$"), got = (await this.pubHash(pw, salt)).split("$")[2];
+      let diff = got.length ^ want.length;
+      for (let i = 0; i < want.length; i++) diff |= want.charCodeAt(i) ^ (got.charCodeAt(i) || 0);
+      ok = diff === 0;
+    }
+    if (!ok) {
+      for (const k of [kIp, kName]) this.sql.exec(`INSERT INTO pub_limits (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1`, k);
+      this.sql.exec(`DELETE FROM pub_limits WHERE (k >= 'x:' AND k < ?) OR (k >= 'y:' AND k < ?)`, "x:" + (hour - 2), "y:" + (hour - 2));
+      return json({ error: "Wrong name or password." }, 401);
+    }
+    return json({ ok: true, id: p.id, token: p.token, name: p.name });
+  }
+  // for the GM console only: reached from the season's object, never from outside (the router refuses this path)
+  async pubAdmin(request) {
+    const body = (await readJson(request)) || {};
+    if ((body.do === "hide" || body.do === "unhide") && typeof body.id === "string") this.sql.exec(`UPDATE pub_players SET hidden = ? WHERE id = ?`, body.do === "hide" ? 1 : 0, body.id);
+    const order = `b_done DESC, CASE WHEN b_done = 1 THEN b_nights ELSE 0 END ASC, CASE WHEN b_done = 1 THEN b_hearts ELSE 0 END DESC, b_total DESC`;
+    const c = this.sql.exec(`SELECT COUNT(*) AS players, COALESCE(SUM(runs), 0) AS runs, COALESCE(SUM(finished), 0) AS finished, COALESCE(SUM(CASE WHEN at > ? THEN 1 ELSE 0 END), 0) AS today, COALESCE(SUM(CASE WHEN pw IS NOT NULL THEN 1 ELSE 0 END), 0) AS saved FROM pub_players`, Date.now() - 864e5).one();
+    const top = this.sql.exec(`SELECT * FROM pub_players WHERE b_done IS NOT NULL ORDER BY ${order} LIMIT 100`).toArray().map((p) => Object.assign(this.pubRow(p), { id: p.id, hidden: !!p.hidden, runs: p.runs }));
+    const fresh = this.sql.exec(`SELECT id, name, created, runs, hidden FROM pub_players ORDER BY created DESC LIMIT 30`).toArray();
+    return json({ counts: c, top, fresh });
+  }
+  async hostPub(request, method) {
+    const body = method === "POST" ? (await readJson(request)) || {} : {};
+    const stub = this.env.GAME.get(this.env.GAME.idFromName("public-hoard"));
+    const r = await stub.fetch(new Request("https://pub.internal/api/pub/admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
+    return new Response(await r.text(), { status: r.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   }
   // practice against the bots runs on the player's own page; the page reports each game it starts and how it went
   hoardPractice() { try { return JSON.parse(this.get("hd_practice", "{}")) || {}; } catch (e) { return {}; } }

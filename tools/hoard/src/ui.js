@@ -12,16 +12,22 @@
   };
   const KEY = { save: "dh9-save", how: "dh9-how", best: "dh9-best" };
   const ov = (id, on) => $("#" + id).classList.toggle("on", !!on);
-  const FULL = ["title", "intro", "robbed", "pick", "end", "menu", "how", "best"];
+  const FULL = ["title", "intro", "robbed", "pick", "end", "menu", "how", "best", "prof"];
   const vib = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
   const pick1 = (a) => a[Math.floor(Math.random() * a.length)];
   let T = null, stage = "", busy = false, mood = "", look = "";
   // REAL: the scored run. The server rolls every die and sends only what a player may see: his face, the eclipse, a tingle.
   const Q = new URLSearchParams(location.search), TESTER = Q.get("tester") === "1";
+  // PUB: the public page (/dragon). Anyone plays with just a name; runs are rolled on the server and go on the world board
+  const PUB = Q.get("play") === "1", PKEY = "dh-pub";
+  const pubMe = () => { try { const m = JSON.parse(localStorage.getItem(PKEY) || "null"); return m && m.token && m.name ? m : null; } catch (e) { return null; } };
+  const pubSet = (m) => { try { if (m) localStorage.setItem(PKEY, JSON.stringify(m)); else localStorage.removeItem(PKEY); } catch (e) {} };
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   let REAL = false, SEQ = 0, VIEW = null;
   const save = () => { if (T && !T.result && !REAL) store.set(KEY.save, { T, stage }); };
   async function api(method, path, body) {
     const h = { "Content-Type": "application/json" }; if (TESTER) h["X-Tester"] = "1";
+    if (PUB) { const m = pubMe(); if (m) h["X-Pub-Token"] = m.token; }
     const r = await fetch(path, { method, headers: h, credentials: "same-origin", body: body ? JSON.stringify(body) : undefined });
     let j = null; try { j = await r.json(); } catch (e) {}
     if (!r.ok) { const e = new Error((j && j.error) || "Something went wrong. Try again."); e.data = j; throw e; }
@@ -29,7 +35,7 @@
   }
   function useView(v) { VIEW = v; if (v && v.me) { T = v.me; SEQ = v.seq || 0; } }
   async function remote(a, extra) {
-    try { const j = await api("POST", "/api/hoard/act", Object.assign({ a, seq: SEQ }, extra || {})); useView(j.view); return j.r || {}; }
+    try { const j = await api("POST", PUB ? "/api/pub/act" : "/api/hoard/act", Object.assign({ a, seq: SEQ }, extra || {})); useView(j.view); return j.r || {}; }
     catch (e) { if (e.data && e.data.view) useView(e.data.view); toast(e.message); throw e; }
   }
   // what the page may know of the dragon: in practice it asks the rules; in the real run it reads what the server sent
@@ -40,7 +46,7 @@
     offers: (t) => (REAL ? t.offers || [] : X.offers(t)),
   };
   // practice games are reported to the GameMaster (start, and how each one went); they count for nothing
-  const report = (b) => { if (REAL) return; try { const h = { "Content-Type": "application/json" }; if (TESTER) h["X-Tester"] = "1"; fetch("/api/hoard/practice", { method: "POST", headers: h, credentials: "same-origin", body: JSON.stringify(b) }).catch(() => {}); } catch (e) {} };
+  const report = (b) => { if (REAL || PUB) return; try { const h = { "Content-Type": "application/json" }; if (TESTER) h["X-Tester"] = "1"; fetch("/api/hoard/practice", { method: "POST", headers: h, credentials: "same-origin", body: JSON.stringify(b) }).catch(() => {}); } catch (e) {} };
   const PS = () => (T.ps || (T.ps = { grabs: 0, near: 0, wakes: 0, hums: 0, nl: [] }));
   const psNight = () => { const a = PS().nl; return a[a.length - 1]; };
 
@@ -111,11 +117,11 @@
     const box = $("#imgbox"); if (!box) return;
     const fr = $("#frame"), W = app.clientWidth, H = app.clientHeight;
     if (app.classList.contains("titleon")) {
-      const m = 12, room = app.classList.contains("realoffer") ? 250 : 158, fh = H - m - room;
+      const m = 12, room = app.classList.contains("pubnew") ? (PUB ? 252 : 316) : app.classList.contains("realoffer") ? (PUB ? 190 : 250) : 158, fh = H - m - room;
       const s = Math.min((W - m * 2) / IW, fh / 1440), fw = IW * s, fl = (W - fw) / 2, it = Math.max(0, fh - 1440 * s);
       Object.assign(fr.style, { left: fl + "px", top: m + "px", width: fw + "px", height: fh + "px" });
       Object.assign(box.style, { left: "0px", top: it + "px", width: fw + "px", height: IH * s + "px" });
-      const t = $("#title"); t.style.setProperty("--fl", fl + "px"); t.style.setProperty("--fw", fw + "px"); t.style.setProperty("--ft", m + "px"); t.style.setProperty("--fh", fh + "px"); t.style.setProperty("--k", Math.min(1.25, fw / 366));
+      const t = $("#title"); t.style.setProperty("--room", room + "px"); t.style.setProperty("--fl", fl + "px"); t.style.setProperty("--fw", fw + "px"); t.style.setProperty("--ft", m + "px"); t.style.setProperty("--fh", fh + "px"); t.style.setProperty("--k", Math.min(1.25, fw / 366));
       box.classList.toggle("fadetop", it > 0); return;
     }
     // The painting fills the width. Its bottom edge (just under the thief's feet) sits on the hands; if there is
@@ -256,8 +262,9 @@
   function lairFit() {
     const z = $("#intro .lz"); if (!z) return;
     const W = z.clientWidth, H = z.clientHeight, sh = z.querySelector(".lz-sheet").offsetHeight;
-    const avail = Math.max(H * 0.52, H - sh + 70), s = Math.max(W / IW, avail / 1410), w = IW * s;
-    Object.assign(z.querySelector(".lz-art").style, { width: w + "px", left: (W - w) / 2 + "px", top: avail - 1410 * s + "px" });
+    // the whole painting always shows: it fits the width, or the height above the cards if that is less; never cropped
+    const avail = Math.max(H * 0.52, H - sh + 70), s = Math.min(W / IW, avail / 1410), w = IW * s;
+    Object.assign(z.querySelector(".lz-art").style, { width: w + "px", left: (W - w) / 2 + "px", top: Math.max(0, avail - 1410 * s) + "px" });
     z.style.setProperty("--fa", avail - 190 + "px"); z.style.setProperty("--fz", avail - 15 + "px");
   }
   window.addEventListener("resize", lairFit);
@@ -440,6 +447,227 @@
     $("#rnext").onclick = () => { ov("robbed", false); if (last) finale(); else pickScreen(); };
   }
 
+  // ---------- the public page: pick a name, play, and see yourself on the world board ----------
+  const SITE = location.origin + "/dragon";
+  function pubTitle() {
+    const t = $("#title"); if (!t) return;
+    const chip = t.querySelector(".pracchip"); if (chip) chip.textContent = "World leaderboard";
+    t.querySelectorAll('.links a[href="/"], .links a[href="rules.pdf"]').forEach((a) => a.remove()); // no Dark Post link, no long rule book
+    const bb = $("#bestb"); if (bb) { bb.textContent = "Leaderboard"; bb.onclick = () => { SFX.init(); boardScreen(); }; }
+    ["#startb", "#fresh"].forEach((q) => { const e = $(q); if (e) e.remove(); }); // no practice on the public page
+    const me = pubMe(), bot = $("#title .bot"), box = document.createElement("div");
+    box.className = "realbox pubbox";
+    box.innerHTML = (me ? "" : '<input id="pubname" maxlength="16" placeholder="Your thief name" autocomplete="nickname" spellcheck="false">') +
+      '<button class="btn p w" id="pubgo">Play</button><div class="realsub" id="pubmsg">' + (me ? "Playing as <b>" + esc(me.name) + "</b>. Your best heist counts on the world leaderboard." : "No sign-up. Pick a name and your best heist goes on the world leaderboard.") + "</div>";
+    bot.insertBefore(box, bot.firstChild);
+    app.classList.add("realoffer"); if (!me) app.classList.add("pubnew"); fit();
+    const msg = (t2) => { const m = $("#pubmsg"); if (m) m.textContent = t2; };
+    const links = t.querySelector(".links");
+    if (links) { const b = document.createElement("button"); b.id = "pubprofb"; b.textContent = me ? "Profile" : "Log in"; b.onclick = () => { SFX.init(); me ? profScreen() : loginScreen(); }; links.appendChild(b); }
+    if (me) api("GET", "/api/pub/me").then((v) => { const g = $("#pubgo"); if (g && v.me && !v.me.result && v.me.night) g.textContent = "Continue your heist · night " + v.me.night; if (v.saved !== !!me.saved) pubSet(Object.assign(me, { saved: !!v.saved })); })
+      .catch((e) => { if (e.data && /Pick a name/.test(e.data.error || "")) { pubSet(null); toTitle(); } });
+    let going = false;
+    $("#pubgo").onclick = async () => {
+      if (going) return; SFX.init(); going = true;
+      try {
+        if (!pubMe()) {
+          const inp = $("#pubname"), name = inp ? inp.value.trim() : "";
+          if (name.length < 2) { msg("Type a name first, 2 to 16 characters."); if (inp) inp.focus(); going = false; return; }
+          const r = await api("POST", "/api/pub/hello", { name });
+          localStorage.setItem(PKEY, JSON.stringify({ id: r.id, token: r.token, name: r.name }));
+        }
+        if (!store.get(KEY.how)) { ov("title", false); app.classList.remove("pubnew"); return howTo(() => pubPlay().catch((e) => { toast(e.message); toTitle(); })); }
+        await pubPlay();
+      } catch (e) { msg(e.message); if (e.data && e.data.taken) { const b = $("#pubprofb"); if (b) b.classList.add("pulse"); } }
+      going = false;
+    };
+    const inp = $("#pubname"); if (inp) inp.onkeydown = (e) => { if (e.key === "Enter") $("#pubgo").click(); };
+  }
+  async function pubPlay() {
+    const j = await api("POST", "/api/pub/start", {});
+    app.classList.remove("realoffer", "pubnew");
+    startReal(j.view);
+  }
+  function pubLine(x) {
+    return x.done ? "All 3 robbed · " + x.nights + " nights · " + x.hearts + (x.hearts === 1 ? " heart" : " hearts") : (x.why === "cap" ? "Out of nights at " : "Burned at ") + (X.DRAGONS[x.dragons || 0] || X.DRAGONS[0]).name;
+  }
+  function pubRowHTML(x) {
+    return '<div class="brow' + (x.me ? " real" : "") + '"><span class="bn">' + x.rank + '</span><div class="bm"><div class="bt"><b>' + esc(x.name) + (x.me ? " (you)" : "") + '</b></div><div class="bd">' + pubLine(x) +
+      '</div><div class="bp">' + (x.powers || []).filter((id) => X.POWERS[id]).map((id) => ICON.img(X.POWERS[id].art, 26, X.POWERS[id].name)).join("") + '</div></div><span class="bg">' + (x.total || 0) + ICON.coinI(20) + "</span></div>";
+  }
+  async function boardScreen() {
+    const o = $("#best");
+    o.innerHTML = '<div class="head"><div class="lbl">Dragon Hoard</div><div class="t">World leaderboard</div></div><div class="bests"><p class="bnone">Loading…</p></div><div class="bot"><button class="btn p w" id="bestx">Back</button></div>';
+    ov("best", true); $("#bestx").onclick = () => ov("best", false);
+    let b = null; try { b = await api("GET", "/api/pub/board"); } catch (e) {}
+    const list = o.querySelector(".bests");
+    if (!b) { list.innerHTML = '<p class="bnone">The leaderboard did not load. Try again in a moment.</p>'; return; }
+    let h = '<p class="bnone">' + b.of + (b.of === 1 ? " thief" : " thieves") + " on the board. Finishers rank by fewest nights; everyone else by gold.</p>" + b.top.map(pubRowHTML).join("");
+    if (b.me && !b.top.some((x) => x.me)) h += '<p class="bnone">…</p>' + pubRowHTML(b.me);
+    if (!b.top.length) h += '<p class="bnone">Nobody yet. Be the first thief on the board.</p>';
+    list.innerHTML = h;
+  }
+  async function pubEnd() {
+    stage = "end"; busy = false;
+    FULL.forEach((id) => ov(id, false)); clearCallouts();
+    const R = T.result, o = $("#end"), bad = R && !R.done, me = pubMe();
+    o.classList.add("pubend");
+    o.innerHTML = '<div class="rcard-wrap"><div class="rcard-wait">Counting your gold…</div><img class="rcard" id="rcard" alt="Your Dragon Hoard result card" hidden></div>' +
+      '<div class="bot"><div class="btns"><button class="btn p" id="pubshare" disabled>Share</button><button class="btn s" id="pubagain">Play again</button></div>' +
+      (me && !me.saved ? '<button class="savenudge" id="pubnudge">Save your profile to keep your stats</button>' : "") +
+      '<div class="links"><button id="pubboard">Leaderboard</button><button id="pubprof">Profile</button><button id="totitle">Title</button></div></div>';
+    ov("end", true); SFX.play(bad ? "lose" : "win");
+    $("#pubagain").onclick = async () => { o.classList.remove("pubend"); try { await pubPlay(); } catch (e) { toast(e.message); } };
+    $("#pubboard").onclick = () => boardScreen();
+    $("#pubprof").onclick = () => profScreen();
+    if ($("#pubnudge")) $("#pubnudge").onclick = () => profScreen();
+    $("#totitle").onclick = () => { ov("end", false); o.classList.remove("pubend"); T = null; toTitle(); };
+    deskBoard();
+    let P = null; try { P = await api("GET", "/api/pub/profile"); } catch (e) {}
+    const last = P && P.last, isBest = !!(P && P.best && last && P.best.done === last.done && P.best.nights === last.nights && P.best.total === last.total && (P.best.hearts || 0) === (last.hearts || 0));
+    const rank = last && P.of ? { n: last.rank, of: Math.max(P.of, last.rank), best: isBest } : null;
+    let cv = null; try { cv = await drawCard(R, me ? me.name : "Thief", rank); } catch (e) {}
+    const wait = o.querySelector(".rcard-wait");
+    if (!cv) { if (wait) wait.textContent = R ? (R.done ? "All three robbed in " + R.nights + " nights" : R.total + " gold") : ""; return; }
+    const img = $("#rcard"); img.src = cv.toDataURL("image/png"); img.hidden = false; if (wait) wait.remove();
+    const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+    const text = (R && R.done ? "I robbed all three dragons in " + R.nights + " nights" : "I stole " + (R ? R.total : 0).toLocaleString("en-US") + " gold from sleeping dragons") +
+      (rank ? " (#" + rank.n + " in the world)" : "") + ". Can you beat me?";
+    const sh = $("#pubshare"); sh.disabled = false;
+    sh.onclick = () => shareCard(blob, text);
+  }
+  // share the card as a picture where the phone allows it; otherwise the link, or on a computer save the picture and copy the link
+  async function shareCard(blob, text) {
+    SFX.play("tap");
+    const file = blob ? new File([blob], "dragon-hoard.png", { type: "image/png" }) : null;
+    try {
+      if (file && navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file], text: text + " " + SITE });
+      if (navigator.share && !document.body.classList.contains("desk")) return await navigator.share({ title: "Dragon Hoard", text, url: SITE });
+    } catch (e) { if (e && e.name === "AbortError") return; }
+    if (blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "dragon-hoard.png"; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
+    try { await navigator.clipboard.writeText(text + " " + SITE); } catch (e) {}
+    toast(blob ? "Card saved, and the link is copied." : "Link copied. Paste it anywhere.");
+  }
+  // ---------- the results card: 1080 x 1350, drawn here so it can be shared as a picture ----------
+  const loadImg = (src) => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+  const FACE = { lair: [30, 590, 660, 610], rime: [40, 540, 700, 684], vesperax: [60, 470, 720, 702] }; // head and paws in each 1080 x 1920 scene
+  async function drawCard(R, name, rank) {
+    if (!R) return null;
+    const W = 1080, H = 1350, c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    if (!g.roundRect) g.roundRect = function (x, y, w, h, r) { this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
+    await Promise.all(['800 40px "Alegreya Sans"', '700 40px "Alegreya Sans"', '700 100px "Grenze Gotisch"'].map((f) => document.fonts.load(f).catch(() => {})));
+    const D = X.DRAGONS, at = Math.min(R.dragons || 0, 2), dg = D[at];
+    const scene = R.done ? ["art/poster.jpg", 250] : R.why === "cap" ? ["art/" + dg.look + "-sleep.webp", 430] : ["art/" + dg.look + "-awake.webp", 120];
+    const [bg, coin, heart, heart0, ...faces] = await Promise.all([loadImg(scene[0]), loadImg("art/coin.webp"), loadImg("art/heart.webp"), loadImg("art/heart-empty.webp"),
+      ...D.map((d) => loadImg("art/" + d.look + "-sleep.webp"))]);
+    const GOLD = "#c9a85a", PALE = "#f7e3a0", RED = "#ff7a6a", INK = "#05081a";
+    g.fillStyle = INK; g.fillRect(0, 0, W, H);
+    // the scene, faded into the night
+    g.drawImage(bg, 0, scene[1], 1080, 820, 0, 0, W, 820);
+    let gr = g.createLinearGradient(0, 380, 0, 820); gr.addColorStop(0, "rgba(5,8,26,0)"); gr.addColorStop(0.62, "rgba(5,8,26,.86)"); gr.addColorStop(1, INK);
+    g.fillStyle = gr; g.fillRect(0, 380, W, 440);
+    gr = g.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, "rgba(5,8,26,.55)"); gr.addColorStop(1, "rgba(5,8,26,0)"); g.fillStyle = gr; g.fillRect(0, 0, W, 160);
+    const spaced = (t, x, y, sp) => { const ws = [...t].map((ch) => g.measureText(ch).width), tw = ws.reduce((a, b) => a + b, 0) + sp * (ws.length - 1); let cx = x - tw / 2; [...t].forEach((ch, i) => { g.fillText(ch, cx, y); cx += ws[i] + sp; }); };
+    g.textAlign = "left"; g.textBaseline = "alphabetic";
+    g.font = '800 28px "Alegreya Sans"'; g.fillStyle = PALE; spaced("DRAGON HOARD", W / 2, 72, 10);
+    // the verdict
+    const big = R.done ? "Robbed all three" : R.why === "cap" ? "Out of nights" : "Burned by " + dg.name;
+    let fs = 112; g.font = '700 ' + fs + 'px "Grenze Gotisch"'; while (g.measureText(big).width > 960 && fs > 60) { fs -= 4; g.font = '700 ' + fs + 'px "Grenze Gotisch"'; }
+    g.textAlign = "center";
+    gr = g.createLinearGradient(0, 690 - fs, 0, 700); gr.addColorStop(0, R.done ? "#fff6d2" : "#ffd2c6"); gr.addColorStop(1, R.done ? "#edb93b" : "#ff7a6a");
+    g.shadowColor = "rgba(0,0,0,.7)"; g.shadowBlur = 24; g.shadowOffsetY = 6; g.fillStyle = gr; g.fillText(big, W / 2, 700); g.shadowColor = "transparent";
+    g.textAlign = "left"; g.font = '700 34px "Alegreya Sans"'; g.fillStyle = "#e2dccb"; spaced(name.toUpperCase(), W / 2, 760, 6);
+    // three tiles
+    const tile = (x, label, draw) => {
+      g.beginPath(); g.roundRect(x, 812, 300, 158, 26); g.fillStyle = "#0c1440"; g.fill(); g.lineWidth = 2; g.strokeStyle = "#263162"; g.stroke();
+      draw(x + 150, 892); g.textAlign = "left"; g.font = '800 22px "Alegreya Sans"'; g.fillStyle = "#8a8fa6"; spaced(label, x + 150, 942, 4);
+    };
+    const val = (t, cx, cy, icon) => { g.font = '800 66px "Alegreya Sans"'; g.textAlign = "left"; const w = g.measureText(t).width + (icon ? 54 : 0); g.fillStyle = PALE; g.fillText(t, cx - w / 2, cy + 8); if (icon) g.drawImage(icon, cx - w / 2 + w - 46, cy - 38, 46, 46); };
+    const hearts = (cx, cy) => { const n = R.hearts || 0; [0, 1, 2].forEach((i) => g.drawImage(i < n ? heart : heart0, cx - 96 + i * 66, cy - 46, 60, 60)); };
+    const gold = (R.total || 0).toLocaleString("en-US");
+    if (R.done) { tile(75, "NIGHTS", (cx, cy) => val(String(R.nights), cx, cy)); tile(390, "HEARTS LEFT", hearts); tile(705, "GOLD", (cx, cy) => val(gold, cx, cy, coin)); }
+    else { tile(75, "DRAGONS", (cx, cy) => val((R.dragons || 0) + "/3", cx, cy)); tile(390, "NIGHTS", (cx, cy) => val(String(R.nights), cx, cy)); tile(705, "GOLD", (cx, cy) => val(gold, cx, cy, coin)); }
+    // the three dragons: robbed, where it ended, not reached
+    const xs = [270, 540, 810], cy = 1072, r = 66, beaten = R.done ? 3 : R.dragons || 0;
+    g.lineWidth = 6; g.setLineDash([2, 16]); g.lineCap = "round";
+    [0, 1].forEach((i) => { g.strokeStyle = i < beaten ? GOLD : "#2b3360"; g.beginPath(); g.moveTo(xs[i] + r + 16, cy); g.lineTo(xs[i + 1] - r - 16, cy); g.stroke(); });
+    g.setLineDash([]);
+    D.forEach((d, i) => {
+      const st = i < beaten ? "won" : i === beaten && !R.done ? "lost" : "far", f = FACE[d.look];
+      g.save(); g.globalAlpha = st === "far" ? 0.3 : 1; g.beginPath(); g.arc(xs[i], cy, r, 0, Math.PI * 2); g.clip();
+      g.drawImage(faces[i], f[0], f[1], f[2], f[2], xs[i] - r, cy - r, r * 2, r * 2); g.restore();
+      g.lineWidth = 6; g.strokeStyle = st === "won" ? GOLD : st === "lost" ? RED : "#2b3360"; g.beginPath(); g.arc(xs[i], cy, r + 3, 0, Math.PI * 2); g.stroke();
+      if (st !== "far") {
+        const bx = xs[i] + 48, by = cy - 50; g.beginPath(); g.arc(bx, by, 22, 0, Math.PI * 2); g.fillStyle = st === "won" ? "#1d1a0c" : "#2a0c12"; g.fill(); g.lineWidth = 4; g.strokeStyle = st === "won" ? GOLD : RED; g.stroke();
+        g.beginPath(); g.lineWidth = 6; g.strokeStyle = st === "won" ? PALE : RED;
+        if (st === "won") { g.moveTo(bx - 10, by + 1); g.lineTo(bx - 3, by + 9); g.lineTo(bx + 11, by - 8); } else { g.moveTo(bx - 8, by - 8); g.lineTo(bx + 8, by + 8); g.moveTo(bx + 8, by - 8); g.lineTo(bx - 8, by + 8); }
+        g.stroke();
+      }
+      g.textAlign = "left"; g.font = '800 22px "Alegreya Sans"'; g.fillStyle = st === "far" ? "#4a5280" : ["#ff8a6a", "#8fe6ff", "#d9a6ff"][i]; spaced(d.name.toUpperCase(), xs[i], cy + r + 40, 4);
+    });
+    // where it ranks
+    if (rank) {
+      const t = (rank.best ? "NEW BEST  ·  " : "") + "#" + rank.n + " OF " + rank.of + " IN THE WORLD";
+      g.font = '800 28px "Alegreya Sans"'; const tw = [...t].reduce((a, ch) => a + g.measureText(ch).width + 5, -5) + 64;
+      g.beginPath(); g.roundRect(W / 2 - tw / 2, 1198, tw, 58, 29); g.fillStyle = "#17140b"; g.fill(); g.lineWidth = 2.5; g.strokeStyle = GOLD; g.stroke();
+      g.fillStyle = PALE; spaced(t, W / 2, 1237, 5);
+    }
+    g.textAlign = "center"; g.font = '700 28px "Alegreya Sans"'; g.fillStyle = "#8a8fa6";
+    const host = location.host.replace(/^www\./, "") + "/dragon", lead = "Can you beat me?   ", lw = g.measureText(lead).width, hw = g.measureText(host).width;
+    g.textAlign = "left"; g.fillText(lead, W / 2 - (lw + hw) / 2, 1316); g.fillStyle = PALE; g.fillText(host, W / 2 - (lw + hw) / 2 + lw, 1316);
+    return c;
+  }
+  // ---------- your profile: totals, best, last heists; save it with a password, or log in to one ----------
+  const dayOf = (t) => (t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+  async function profScreen() {
+    const me = pubMe(); if (!me) return loginScreen();
+    const o = $("#prof");
+    o.innerHTML = '<div class="head"><div class="lbl">Your profile</div><div class="t">' + esc(me.name) + '</div></div><div class="prof"><p class="bnone">Loading…</p></div><div class="bot"><button class="btn p w" id="profx">Back</button><div class="links" id="proflinks"></div></div>';
+    ov("prof", true); $("#profx").onclick = () => ov("prof", false);
+    let P = null; try { P = await api("GET", "/api/pub/profile"); } catch (e) {}
+    const box = o.querySelector(".prof");
+    if (!P) { box.innerHTML = '<p class="bnone">Your profile did not load. Try again in a moment.</p>'; return; }
+    if (P.saved !== !!me.saved) pubSet(Object.assign(me, { saved: !!P.saved }));
+    const S = P.stats, b = P.best;
+    const tileH = (v, l) => '<div class="ptile"><b>' + v + "</b><span>" + l + "</span></div>";
+    let h = P.saved ? '<div class="psaved">Saved. Log in on any device with your name and password.</div>'
+      : '<div class="psave pubbox"><b>Save your profile</b><span>Keep your stats on any phone or computer. No email needed.</span><input id="ppw" type="password" placeholder="Pick a password" autocomplete="new-password" maxlength="64"><button class="btn p w" id="psaveb">Save</button><div class="realsub" id="pmsg">At least 6 characters. There is no reset, so pick one you will remember.</div></div>';
+    h += '<div class="ptiles">' + tileH(S.heists, "heists") + tileH(S.robbed, "all 3 robbed") + tileH(S.dragons, "dragons beaten") + tileH((S.gold || 0).toLocaleString("en-US") + ICON.coinI(18), "gold stolen") +
+      tileH(b ? (b.done ? b.nights + " nights" : (b.total || 0).toLocaleString("en-US") + ICON.coinI(18)) : "–", "best heist") + tileH(b ? "#" + b.rank + '<small> of ' + P.of + "</small>" : "–", "world rank") + "</div>";
+    h += P.recent.length ? '<div class="plbl">Last heists</div>' + P.recent.map((x, i) => '<div class="brow"><span class="bn">' + (i + 1) + '</span><div class="bm"><div class="bt"><b>' + pubLine(x) + "</b><small>" + dayOf(x.at) + '</small></div><div class="bp">' +
+      (x.powers || []).filter((id) => X.POWERS[id]).map((id) => ICON.img(X.POWERS[id].art, 24, X.POWERS[id].name)).join("") + '</div></div><span class="bg">' + (x.total || 0) + ICON.coinI(20) + "</span></div>").join("")
+      : '<p class="bnone">No finished heists yet.</p>';
+    box.innerHTML = h;
+    if (P.saved) { const out = document.createElement("button"); out.textContent = "Log out on this device"; out.onclick = () => { pubSet(null); ov("prof", false); $("#end").classList.remove("pubend"); T = null; toTitle(); toast("Logged out."); }; $("#proflinks").appendChild(out); }
+    else {
+      const go = async () => {
+        const pw = $("#ppw").value; if (pw.length < 6) { $("#pmsg").textContent = "Use at least 6 characters."; return; }
+        try { await api("POST", "/api/pub/save", { password: pw }); pubSet(Object.assign(pubMe(), { saved: true })); const n = $("#pubnudge"); if (n) n.remove(); toast("Saved. Log in anywhere as " + me.name + "."); profScreen(); }
+        catch (e) { $("#pmsg").textContent = e.message; }
+      };
+      $("#psaveb").onclick = go; $("#ppw").onkeydown = (e) => { if (e.key === "Enter") go(); };
+      const other = document.createElement("button"); other.textContent = "Log in to another profile"; other.onclick = () => loginScreen(); $("#proflinks").appendChild(other);
+    }
+  }
+  function loginScreen() {
+    const o = $("#prof"), cur = pubMe();
+    o.innerHTML = '<div class="head"><div class="lbl">Dragon Hoard</div><div class="t">Log in</div></div><div class="prof"><div class="psave pubbox"><span>For profiles saved with a password.</span>' +
+      '<input id="lname" placeholder="Your thief name" autocomplete="username" maxlength="16" spellcheck="false"><input id="lpw" type="password" placeholder="Password" autocomplete="current-password" maxlength="64">' +
+      '<button class="btn p w" id="lgo">Log in</button><div class="realsub" id="lmsg"></div></div></div><div class="bot"><button class="btn q w" id="lx">Back</button></div>';
+    ov("prof", true); $("#lx").onclick = () => ov("prof", false);
+    const typed = $("#pubname"); if (typed && typed.value.trim()) $("#lname").value = typed.value.trim();
+    let warned = false;
+    const go = async () => {
+      const name = $("#lname").value.trim(), pw = $("#lpw").value;
+      if (!name || !pw) { $("#lmsg").textContent = "Type your name and password."; return; }
+      if (cur && !cur.saved && cur.name.toLowerCase() !== name.toLowerCase() && !warned) { warned = true; $("#lmsg").textContent = "This device's unsaved profile “" + cur.name + "” will be lost. Tap Log in again to go ahead."; return; }
+      try { const r = await api("POST", "/api/pub/login", { name, password: pw }); pubSet({ id: r.id, token: r.token, name: r.name, saved: true }); ov("prof", false); T = null; toTitle(); deskBoard(); toast("Welcome back, " + r.name + "."); }
+      catch (e) { $("#lmsg").textContent = e.message; }
+    };
+    $("#lgo").onclick = go; $("#lpw").onkeydown = (e) => { if (e.key === "Enter") go(); };
+  }
+
   // ---------- your best five: the real run and practice games against the bots, best first ----------
   const better = (a, b) => (a.done !== b.done ? (a.done ? -1 : 1) : a.done ? (a.nights || 0) - (b.nights || 0) || (b.hearts || 0) - (a.hearts || 0) || (b.total || 0) - (a.total || 0) : (b.total || 0) - (a.total || 0));
   async function bestScreen() {
@@ -473,17 +701,17 @@
     const face = (i) => '<span class="face" style="width:40px;height:40px">' + THIEF.sprite(i).replace('class="sprite"', 'class="sprite" style="width:66px;height:113px;margin:-12px 0 0 -13px"') + "</span>";
     const rows = ranked.map((P, k) => {
       const r = res(P), out = k >= n - X.OUT;
-      const pz = k < 3 ? '<span class="pz">+' + X.PRIZES[k] + ICON.coinI(20) + "</span>" : out ? '<span class="pz out">OUT</span>' : '<span class="pz"></span>';
+      const pz = PUB ? '<span class="pz"></span>' : k < 3 ? '<span class="pz">+' + X.PRIZES[k] + ICON.coinI(20) + "</span>" : out ? '<span class="pz out">OUT</span>' : '<span class="pz"></span>';
       return '<div class="rrow2' + (P.me ? " me" : "") + (out ? " out" : "") + '"><span class="rk">' + (k + 1) + "</span>" + face(P.sprite) + "<b>" + (P.me ? "You" : P.name) + '</b><span class="rs">' + r.a + "<small>" + r.b + "</small></span>" + pz + "</div>";
     }).join("");
-    const big = isOut ? "You're out" : myRank < 3 ? ord(myRank + 1) + " place" : "You survive";
-    const sub = isOut ? "The last two thieves are eliminated." : myRank < 3 ? "+" + X.PRIZES[myRank] + " Dark Post coins" : "Not in the prizes, but still in the game.";
+    const big = PUB ? ord(myRank + 1) + " of " + n : isOut ? "You're out" : myRank < 3 ? ord(myRank + 1) + " place" : "You survive";
+    const sub = PUB ? "Practice against the bots. Play a real heist for the world leaderboard." : isOut ? "The last two thieves are eliminated." : myRank < 3 ? "+" + X.PRIZES[myRank] + " Dark Post coins" : "Not in the prizes, but still in the game.";
     const o = $("#end");
     o.innerHTML = '<div class="verdict"><div class="lbl2">' + (T.result.done ? "All three dragons robbed" : T.result.why === "cap" ? "Out of nights" : "Burned out") + '</div><div class="big' + (isOut ? " bad" : "") + '">' + big + '</div><div class="sub">' + sub + '</div></div><div class="ranks">' + rows + '</div><div class="bot"><div class="btns"><button class="btn q" id="totitle" style="flex:.6">Title</button><button class="btn p" id="again">Rob them again</button></div></div>';
     ov("end", true); SFX.play(isOut ? "lose" : "win");
     $("#again").onclick = () => { ov("end", false); start(); };
     $("#totitle").onclick = () => { ov("end", false); T = null; toTitle(); };
-    const back = document.createElement("a"); back.href = "/"; back.className = "homelink"; back.textContent = "Back to Dark Post"; o.querySelector(".bot").appendChild(back);
+    if (!PUB) { const back = document.createElement("a"); back.href = "/"; back.className = "homelink"; back.textContent = "Back to Dark Post"; o.querySelector(".bot").appendChild(back); }
   }
 
   // ---------- save progress ----------
@@ -508,10 +736,11 @@
     if (REAL) $("#mquit").parentNode.remove();
     $("#mclose").onclick = () => ov("menu", false);
   }
-  const PAGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  // the season gets the full how-to; the public page gets a three-page quick start
+  const PAGES = PUB ? ["quick-1", "quick-2", "quick-3"] : [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((n) => "how-" + String(n).padStart(2, "0"));
   function howTo(then) {
     const o = $("#how");
-    o.innerHTML = '<div class="rail" id="rail">' + PAGES.map((n) => '<div class="hpage"><img src="art/how-' + String(n).padStart(2, "0") + '.webp" alt="How to play, page ' + n + '" loading="lazy" draggable="false"></div>').join("") +
+    o.innerHTML = '<div class="rail" id="rail">' + PAGES.map((n, k) => '<div class="hpage"><img src="art/' + n + '.webp" alt="How to play, page ' + (k + 1) + '" loading="lazy" draggable="false"></div>').join("") +
       '</div><div class="bot" style="padding-top:8px"><div class="btns"><button class="btn q" id="hskip" style="flex:.6">' + (then ? "Skip" : "Close") + '</button><button class="btn p" id="hnext">Next</button></div></div>';
     ov("how", true);
     const rail = $("#rail"); let i = 0;
@@ -524,7 +753,7 @@
 
   // ---------- title ----------
   function toTitle() {
-    REAL = false; VIEW = null; app.classList.remove("realoffer");
+    REAL = false; VIEW = null; app.classList.remove("realoffer", "pubnew");
     FULL.forEach((id) => ov(id, false)); clearCallouts();
     app.classList.add("titleon");
     const sv = store.get(KEY.save), ok = sv && sv.T && !sv.T.result;
@@ -532,15 +761,17 @@
     PANEL = 150; buildScene(); scene("sleep", { none: true });
     const where = ok ? (sv.T.night ? X.DRAGONS[sv.T.d].name + " · night " + sv.T.night : "your first power") : "";
     const o = $("#title");
-    o.innerHTML = '<div class="logo"><h1>Dragon<br>Hoard</h1><div class="tag" style="border:0;padding:0;display:block;color:var(--vel);font:600 19px var(--fb)">Three dragons. Three hoards.</div><div class="pracchip">' + (FUN ? "For fun vs 5 bots · nothing counts" : "Practice vs 5 bots · nothing counts") + '</div></div><div class="bot">' +
-      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : FUN ? "Play for fun" : "Begin") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><button id="bestb">Your best</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
+    // the title is the poster: the Eclipse asleep on his hoard, full bleed, the name in gold
+    o.classList.add("poster");
+    o.innerHTML = '<div class="logo"><div class="ptag">Three dragons · one heist</div><h1>Dragon Hoard</h1><div class="prule"></div><div class="pracchip">' + (FUN ? "Dark Post · just for fun" : "Dark Post · Game 6") + '</div></div><div class="bot">' +
+      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : FUN ? "Play for fun" : "Practice vs bots") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><button id="bestb">Your best</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
     ov("title", true);
     $("#startb").onclick = () => { SFX.init(); if (ok) { T = sv.T; stage = sv.stage; resume(); } else if (!store.get(KEY.how)) { ov("title", false); howTo(() => start()); } else start(); };
     if (ok) $("#fresh").onclick = () => { SFX.init(); store.del(KEY.save); start(); };
     $("#howb").onclick = () => { SFX.init(); howTo(); };
     $("#bestb").onclick = () => { SFX.init(); bestScreen(); };
     if (!ok) T = null;
-    if (Q.get("practice") !== "1") realOffer();
+    if (PUB) pubTitle(); else if (Q.get("practice") !== "1") realOffer();
   }
   // the real run: offered on the title when the game server has one for this player
   async function realOffer() {
@@ -572,6 +803,7 @@
   }
   // the end of the real run: what this player did, and the table once the GameMaster has counted
   function realEnd() {
+    if (PUB) return pubEnd();
     stage = "end"; busy = false;
     FULL.forEach((id) => ov(id, false)); clearCallouts();
     const R = T.result, o = $("#end"), end = VIEW && VIEW.status === "done" && VIEW.end;
@@ -603,6 +835,42 @@
     if (mood === "sleep") SFX.play("snore"); else if (mood === "stir") SFX.play("breath", 0.4); else if (mood !== "awake") SFX.play("grumble");
   }, 5200);
   document.addEventListener("pointerdown", () => SFX.init(), { once: true });
-  window.__dh = { X, get T() { return T; }, move: (m) => doMove(m), bank: () => doBank(), hum: () => doHum(), start, toTitle, howTo, fit, pickScreen, finale, get busy() { return busy; } };
+  // ---------- desktop: the public page on a wide screen. The game stays a phone-sized column in the middle, the poster
+  // fills the window, the rules sit on the left and the world board on the right ----------
+  function deskInit() {
+    if (!PUB) return;
+    const L = document.createElement("aside"); L.id = "deskL"; L.className = "desk-side";
+    L.innerHTML = '<div class="dl-tag">Three dragons · one heist</div><div class="dl-name">Dragon Hoard</div><div class="dl-rule"></div><ol class="dl-how">' +
+      [["Rob 3 dragons", "250 → 500 → 1000 gold"], ["Grab, then bank", "Banked gold is safe"], ["Don't wake him", "Fewest nights wins"]]
+        .map((x) => "<li><b>" + x[0] + "</b><span>" + x[1] + "</span></li>").join("") +
+      '</ol><div class="dl-keys"><kbd>1</kbd> small <kbd>2</kbd> big <kbd>3</kbd> gem <kbd>B</kbd> bank</div><div class="dl-free">Free · no sign-up</div>';
+    const R = document.createElement("aside"); R.id = "deskR"; R.className = "desk-side";
+    R.innerHTML = '<div class="dr-head">World leaderboard</div><div class="dr-list" id="drlist"><p class="dr-none">Loading…</p></div><div class="dr-me" id="drme"></div><button class="dr-share" id="drshare">Copy link to challenge a friend</button>';
+    document.body.append(L, R);
+    $("#drshare").onclick = async () => { try { await navigator.clipboard.writeText(SITE); $("#drshare").textContent = "Link copied"; setTimeout(() => ($("#drshare").textContent = "Copy link to challenge a friend"), 1800); } catch (e) {} };
+    const sizeDesk = () => {
+      document.body.classList.toggle("desk", innerWidth >= 760 && innerHeight >= 560);
+      document.body.classList.toggle("deskwide", innerWidth >= 1140 && innerHeight >= 560);
+      fit(); if ($("#intro .lz")) lairFit();
+    };
+    sizeDesk(); addEventListener("resize", sizeDesk);
+    deskBoard(); setInterval(() => { if (!document.hidden) deskBoard(); }, 30000);
+  }
+  async function deskBoard() {
+    if (!PUB || !document.body.classList.contains("deskwide")) return;
+    let b = null; try { b = await api("GET", "/api/pub/board"); } catch (e) { return; }
+    const list = $("#drlist"); if (!list) return;
+    list.innerHTML = b.top.length ? b.top.slice(0, 10).map((x) => '<div class="dr-row' + (x.me ? " me" : "") + '"><span class="dr-rk">' + x.rank + '</span><span class="dr-nm">' + esc(x.name) + '</span><span class="dr-sc">' + (x.done ? x.nights + " nights" : x.total + " gold") + "</span></div>").join("") : '<p class="dr-none">Nobody yet. Be the first thief on the board.</p>';
+    $("#drme").innerHTML = b.me ? "You: <b>#" + b.me.rank + "</b> of " + b.of + " · " + (b.me.done ? b.me.nights + " nights" : b.me.total + " gold") : b.of ? b.of + (b.of === 1 ? " thief" : " thieves") + " on the board" : "";
+  }
+  // keys on a desktop: 1 2 3 grab, B bank, H hum
+  addEventListener("keydown", (e) => {
+    if (!PUB || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA)$/.test((e.target && e.target.tagName) || "")) return;
+    const id = { "1": "m-small", "2": "m-big", "3": "m-gem", b: "bankb", B: "bankb", h: "humb", H: "humb" }[e.key];
+    const el = id && document.getElementById(id);
+    if (el && !el.disabled && el.offsetParent) { e.preventDefault(); el.click(); }
+  });
+  window.__dh = { X, get T() { return T; }, move: (m) => doMove(m), bank: () => doBank(), hum: () => doHum(), start, toTitle, howTo, fit, pickScreen, finale, card: drawCard, real: (v) => startReal(v), get busy() { return busy; } };
+  deskInit();
   toTitle();
 })();
