@@ -107,7 +107,7 @@
     const layer = (m) => { const b = WBOX[d.look + "-" + m]; return '<img class="m dl" data-m="' + m + '" src="art/w-' + d.look + "-" + m + '.webp" alt="" draggable="false" style="left:' + (b[0] / 19.2).toFixed(3) + "%;top:" + (b[1] / 10.8).toFixed(3) + "%;width:" + (b[2] / 19.2).toFixed(3) + "%;height:" + (b[3] / 10.8).toFixed(3) + '%">'; };
     $("#scene").innerHTML = '<div class="frame" id="frame"><div class="imgbox' + (WIDE ? " wide" : "") + '" id="imgbox">' + (WIDE ? '<img class="bg" src="art/w-' + d.look + '-bg.jpg" alt="" draggable="false">' : "") + '<div class="breath" id="breath"><div class="twitch" id="twitch">' +
       LOOKS.concat("awake").map((m) => (WIDE ? layer(m) : '<img class="m" data-m="' + m + '" src="' + artOf(d, m) + '" alt="" draggable="false">')).join("") +
-      '</div><div class="redglow" id="redglow"></div></div>' + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
+      '</div><div class="redglow" id="redglow"></div></div>' + (WIDE ? '<div class="floor"></div>' : "") + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
       '<svg class="over" id="over" viewBox="0 0 ' + IW + " " + IH + '" preserveAspectRatio="none"></svg></div></div><div class="flash" id="flash"></div>';
     mood = ""; idleTwitch();
   }
