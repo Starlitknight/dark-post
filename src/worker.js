@@ -10,6 +10,7 @@ import "../public/maze.js";
 import "../public/casino.js";
 import "../public/forger.js";
 import "../public/laser.js";
+import "../public/hoard/engine.js";
 import "./doors.js";
 import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
@@ -57,6 +58,8 @@ const DOORS = globalThis.DP_DOORS;
 const DOORS_GAME = 4, DOORS_GRACE = 4;
 // Game 5, Blackout: the mark for going out here, the map's side, what each player starts with, and what the count pays
 const BO_GAME = 5, BO_SIZE = 10, BO_BEAMS = 10, BO_MIRRORS = 2, BO_PRIZES = [5, 3, 1], BO_OUT = 2;
+// Game 6, Dragon Hoard: the rules live in public/hoard/engine.js, shared with the player's page
+const HD_GAME = 6, HD_PRIZES = [5, 3, 1], HD_OUT = 2;
 const BO_DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 // the Blackout shop: what each item costs, and how many one player may buy
 const BO_SHOP = { beam: { price: 5, max: 2 }, mirror: { price: 10, max: 1 }, range: { price: 10, max: 2 } };
@@ -517,6 +520,9 @@ export class Game extends DurableObject {
       if (path === "/api/blackout" && method === "GET") return this.blackoutGet(request);
       if (path === "/api/blackout/act" && method === "POST") return this.blackoutAct(request);
       if (path === "/api/blackout/practice" && method === "POST") return this.blackoutPracticeNote(request);
+      if (path === "/api/hoard" && method === "GET") return this.hoardGet(request);
+      if (path === "/api/hoard/act" && method === "POST") return this.hoardAct(request);
+      if (path === "/api/hoard/practice" && method === "POST") return this.hoardPracticeNote(request);
       if (path === "/api/heist" && method === "GET") return this.heistGet(request);
       if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
       if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
@@ -572,6 +578,8 @@ export class Game extends DurableObject {
         if (path === "/api/host/doors" && method === "POST") return this.hostDoors(request);
         if (path === "/api/host/blackout" && method === "GET") return json(this.hostBlackoutView());
         if (path === "/api/host/blackout" && method === "POST") return this.hostBlackout(request);
+        if (path === "/api/host/hoard" && method === "GET") return json(this.hostHoardView());
+        if (path === "/api/host/hoard" && method === "POST") return this.hostHoard(request);
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
         if (path === "/api/host/walk/step" && method === "POST") return this.hostWalk(request, "step");
@@ -872,6 +880,8 @@ export class Game extends DurableObject {
       doors: this.doorsBrief(inv),
       // Game 5, Blackout: whether it is on, and how many beams this player has left (never where anyone is)
       blackout: this.blackoutBrief(inv),
+      // Game 6, Dragon Hoard: whether it is on, and how far this player has come (nobody else's run)
+      hoard: this.hoardBrief(inv),
       // this player's team's group chat: how many unread, and its last line
       teamChat,
       // the two leaderboards, on the wall of the puzzle room and of the betting room
@@ -4708,6 +4718,225 @@ export class Game extends DurableObject {
     } else return json({ error: "Unknown move." }, 400);
     this.blackoutSave(g);
     return json({ ok: true, r, view: this.blackoutView(inv, g) });
+  }
+  // ---------- Game 6, Dragon Hoard: three sleeping dragons, robbed in order, in the fewest nights ----------
+  // Every roll is made here. A player is only ever sent the dragon's face, never his number; the GM sees everything.
+  hoard() {
+    let g = null;
+    try { g = JSON.parse(this.get("hoard", "null")); } catch (e) {}
+    return g && typeof g === "object" && g.status ? g : null;
+  }
+  hoardSave(g) { this.set("hoard", JSON.stringify(g)); }
+  // the game log, for the GM only. n is 0 for the GM, "T" for the GM's tester seat.
+  hoardLog(g, n, kind, text) { g.log = g.log || []; g.log.push({ at: Date.now(), n, k: kind, t: text }); if (g.log.length > 3000) g.log.splice(0, g.log.length - 3000); }
+  hoardRand() { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; }
+  hoardIn(g, inv) { return !!inv && (inv.tester || g.roster.includes(inv.number)); }
+  hoardSeat(g, inv) {
+    const H = globalThis.DP_HOARD, k = inv.tester ? "T" : String(inv.number);
+    if (!g.players[k]) {
+      H.setRandom(() => this.hoardRand());
+      // every player is offered the same powers in the same order: the deck is dealt once for the whole game
+      const T = H.newThief(inv.tester ? "Tester" : "P" + inv.number); T.deck = g.deck.slice();
+      g.players[k] = { T, hist: [], seq: 0, at: 0, stats: { grabs: 0, small: 0, big: 0, gem: 0, near: 0, wakes: 0, cats: 0, hums: 0, banks: 0, banked: 0, lost: 0 } };
+    }
+    return g.players[k];
+  }
+  // what the player may see of their own run: the face he shows, the eclipse, a tingle; never his number or the deck
+  hoardMine(p) {
+    const H = globalThis.DP_HOARD, T = p.T, me = JSON.parse(JSON.stringify(T));
+    delete me.deck; delete me.lastNoise;
+    if (T.N) {
+      const N = T.N;
+      me.N = { n: N.n, dn: N.dn, si: N.si, moves: N.moves, sack: N.sack, gems: N.gems, hums: N.hums, ended: N.ended, beat: N.beat || null,
+        face: H.face(T), flare: H.flare(T), tingle: { small: H.tingle(T, "small"), big: H.tingle(T, "big"), gem: H.tingle(T, "gem") } };
+    }
+    if (T.status === "picking") me.offers = H.offers(T);
+    me.stats = p.stats;
+    return me;
+  }
+  hoardView(inv, g) {
+    if (!g) return { status: "none" };
+    const playing = this.hoardIn(g, inv), p = playing ? g.players[inv.tester ? "T" : String(inv.number)] : null;
+    const v = { status: g.status, playing, n: inv.number, seq: p ? p.seq : 0, me: p ? this.hoardMine(p) : null, players: g.roster.length };
+    if (playing && !p) {
+      // not begun yet: a fresh thief, with the powers on offer
+      const H = globalThis.DP_HOARD, T = H.newThief("You"); T.deck = g.deck.slice();
+      v.me = this.hoardMine({ T, stats: {} });
+    }
+    if (inv.tester) v.tester = true;
+    if (g.status === "done" && g.end) {
+      v.end = g.end;
+      v.faces = {};
+      for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number)) v.faces[r.number] = parseAvatar(r.avatar);
+    }
+    return v;
+  }
+  hoardGet(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    return json(this.hoardView(inv, this.hoard()));
+  }
+  async hoardAct(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = (await readJson(request)) || {}, g = this.hoard();
+    if (!g) return json({ error: "Dragon Hoard has not started." }, 409);
+    if (!this.hoardIn(g, inv)) return json({ error: "You are not in Dragon Hoard. You can still practise against the bots." }, 403);
+    const back = (error, extra) => json(Object.assign({ error, view: this.hoardView(inv, g) }, extra || {}), 409);
+    if (g.status !== "open") return back(g.status === "done" ? "Dragon Hoard is over." : "Dragon Hoard has not begun yet.");
+    const H = globalThis.DP_HOARD, p = this.hoardSeat(g, inv), T = p.T, who = inv.tester ? "T" : inv.number, st = p.stats;
+    if (T.result) return back("Your heist is over.");
+    if (typeof body.seq === "number" && body.seq !== p.seq) return back("Out of step.", { stale: true });
+    H.setRandom(() => this.hoardRand());
+    const a = String(body.a || ""), now = Date.now(), dn = () => H.DRAGONS[T.d].name;
+    const night = () => p.hist[p.hist.length - 1];
+    let r = {};
+    if (a === "pick") {
+      const id = String(body.id || "");
+      if (T.status !== "picking" || !H.canTake(T, id)) return back("You can't take that now.");
+      const offered = id === "heal" ? [] : H.offers(T);
+      H.takePick(T, id);
+      this.hoardLog(g, who, "pick", (id === "heal" ? "healed (now " + T.hearts + " hearts)" : "took " + H.POWERS[id].name + (offered.length ? " (offered " + offered.map((x) => H.POWERS[x].name).join(", ") + ")" : "")) + ", before " + dn() + ".");
+    } else if (a === "dusk") {
+      if (T.status !== "dusk") return back("Not now.");
+      const N = H.dusk(T);
+      p.hist.push({ night: T.night, d: T.d, dn: N.dn, si: N.si, base: N.rage, at: now, ev: [], end: null });
+      this.hoardLog(g, who, "dusk", "night " + T.night + ", " + dn() + " night " + N.dn + ": " + H.SLEEP[N.si].name.toLowerCase() + " (starts at " + N.rage + "%).");
+    } else if (a === "grab") {
+      const m = String(body.m || "");
+      if (T.status !== "night" || !H.MOVE[m] || !H.canMove(T, m)) return back("You can't do that now.");
+      const from = T.N.rage, ev = H.act(T, m), h = night();
+      const row = { m, at: now, from: Math.round(from * 10) / 10, to: Math.round((T.N ? T.N.rage : from) * 10) / 10, face: H.face(T), shown: T.N ? T.N.shown : null, flare: H.flare(T), gold: ev.gold || 0 };
+      st.grabs++; st[m]++;
+      if (ev.near) { row.near = 1; st.near++; }
+      if (ev.cat) { row.cat = 1; st.cats++; if (ev.dropped) row.dropped = ev.dropped; }
+      if (ev.woke) { row.woke = 1; row.lost = ev.lost; row.kept = ev.kept; st.wakes++; st.lost += ev.lost || 0; if (h) h.end = { type: "woke", lost: ev.lost, kept: ev.kept, at: now }; }
+      if (h) h.ev.push(row);
+      r = { m, gold: ev.gold || 0, near: !!ev.near, cat: !!ev.cat, dropped: ev.dropped || 0, woke: !!ev.woke, lost: ev.lost || 0, kept: ev.kept || 0 };
+      if (ev.woke) this.hoardLog(g, who, "woke", dn() + " WOKE on a " + m + " grab at " + row.to + "%: lost " + (ev.lost || 0) + (ev.kept ? ", kept " + ev.kept : "") + ". " + T.hearts + " hearts left.");
+      else if (ev.cat) this.hoardLog(g, who, "near", "Cat's Luck turned a wake into a near miss at " + row.to + "%" + (ev.dropped ? ", dropping a sack of " + ev.dropped : "") + ".");
+      else if (ev.near) this.hoardLog(g, who, "near", "near miss on a " + m + " grab at " + row.to + "%.");
+    } else if (a === "hum") {
+      const from = T.N ? T.N.rage : 0;
+      if (T.status !== "night" || !H.hum(T)) return back("You can't hum now.");
+      st.hums++;
+      const h = night(); if (h) h.ev.push({ m: "hum", at: now, from: Math.round(from * 10) / 10, to: Math.round(T.N.rage * 10) / 10, face: H.face(T) });
+    } else if (a === "bank") {
+      if (T.status !== "night" || !T.N || T.N.ended || T.N.moves === 0) return back("Nothing to bank.");
+      const gold = T.N.sack, rage = T.N.rage, d0 = T.d, h = night();
+      H.bank(T);
+      st.banks++; st.banked += gold;
+      if (h) h.end = { type: "bank", gold, rage: Math.round(rage * 10) / 10, at: now, beat: T.d !== d0 || !!T.result };
+      this.hoardLog(g, who, "bank", "banked " + gold + " after " + (h ? h.ev.filter((x) => x.m !== "hum").length : "?") + " grabs (he was at " + Math.round(rage * 10) / 10 + "%)." + (T.d !== d0 || (T.result && T.result.done) ? " ROBBED " + H.DRAGONS[d0].name + " in " + T.nights[d0] + " nights." : ""));
+    } else return json({ error: "Unknown move." }, 400);
+    p.seq += 1; p.at = now;
+    if (T.result) this.hoardLog(g, who, "end", T.result.done ? "ROBBED ALL THREE in " + T.result.nights + " nights, " + T.result.hearts + " hearts left, " + T.result.total + " gold." : (T.result.why === "cap" ? "ran out of nights" : "BURNED OUT") + " at " + H.DRAGONS[T.result.dragons].name + " with " + T.result.total + " gold, after " + T.result.nights + " nights.");
+    this.hoardSave(g);
+    return json({ ok: true, r, view: this.hoardView(inv, g) });
+  }
+  // practice against the bots runs on the player's own page; the page reports each game it starts and how it went
+  hoardPractice() { try { return JSON.parse(this.get("hd_practice", "{}")) || {}; } catch (e) { return {}; } }
+  async hoardPracticeNote(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = (await readJson(request)) || {}, all = this.hoardPractice(), k = inv.tester ? "T" : String(inv.number);
+    const r = all[k] || (all[k] = { starts: 0, done: 0, games: [], at: 0 });
+    const num = (x, a, b) => (typeof x === "number" && isFinite(x) && x >= a && x <= b ? Math.round(x) : null);
+    if (body.e === "start") r.starts = Math.min(99999, r.starts + 1);
+    else if (body.e === "done") {
+      const s = body.g || {};
+      const game = { at: Date.now(), done: s.done === true, why: s.why === "burned" || s.why === "cap" ? s.why : null, nights: num(s.nights, 0, 99), hearts: num(s.hearts, 0, 9), total: num(s.total, 0, 100000),
+        dragons: num(s.dragons, 0, 3), place: num(s.place, 1, 6), grabs: num(s.grabs, 0, 99999), near: num(s.near, 0, 9999), wakes: num(s.wakes, 0, 99), hums: num(s.hums, 0, 9999),
+        powers: Array.isArray(s.powers) ? s.powers.filter((x) => typeof x === "string" && /^[a-z]{2,10}$/.test(x)).slice(0, 4) : [],
+        perDragon: Array.isArray(s.perDragon) ? s.perDragon.slice(0, 3).map((x) => num(x, 0, 99)) : [],
+        // one line a night: dragon, sleep depth, grabs, gold banked (or -1 if he woke), near misses
+        log: Array.isArray(s.log) ? s.log.slice(0, 60).filter(Array.isArray).map((x) => x.slice(0, 5).map((y) => num(y, -1, 100000))) : [] };
+      r.done += 1; r.games.push(game);
+      if (r.games.length > 40) r.games.splice(0, r.games.length - 40);
+    } else return json({ error: "Start or done." }, 400);
+    r.at = Date.now();
+    this.set("hd_practice", JSON.stringify(all));
+    return json({ ok: true });
+  }
+  hoardBrief(inv) {
+    const g = this.hoard();
+    if (!g) return null;
+    const k = inv.tester ? "T" : String(inv.number), p = g.players[k], T = p && p.T;
+    const b = { name: "Dragon Hoard", game: HD_GAME, status: g.status, playing: this.hoardIn(g, inv) };
+    if (T) { b.night = T.night; b.dragon = T.d; b.over = !!T.result; }
+    if (g.status === "done" && g.end) { const r = g.end.rank.find((x) => x.n === inv.number); if (r) { b.place = r.place; b.keep = r.keep; b.out = !!r.out; } }
+    return b;
+  }
+  // the ranking: everyone who robbed all three by fewest nights (then hearts left, then gold), then everyone else by gold
+  hoardCount(g) {
+    const H = globalThis.DP_HOARD;
+    const list = g.roster.map((n) => {
+      const p = g.players[String(n)], T = p && p.T;
+      const result = T && T.result ? T.result : { done: false, why: T && T.night ? "unfinished" : "never", total: T ? T.total : 0, nights: T ? T.night : 0, dragons: T ? T.d : 0 };
+      return { n, result, hearts: T ? T.hearts : 0 };
+    });
+    const ranked = H.rank(list);
+    return ranked.map((x, i) => ({ n: x.n, place: i + 1, done: !!x.result.done, nights: x.result.nights || 0, hearts: x.result.done ? x.result.hearts : x.hearts, total: x.result.total || 0,
+      dragons: x.result.dragons || 0, why: x.result.why || null, keep: HD_PRIZES[i] || 0, out: i >= ranked.length - HD_OUT }));
+  }
+  hostHoardView() {
+    const g = this.hoard(), H = globalThis.DP_HOARD;
+    const ts = this.blackoutTesterInvite(), seat = ts ? { code: ts.code, avatar: !!ts.avatar, entered: !!ts.entered_at, number: ts.number } : null;
+    const base = { game: HD_GAME, prizes: HD_PRIZES, outs: HD_OUT, nightCap: H.NIGHT_CAP, dragons: H.DRAGONS.map((d) => ({ name: d.name, goal: d.goal })), sleep: H.SLEEP.map((s) => s.name),
+      powers: Object.fromEntries(Object.entries(H.POWERS).map(([k, v]) => [k, v.name])), practice: this.hoardPractice(), testerSeat: seat };
+    if (!g) return Object.assign(base, { status: "none", roster: this.blackoutRoster() });
+    const online = new Set(this.onlineNumbers()), pl = (k) => g.players[k] || null;
+    return Object.assign(base, {
+      status: g.status, roster: g.roster, deck: g.deck, startedAt: g.startedAt || 0, end: g.end || null, log: g.log || [],
+      players: g.roster.map((n) => { const p = pl(String(n)); return { n, online: online.has(n), coins: this.heistBalance(n), T: p ? p.T : null, hist: p ? p.hist : [], stats: p ? p.stats : null, at: p ? p.at : 0 }; }),
+      tester: pl("T") ? { T: pl("T").T, hist: pl("T").hist, stats: pl("T").stats, at: pl("T").at } : null,
+      projection: g.status === "open" ? this.hoardCount(g) : null,
+    });
+  }
+  async hostHoard(request) {
+    const body = (await readJson(request)) || {}, what = String(body.do || ""), H = globalThis.DP_HOARD;
+    let g = this.hoard();
+    if (what === "setup") {
+      if (g) return json({ error: "Dragon Hoard is already set up." }, 409);
+      const roster = this.blackoutRoster(), deck = Object.keys(H.POWERS);
+      for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(this.hoardRand() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+      g = { status: "setup", roster, deck, players: {}, log: [], createdAt: Date.now() };
+      this.hoardLog(g, 0, "gm", "set up Dragon Hoard for " + roster.length + " players: " + roster.map((n) => "P" + n).join(", ") + ". Power deck: " + deck.map((x) => H.POWERS[x].name).join(", ") + ".");
+    } else if (what === "start") {
+      if (!g || g.status !== "setup") return json({ error: g ? "Dragon Hoard has already begun." : "Set it up first." }, 409);
+      g.status = "open"; g.startedAt = Date.now();
+      this.hoardLog(g, 0, "gm", "started Dragon Hoard.");
+    } else if (what === "count") {
+      if (!g || g.status !== "open") return json({ error: g ? (g.status === "done" ? "Dragon Hoard has been counted." : "Dragon Hoard has not begun.") : "Dragon Hoard has not started." }, 409);
+      const rank = this.hoardCount(g);
+      g.end = { at: Date.now(), rank };
+      g.status = "done";
+      this.hoardLog(g, 0, "gm", "ran the count. " + rank.map((r) => r.place + ". P" + r.n + " " + (r.done ? r.nights + " nights" : r.total + " gold") + (r.keep ? " +" + r.keep : r.out ? " OUT" : "")).join(" · "));
+      for (const r of rank) {
+        if (r.keep) this.addCoins(r.n, r.keep);
+        if (r.out) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted' AND out = 0`, HD_GAME, r.n);
+      }
+    } else if (what === "freshtester") {
+      if (!g) return json({ error: "Dragon Hoard has not started." }, 409);
+      delete g.players.T;
+      this.hoardLog(g, "T", "gm", "started the tester afresh.");
+    } else if (what === "testerseat") {
+      if (!this.blackoutTesterInvite()) return json({ error: "Make the tester seat in the Blackout panel first." }, 409);
+    } else if (what === "reset") {
+      if (!g) return json({ error: "Dragon Hoard has not started." }, 409);
+      const test = this.env.DP_TEST === "1", played = g.roster.some((n) => { const p = g.players[String(n)]; return p && p.T && p.T.night > 0; });
+      if (!test && (g.status === "done" || played)) return json({ error: "Players have played. Dragon Hoard cannot be taken back now." }, 409);
+      if (g.status === "done" && g.end) {
+        for (const r of g.end.rank) if (r.keep) this.addCoins(r.n, -r.keep);
+        this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, HD_GAME);
+      }
+      this.sql.exec(`DELETE FROM settings WHERE key = 'hoard'`);
+      this.broadcast({ t: "news" });
+      return json({ ok: true, view: this.hostHoardView() });
+    } else return json({ error: "Unknown step." }, 400);
+    if (g) this.hoardSave(g);
+    this.broadcast({ t: "news" });
+    return json({ ok: true, view: this.hostHoardView() });
   }
   blackoutRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
   hostBlackoutView() {

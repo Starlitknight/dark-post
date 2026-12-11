@@ -513,8 +513,8 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-map td.on { background: #2a2210; color: #f3d98f; font-weight: 800; border-color: #6b5420; }
 
 /* ---- Blackout only: the console shows this game and one drawer of estate tools ---- */
-#console.bo-only > :not(.bar):not(#g5-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
-#console.bo-only #g5-panel { margin-top: 18px; }
+#console.bo-only > :not(.bar):not(#g5-panel):not(#g6-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
+#console.bo-only #g5-panel, #console.bo-only #g6-panel { margin-top: 18px; }
 .bo-more { margin-top: 26px; } .bo-more > summary { font-size: 14px; } .bo-more > .panel { margin-top: 14px; }
 .g5-steps { display: flex; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; flex-wrap: wrap; }
 .g5-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid #333; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -571,3 +571,18 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-h { margin: 22px 0 10px; font-size: 14px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
 .g5-tester { margin-bottom: 18px; border-color: #3f7a8a; background: #0b1416; } .g5-tester .row { margin: 10px 0 0; flex-wrap: wrap; gap: 8px; }
 .g5-word { font-family: ui-monospace, monospace; font-size: 20px; letter-spacing: .2em; color: #8fe3f0; }
+
+/* Game 6, Dragon Hoard */
+.g6-gs { display: flex; flex-wrap: wrap; gap: 3px; }
+.g6-g { display: inline-flex; align-items: baseline; gap: 3px; padding: 2px 6px; border-radius: 6px; background: #161616; border: 1px solid #2a2a2a; font-size: 12px; color: #ccc; white-space: nowrap; }
+.g6-g b { color: #fff; } .g6-g i { font-style: normal; color: var(--muted); font-size: 11px; }
+.g6-g.near { border-color: #b8901e; background: #241c06; } .g6-g.near b { color: var(--gold); }
+.g6-g.woke { border-color: #a33; background: #2a0d0d; } .g6-g.woke b { color: #ff8a7a; }
+.g6-g.cat { border-color: #7a4fa8; background: #1a1026; } .g6-g.hum { border-color: #3f8ea6; background: #0b1a20; }
+.g6-beat { padding: 1px 6px; border-radius: 6px; background: var(--gold); color: #000; font-size: 11px; font-weight: 800; letter-spacing: .06em; }
+.g6-bad { color: #ff8a7a; }
+.g6-now { margin: 10px 0; }
+.g6-sub td { padding-top: 0 !important; border-top: 0 !important; }
+.g6-logs { list-style: none; margin: 10px 0 0; padding: 0; max-height: 520px; overflow: auto; font-size: 13px; }
+.g6-log { padding: 5px 0; border-bottom: 1px solid #1f1f1f; color: #ccc; } .g6-log time { color: var(--muted); margin-right: 8px; font-size: 12px; } .g6-log b { color: #fff; margin-right: 4px; }
+.g6-log.woke { color: #ff8a7a; } .g6-log.near { color: var(--gold); } .g6-log.end { color: #8c8; font-weight: 700; }

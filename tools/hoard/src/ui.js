@@ -1,0 +1,555 @@
+// Dragon Hoard: Three Dragons. Rob Ignis, Rimehorn and Vesperax in the fewest nights; five bot thieves race you.
+(function () {
+  "use strict";
+  const X = window.DP_HOARD;
+  const $ = (s) => document.querySelector(s);
+  const app = $("#app");
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const store = {
+    get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+  const KEY = { save: "dh9-save", how: "dh9-how" };
+  const ov = (id, on) => $("#" + id).classList.toggle("on", !!on);
+  const FULL = ["title", "intro", "robbed", "pick", "end", "menu", "how"];
+  const vib = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+  const pick1 = (a) => a[Math.floor(Math.random() * a.length)];
+  let T = null, stage = "", busy = false, mood = "", look = "";
+  // REAL: the scored run. The server rolls every die and sends only what a player may see: his face, the eclipse, a tingle.
+  const Q = new URLSearchParams(location.search), TESTER = Q.get("tester") === "1";
+  let REAL = false, SEQ = 0, VIEW = null;
+  const save = () => { if (T && !T.result && !REAL) store.set(KEY.save, { T, stage }); };
+  async function api(method, path, body) {
+    const h = { "Content-Type": "application/json" }; if (TESTER) h["X-Tester"] = "1";
+    const r = await fetch(path, { method, headers: h, credentials: "same-origin", body: body ? JSON.stringify(body) : undefined });
+    let j = null; try { j = await r.json(); } catch (e) {}
+    if (!r.ok) { const e = new Error((j && j.error) || "Something went wrong. Try again."); e.data = j; throw e; }
+    return j;
+  }
+  function useView(v) { VIEW = v; if (v && v.me) { T = v.me; SEQ = v.seq || 0; } }
+  async function remote(a, extra) {
+    try { const j = await api("POST", "/api/hoard/act", Object.assign({ a, seq: SEQ }, extra || {})); useView(j.view); return j.r || {}; }
+    catch (e) { if (e.data && e.data.view) useView(e.data.view); toast(e.message); throw e; }
+  }
+  // what the page may know of the dragon: in practice it asks the rules; in the real run it reads what the server sent
+  const F = {
+    face: (t) => (REAL ? (t.N ? t.N.face || 0 : 0) : X.face(t)),
+    flare: (t) => (REAL ? !!(t.N && t.N.flare) : X.flare(t)),
+    tingle: (t, m) => (REAL ? !!(t.N && t.N.tingle && t.N.tingle[m]) && X.canMove(t, m) : X.tingle(t, m)),
+    offers: (t) => (REAL ? t.offers || [] : X.offers(t)),
+  };
+  // practice games are reported to the GameMaster (start, and how each one went); they count for nothing
+  const report = (b) => { if (REAL) return; try { const h = { "Content-Type": "application/json" }; if (TESTER) h["X-Tester"] = "1"; fetch("/api/hoard/practice", { method: "POST", headers: h, credentials: "same-origin", body: JSON.stringify(b) }).catch(() => {}); } catch (e) {} };
+  const PS = () => (T.ps || (T.ps = { grabs: 0, near: 0, wakes: 0, hums: 0, nl: [] }));
+  const psNight = () => { const a = PS().nl; return a[a.length - 1]; };
+
+  // ---------- the three dragons, as the page shows them ----------
+  const YOU = 2;
+  try { const pr = JSON.parse(sessionStorage.getItem("dpHoardPractice") || "null"); if (pr && pr.avatar) THIEF.mine(YOU, pr.avatar); } catch (e) {}
+  const RIVALS = [{ name: "P1", style: "careful", i: 0 }, { name: "P3", style: "bold", i: 1 }, { name: "P4", style: "jeweller", i: 3 }, { name: "P5", style: "steady", i: 4 }, { name: "P6", style: "sly", i: 5 }];
+  const LOOKS = ["sleep", "stir", "restless", "growl"];
+  const D = {
+    ignis: { col: "#FF8A6A", glow: "#FF3A1A", flash: "#FF8A2A", doom: "fire", verb: "wakes", face: "50% 46%",
+      sleep: ["He sleeps like a stone.", "Slow, heavy breaths.", "His ear twitches at the wind.", "Restless dreams. Tread softly."],
+      tells: [["Snoring softly.", "A sleepy smile.", "Slow, heavy breaths."], ["His ear twitches.", "A frown in his sleep.", "He shifts on the gold."], ["He snorts.", "Puffs from his nose.", "One eye squeezes."], ["Smoke curls up.", "Teeth bared.", "A low growl."]],
+      caught: "Your sack falls into the fire.", trait: ["The first dragon"], line: "The easiest of the three. Start here and get a feel for the game." },
+    rimehorn: { col: "#8FE6FF", glow: "#7FE3FF", flash: "#CFF6FF", doom: "ice", verb: "wakes", face: "40% 44%",
+      sleep: ["Snoring under the aurora.", "Slow, frozen breaths.", "Frost crackles on his whiskers.", "He tosses on the ice."],
+      tells: [["Snoring under the aurora.", "Frost on his whiskers.", "Slow, frozen breaths."], ["A puff of frosty breath.", "His nose wrinkles.", "Ice creaks under him."], ["His ears flick.", "Frost creeps across the gold.", "Cold mist from his nose."], ["Ice spikes rise on his back.", "Fangs. Frost everywhere.", "The air turns bitter."]],
+      caught: "Your sack freezes solid.", trait: ["Remembers"], line: "Twice the gold to steal. A loud night means he sleeps lightly the next night." },
+    vesperax: { col: "#D9A6FF", glow: "#B266FF", flash: "#C48CFF", doom: "void", verb: "wakes", face: "42% 40%",
+      sleep: ["Still as the ruins.", "A faint purple glow.", "His crest glints in the dark.", "The gold won't stay still."],
+      tells: [["Still as the ruins.", "A faint purple glow.", "Silent. Too silent."], ["His eyes flicker under the lids.", "A coin drifts up, and falls.", "His crest glints."], ["Coins circle his horns.", "He hums in his sleep.", "The gold starts to float."], ["Gems rise around him.", "Teeth. The gold spins.", "The ruins hum."]],
+      caught: "The void swallows your sack.", trait: ["The last dragon"], line: "4 times the gold to steal. The hardest of the three. He has a trick of his own." },
+  };
+  const dragon = () => X.dragon(T);
+  const DD = () => D[dragon().id];
+  const artOf = (d, m) => "art/" + d.look + "-" + m + ".webp";
+  const ord = (n) => n + (["th", "st", "nd", "rd"][(n % 100 - 20) % 10] || ["th", "st", "nd", "rd"][n % 100] || "th");
+  const ROMAN = ["", "I", "II", "III"];
+
+  // ---------- the lair ----------
+  const IW = 1080, IH = 1920, FEET = 1356, TH = 230, MEX = 520;
+  const TWINKLES = [[0.2, 0.55], [0.36, 0.62], [0.78, 0.5], [0.88, 0.6], [0.55, 0.64], [0.12, 0.64], [0.66, 0.58]];
+  function buildScene() {
+    const d = dragon();
+    look = d.look;
+    const dd = D[d.id];
+    app.style.setProperty("--dc", dd.col); app.style.setProperty("--glow", dd.glow); app.style.setProperty("--fl", dd.flash);
+    $("#scene").innerHTML = '<div class="frame" id="frame"><div class="imgbox" id="imgbox"><div class="breath" id="breath">' +
+      LOOKS.concat("awake").map((m) => '<img class="m" data-m="' + m + '" src="' + artOf(d, m) + '" alt="" draggable="false">').join("") +
+      '<div class="redglow" id="redglow"></div></div>' + TWINKLES.map(([x, y], i) => '<i class="tw" style="left:' + x * 100 + "%;top:" + y * 100 + "%;animation-delay:" + i * 0.45 + 's"></i>').join("") +
+      '<svg class="over" id="over" viewBox="0 0 ' + IW + " " + IH + '" preserveAspectRatio="none"></svg></div></div><div class="flash" id="flash"></div>';
+    mood = "";
+  }
+  // the eclipse in Vesperax's sky, which flares whenever he is truly growling
+  const FLARE = '<defs><radialGradient id="flg"><stop offset=".3" stop-color="#F3D9FF"/><stop offset=".55" stop-color="#B266FF" stop-opacity=".8"/><stop offset="1" stop-color="#B266FF" stop-opacity="0"/></radialGradient></defs><g class="flare" id="flare"><circle cx="550" cy="340" r="150" fill="url(#flg)"/><circle cx="550" cy="340" r="62" fill="#05081a"/></g>';
+  function crew(o) {
+    o = o || {};
+    let h = dragon().flavour === "liar" ? FLARE : "";
+    if (o.none) return h;
+    h += THIEF.at(YOU, MEX, FEET, TH, { cls: "me" + (o.reach ? " reach" : ""), id: "me", extra: o.crown ? '<path d="M' + (MEX - 30) + " " + (FEET - 212) + "l-7 -34 21 18 16 -28 16 28 21 -18 -7 34z" + '" fill="#EDB93B" stroke="#1B1436" stroke-width="4" stroke-linejoin="round"/>' : "" });
+    return h + '<g id="fx"></g>';
+  }
+  function scene(m, o) {
+    if (!$("#imgbox") || look !== dragon().look) buildScene();
+    $("#over").innerHTML = crew(o);
+    showMood(m, o && o.fast);
+    fit(); flare();
+  }
+  function showMood(m, fast, slow) {
+    document.querySelectorAll("#breath img.m").forEach((im) => { im.classList.toggle("fast", !!fast); im.classList.toggle("slow", !!slow); im.classList.toggle("on", im.dataset.m === m); });
+    const br = $("#breath"); br.style.setProperty("--br", { sleep: "4.6s", stir: "3.4s", restless: "2.4s", growl: "1.4s", awake: "1s" }[m] || "4s"); br.classList.toggle("shiver", m === "growl");
+    $("#redglow").style.opacity = m === "growl" ? 0.3 : m === "restless" ? 0.12 : 0;
+    mood = m;
+  }
+  const flare = () => { const f = $("#flare"); if (f) f.classList.toggle("on", !!(T && T.N && !T.N.ended && F.flare(T))); };
+  let PANEL = 160;
+  function fit() {
+    const box = $("#imgbox"); if (!box) return;
+    const fr = $("#frame"), W = app.clientWidth, H = app.clientHeight;
+    if (app.classList.contains("titleon")) {
+      const m = 12, room = app.classList.contains("realoffer") ? 250 : 158, fh = H - m - room;
+      const s = Math.min((W - m * 2) / IW, fh / 1440), fw = IW * s, fl = (W - fw) / 2, it = Math.max(0, fh - 1440 * s);
+      Object.assign(fr.style, { left: fl + "px", top: m + "px", width: fw + "px", height: fh + "px" });
+      Object.assign(box.style, { left: "0px", top: it + "px", width: fw + "px", height: IH * s + "px" });
+      const t = $("#title"); t.style.setProperty("--fl", fl + "px"); t.style.setProperty("--fw", fw + "px"); t.style.setProperty("--ft", m + "px"); t.style.setProperty("--fh", fh + "px"); t.style.setProperty("--k", Math.min(1.25, fw / 366));
+      box.classList.toggle("fadetop", it > 0); return;
+    }
+    // The painting fills the width. Its bottom edge (just under the thief's feet) sits on the hands; if there is
+    // not room for all of it, empty sky is cropped from the top first (never above Vesperax's eclipse), and only
+    // then does it shrink. Spare height becomes more night sky.
+    const top = 58, bottom = PANEL + 8, m = 6, BOT = 1410, MINTOP = 230;
+    const fh = H - top - bottom, s = Math.min((W - m * 2) / IW, fh / (BOT - MINTOP)), fw = IW * s, fl = (W - fw) / 2, it = fh - BOT * s;
+    Object.assign(fr.style, { left: fl + "px", top: top + "px", width: fw + "px", height: fh + "px" });
+    Object.assign(box.style, { left: "0px", top: it + "px", width: fw + "px", height: IH * s + "px" });
+    box.classList.toggle("fadetop", it > 0);
+  }
+  window.addEventListener("resize", fit);
+  function sizePanel() { PANEL = $("#panel").offsetHeight + 2; fit(); }
+  function setMood(m, slow) {
+    if (!$("#imgbox") || m === mood) return;
+    const up = LOOKS.indexOf(m) > LOOKS.indexOf(mood);
+    showMood(m, false, slow);
+    if (up) { SFX.play("grumble"); jolt(); }
+  }
+  function jolt() { const s = $("#scene"); s.classList.remove("jolt"); void s.offsetWidth; s.classList.add("jolt"); }
+  function shake() { const s = $("#scene"); s.classList.remove("shake"); void s.offsetWidth; s.classList.add("shake"); }
+  const reach = (on) => { const me = $("#me"); if (me) me.classList.toggle("reach", on); };
+  const flash = (ms) => $("#flash").animate([{ opacity: 0 }, { opacity: 0.9 }, { opacity: 0 }], { duration: ms || 900, easing: "ease-out" });
+
+  // embers, snow or sparks around the thief
+  function particles(kind, n) {
+    const fx = $("#fx"); if (!fx) return;
+    const c = { fire: ["#FFB02E", "#FF6A2A", "#FFE9A8"], ice: ["#FFFFFF", "#CFF6FF", "#8FE6FF"], void: ["#D9A6FF", "#B266FF", "#F3D9FF"] }[kind];
+    let h = "";
+    for (let i = 0; i < n; i++) {
+      const x = MEX + (Math.random() - 0.5) * 150, y = FEET - Math.random() * 200, r = 4 + Math.random() * 7;
+      const dx = kind === "void" ? (550 - x) * 0.5 : (Math.random() - 0.5) * 80, dy = kind === "ice" ? 30 + Math.random() * 60 : -(120 + Math.random() * 200);
+      h += '<circle class="pt" cx="' + x.toFixed(0) + '" cy="' + y.toFixed(0) + '" r="' + r.toFixed(1) + '" fill="' + pick1(c) + '" style="--dx:' + dx.toFixed(0) + "px;--dy:" + dy.toFixed(0) + "px;--d:" + (Math.random() * 1.2).toFixed(2) + "s;--t:" + (1.2 + Math.random()).toFixed(2) + 's"/>';
+    }
+    fx.innerHTML += h;
+  }
+
+  // ---------- feedback ----------
+  function flyCoins(n, to) {
+    const st = app.getBoundingClientRect(), me = $("#me"), src = (me || $("#scene")).getBoundingClientRect(), dst = to.getBoundingClientRect();
+    for (let i = 0; i < Math.min(9, Math.max(2, Math.round(n / 5))); i++) {
+      const d = document.createElement("div"); d.className = "coinfly"; d.innerHTML = ICON.coinI(26);
+      const x0 = src.left - st.left + src.width * (0.2 + Math.random() * 0.6), y0 = src.top - st.top + src.height * (0.1 + Math.random() * 0.3);
+      d.style.left = x0 + "px"; d.style.top = y0 + "px"; app.appendChild(d);
+      const dx = dst.left - st.left + dst.width / 2 - 13 - x0, dy = dst.top - st.top + dst.height / 2 - 13 - y0;
+      setTimeout(() => { d.style.transform = "translate(" + dx + "px," + dy + "px) scale(.6)"; d.style.opacity = "0.3"; }, 20 + i * 50);
+      setTimeout(() => d.remove(), 720 + i * 50);
+    }
+  }
+  function pop(text, el) {
+    const st = app.getBoundingClientRect(), r = el.getBoundingClientRect(), p = document.createElement("div");
+    p.className = "pop"; p.textContent = text; p.style.left = r.left - st.left + r.width / 2 + "px"; p.style.top = r.top - st.top - 40 + "px";
+    app.appendChild(p); setTimeout(() => p.remove(), 1100);
+  }
+  function callout(big, small, color, stay) {
+    document.querySelectorAll(".callout").forEach((c) => c.remove());
+    const c = document.createElement("div"); c.className = "callout" + (stay ? " stay" : ""); c.style.color = color || "var(--ghi)";
+    c.innerHTML = big + (small ? "<small>" + small + "</small>" : ""); app.appendChild(c);
+    if (!stay) setTimeout(() => c.remove(), 1700);
+  }
+  const clearCallouts = () => document.querySelectorAll(".callout").forEach((c) => c.remove());
+  function bump(el) { if (!el) return; el.classList.remove("bump"); void el.offsetWidth; el.classList.add("bump"); setTimeout(() => el.classList.remove("bump"), 220); }
+
+  // ---------- the score bar ----------
+  function hud() {
+    if (!T) return;
+    const d = dragon(), pct = Math.min(100, (T.bank / d.goal) * 100);
+    let hs = ""; for (let i = 0; i < X.maxHearts(T); i++) hs += ICON.heart(i < T.hearts, 26);
+    const cat = T.catLeft > 0 ? '<span class="catc" title="Cat\'s Luck">' + ICON.img("perk-cat", 26, "Cat's Luck") + (T.catLeft > 1 ? "×" + T.catLeft : "") + "</span>" : "";
+    const SAVE = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z" fill="none" stroke="#FFE39A" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 3v6h8V3M8 21v-7h8v7" fill="none" stroke="#FFE39A" stroke-width="2.2" stroke-linejoin="round"/></svg>';
+    $("#hud").innerHTML = '<span class="dface" style="background-image:url(' + artOf(d, "sleep") + ");background-position:" + D[d.id].face + '"></span>' +
+      '<div class="prog"><div class="fill" style="width:' + pct + '%"></div>' + ICON.coinI(22) + '<span class="v" id="bankv">' + T.bank + "<small>/" + d.goal + "</small></span></div>" +
+      '<div class="hearts">' + hs + "</div>" + cat + '<button class="ib" id="saveb" aria-label="Save progress">' + SAVE + '</button><button class="ib" id="menub" aria-label="Menu">' + ICON.menu + "</button>";
+    $("#menub").onclick = openMenu;
+    $("#saveb").onclick = saveNow;
+  }
+  function nightTitle() { $("#nightt").innerHTML = ""; }
+  const nightLbl = () => "Night " + T.night + " of " + X.NIGHT_CAP;
+  const zs = (n) => '<span class="zs" aria-hidden="true">' + "<span>Z</span>".repeat(n) + "</span>";
+  const owned = () => Object.keys(T.powers).map((id) => '<span title="' + X.POWERS[id].name + '">' + ICON.img(X.POWERS[id].art, 38, X.POWERS[id].name) + "<i>" + ROMAN[T.powers[id]] + "</i></span>").join("");
+
+  // ---------- a dragon's door ----------
+  function intro() {
+    stage = "intro"; save();
+    const d = dragon(), dd = D[d.id], o = $("#intro");
+    app.style.setProperty("--dc", dd.col);
+    o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + " " + d.title + '" style="background-image:url(' + artOf(d, "sleep") + ')"></div>' +
+      '<div class="lbl2">Dragon ' + (T.d + 1) + " of 3</div><h2>" + d.name + " " + d.title + '</h2><div class="gl2">Steal ' + d.goal + ICON.coinI(34) + '</div><div class="pls">' + dd.trait.map((t) => '<span class="pl">' + t + "</span>").join("") + "</div><p>" + dd.line + '</p></div><div class="bot"><button class="btn p w" id="enter">Enter the lair</button></div>';
+    ov("intro", true); SFX.play("unlock");
+    $("#enter").onclick = () => { SFX.play("creep"); ov("intro", false); buildScene(); toDusk(); };
+  }
+
+  // ---------- dusk ----------
+  async function toDusk() {
+    if (T.status === "dusk") {
+      if (REAL) { try { await remote("dusk"); } catch (e) { return; } }
+      else { X.dusk(T); PS().nl.push([T.d, T.N.si, 0, 0, 0]); }
+    }
+    stage = "dusk"; save(); duskPanel();
+  }
+  function duskPanel() {
+    clearCallouts(); app.classList.remove("titleon");
+    const N = T.N, d = dragon(), dd = D[d.id];
+    scene(LOOKS[F.face(T)]); hud(); nightTitle();
+    let mem = "";
+    if (d.flavour === "memory" && N.dn > 1) mem = '<div class="mem">' + ICON.img("perk-step", 20, "") + (T.log.length && T.log[T.log.length - 1].type === "woke" ? "You woke him last night. He barely sleeps." : N.si <= 0 ? "Last night was quiet. He sleeps deep." : N.si === 1 ? "Last night was a little loud." : "Last night was loud. He sleeps lightly.") + "</div>";
+    if (d.flavour === "memory" && N.dn === 1) mem = '<div class="mem">He hasn\'t heard you yet.</div>';
+    $("#panel").innerHTML = '<div class="glass dusk"><div class="nl">' + nightLbl() + '</div><div class="sl">' + zs(4 - N.si) + "<b>" + X.SLEEP[N.si].name + "</b></div><div class=\"say\">" + dd.sleep[N.si] + "</div>" + mem + (Object.keys(T.powers).length ? '<div class="owned">' + owned() + "</div>" : "") + '</div><div class="btns"><button class="btn p w" id="go">Sneak in</button></div>';
+    sizePanel();
+    $("#go").onclick = () => { SFX.init(); SFX.play("creep"); stage = "night"; save(); controls(); };
+  }
+
+  // ---------- the hands ----------
+  const WAVES = { small: 1, big: 2, gem: 3 };
+  const w3 = (n) => '<span class="w3" aria-label="' + ["", "a little noise", "more noise", "a lot of noise"][n] + '">' + [5, 8, 12].map((h, i) => '<i style="height:' + h + 'px" class="' + (i < n ? "" : "off") + '"></i>').join("") + "</span>";
+  function controls() {
+    nightTitle();
+    const hum = X.lvl(T, "lullaby") ? '<button class="btn q humb" id="humb"></button>' : "";
+    $("#panel").innerHTML = '<div class="tell" id="tell"></div>' +
+      '<div class="glass strip"><span class="sk" id="sackt"><img id="bigsack" src="art/sack-nearly-empty.webp" alt="sack" draggable="false"><b id="sackn">0</b></span>' +
+      '<span class="nt"><small>' + nightLbl() + " · " + X.SLEEP[T.N.si].name + '</small><b id="tn"></b></span><span class="gemsl" id="gemsl"></span></div>' +
+      '<div class="btns g3"><button class="btn p" id="m-small"></button><button class="btn p" id="m-big"></button><button class="btn p gem" id="m-gem"></button></div>' +
+      '<div class="btns g2">' + hum + '<button class="btn s" id="bankb"></button></div>';
+    ["small", "big", "gem"].forEach((m) => ($("#m-" + m).onclick = () => doMove(m)));
+    $("#bankb").onclick = doBank;
+    if (hum) $("#humb").onclick = doHum;
+    tell(); refresh(); sizePanel();
+  }
+  function tell(extra) {
+    const el = $("#tell"); if (!el || !T.N) return;
+    const f = F.face(T), line = pick1(DD().tells[f]);
+    el.innerHTML = F.flare(T) ? "The eclipse flares!" : line;
+    el.classList.toggle("flash", F.flare(T));
+    if (extra) el.innerHTML = extra;
+  }
+  function refresh() {
+    if (!T || !T.N || !$("#sackn")) return;
+    const N = T.N;
+    $("#sackn").textContent = N.sack;
+    const v = N.sack / dragon().mult, src = "art/" + (v >= 120 ? "sack-bulging" : v >= 40 ? "sack-half-full" : "sack-nearly-empty") + ".webp", im = $("#bigsack"); if (!im.src.endsWith(src)) im.src = src;
+    $("#tn").textContent = N.moves ? N.moves + (N.moves === 1 ? " grab tonight" : " grabs tonight") : "No grabs yet";
+    const ga = X.gemsAllowed(T); let g = ""; for (let i = 0; i < ga; i++) g += ICON.img("t-ruby", 24, "", i < N.gems ? "used" : "");
+    $("#gemsl").innerHTML = g;
+    const lbl = { small: ICON.coinI(22) + "Small", big: ICON.stack(24) + "Big", gem: ICON.treasure("ruby", 24) + "Gem" };
+    ["small", "big", "gem"].forEach((m) => {
+      const el = $("#m-" + m), can = X.canMove(T, m), ting = F.tingle(T, m);
+      el.innerHTML = '<span class="gl">' + lbl[m] + '</span><span class="gb">+' + X.goldFor(T, m) + w3(WAVES[m]) + "</span>" + (ting ? ICON.img("perk-touch", 22, "Your fingers tingle", "tg") : "");
+      el.classList.toggle("tingle", ting);
+      el.disabled = busy || !can;
+    });
+    if ($("#humb")) { const left = X.humsAllowed(T) - N.hums; $("#humb").innerHTML = '<span class="gl">' + ICON.img("perk-lullaby", 24, "") + "Hum</span><span class=\"gb\">" + (left > 0 ? left + " left" : "used") + "</span>"; $("#humb").disabled = busy || left <= 0; }
+    $("#bankb").innerHTML = '<span class="gl">' + ICON.sackI(28) + "Bank</span>" + (N.sack ? '<span class="gb">+' + N.sack + "</span>" : "");
+    $("#bankb").disabled = busy || N.moves === 0;
+  }
+
+  // ---------- a move ----------
+  async function doMove(m) {
+    if (busy || !T || !X.canMove(T, m)) return;
+    busy = true; refresh(); reach(true); SFX.play("creep");
+    let ev;
+    if (REAL) { try { ev = await remote("grab", { m }); } catch (e) { busy = false; reach(false); refresh(); return; } }
+    else {
+      ev = X.act(T, m); const ps = PS(), nt = psNight(); ps.grabs++; if (nt) nt[2]++;
+      if (ev.near) { ps.near++; if (nt) nt[4]++; }
+      if (ev.woke) { ps.wakes++; if (nt) nt[3] = -1; }
+      save();
+    }
+    // the beat follows the face you see, never the dragon's hidden number
+    const k = F.face(T) / 3;
+    await wait(420);
+    if (ev.woke) return doom(ev);
+    if (ev.near) await scare(ev);
+    reach(false);
+    setMood(LOOKS[F.face(T)]); flare();
+    SFX.play("beat", k); if (k > 0.6) setTimeout(() => SFX.play("beat", k), 420);
+    if (m === "gem") { callout("A gem!", "+" + ev.gold, "#FF8E9A"); SFX.play("jackpot"); }
+    SFX.play("coin", Math.ceil(ev.gold / (5 * dragon().mult)) + 1);
+    flyCoins(ev.gold / dragon().mult, $("#bigsack"));
+    setTimeout(() => { if (!$("#sackn")) return; refresh(); bump($("#sackn")); bump($("#bigsack")); pop("+" + ev.gold, $("#sackt")); }, 480);
+    await wait(560);
+    tell(); busy = false; refresh();
+  }
+  // a near miss: he jerks half awake (no breath, no burn), the lair shudders and goes dark, then he settles
+  async function scare(ev) {
+    reach(false);
+    $("#panel").classList.add("off");
+    showMood("growl", true); $("#imgbox").classList.add("rise"); shake(); SFX.play("grumble"); SFX.play("beat", 1); vib([90, 40, 160]);
+    $("#scene").classList.add("dim");
+    await wait(450); SFX.play("beat", 1);
+    await wait(900);
+    $("#imgbox").classList.remove("rise"); $("#scene").classList.remove("dim"); showMood(LOOKS[F.face(T)], false, true);
+    $("#panel").classList.remove("off");
+    callout("Near miss!", ev.cat ? "Cat's Luck saved you" + (ev.dropped ? ". Your sack is gone." : ".") : "He's asleep again. Breathe.", "#FFE39A");
+    if (ev.cat) hud();
+    await wait(1100);
+  }
+  // he wakes: the slow, terrible version
+  async function doom(ev) {
+    const d = dragon(), dd = D[d.id], me = $("#me");
+    $("#panel").classList.add("off"); reach(false);
+    if (mood !== "growl") { showMood("growl"); jolt(); SFX.play("grumble"); await wait(450); }
+    $("#imgbox").classList.add("rise"); showMood("awake", false, true); flash(1100); shake(); SFX.play("roar"); vib([150, 60, 250]);
+    await wait(500);
+    if (me) me.classList.add(dd.doom);
+    particles(dd.doom, 26);
+    await wait(1400); particles(dd.doom, 14); SFX.play("lose");
+    await wait(1100);
+    $("#imgbox").classList.remove("rise");
+    let hs = ""; for (let i = 0; i < X.maxHearts(T); i++) hs += ICON.heart(i < T.hearts, 30);
+    $("#panel").innerHTML = '<div class="glass dawnc"><div class="big bad">' + d.name + " " + dd.verb + '!</div><div class="sub">' + dd.caught + '</div><div class="loss2"><span>' + ICON.sackI(34) + "−" + ev.lost + (ev.kept ? " · kept " + ev.kept : "") + "</span><span>" + hs + '</span></div></div><div class="btns"><button class="btn r w" id="run">Run</button></div>';
+    $("#panel").classList.remove("off"); hud(); sizePanel();
+    busy = false;
+    $("#run").onclick = () => { SFX.play("whoosh"); afterNight({ woke: true, d: T.d, ev }); };
+  }
+  async function doHum() {
+    if (busy || !T || !T.N) return;
+    if (REAL) { busy = true; try { await remote("hum"); } catch (e) { busy = false; return; } }
+    else { if (!X.hum(T)) return; PS().hums++; }
+    busy = true; refresh(); save(); SFX.play("hum");
+    const st = app.getBoundingClientRect(), r = $("#me") ? $("#me").getBoundingClientRect() : $("#scene").getBoundingClientRect();
+    for (let i = 0; i < 4; i++) { const n = document.createElement("div"); n.className = "note"; n.textContent = pick1(["♪", "♫"]); n.style.left = r.left - st.left + r.width * 0.6 + i * 14 + "px"; n.style.top = r.top - st.top + "px"; n.style.setProperty("--dx", 20 + i * 12 + "px"); n.style.animationDelay = i * 0.18 + "s"; app.appendChild(n); setTimeout(() => n.remove(), 2200); }
+    await wait(700);
+    showMood(LOOKS[F.face(T)], false, true); flare();
+    tell(pick1(["He sighs and settles.", "A deep, slow breath. He sinks back down.", "The lullaby works. He's calmer."]));
+    await wait(500); busy = false; refresh();
+  }
+  async function doBank() {
+    if (busy || !T || !T.N || T.N.moves === 0) return;
+    const d0 = T.d, gold = T.N.sack;
+    if (REAL) { busy = true; try { await remote("bank"); } catch (e) { busy = false; return; } busy = false; }
+    else { X.bank(T); const nt = psNight(); if (nt) nt[3] = gold; }
+    SFX.play("bank"); vib(30); reach(false);
+    flyCoins(gold / X.DRAGONS[d0].mult, $("#bankv") || $("#hud"));
+    afterNight({ bank: gold, d: d0 });
+  }
+
+  // ---------- dawn ----------
+  async function afterNight(r) {
+    busy = true; clearCallouts(); save();
+    await wait(r.bank != null ? 500 : 50);
+    busy = false;
+    if (T.status === "dead") return finale();
+    if (T.status === "won") return robbed(r.d, true);
+    if (T.status === "picking") return robbed(r.d);
+    if (T.result) return finale();
+    const d = dragon(), pct = Math.min(100, (T.bank / d.goal) * 100);
+    scene(r.woke ? "awake" : LOOKS[0], r.woke ? { none: true } : {}); hud();
+    const left = X.NIGHT_CAP - T.night;
+    $("#panel").innerHTML = '<div class="glass dawnc"><div class="nl">Dawn · after night ' + T.night + "</div>" + (r.woke ? '<div class="big bad">You got out alive</div><div class="sub">' + T.hearts + (T.hearts === 1 ? " heart" : " hearts") + " left. Your bank is safe.</div>" : '<div class="big">+' + r.bank + ' banked</div><div class="sub">Safe forever.</div>') +
+      '<div class="goal"><i style="width:' + pct + '%"></i></div><div class="gn">' + d.name + ": " + T.bank + " / " + d.goal + (left <= 5 ? " · " + left + " nights left in all" : "") + '</div></div><div class="btns"><button class="btn p w" id="next">Night ' + (T.night + 1) + "</button></div>";
+    sizePanel(); stage = "dawn"; save();
+    $("#next").onclick = () => { SFX.play("tap"); toDusk(); };
+  }
+  // a dragon is robbed: the empty lair, then a reward
+  function robbed(d0, last) {
+    const d = X.DRAGONS[d0], dd = D[d.id], o = $("#robbed");
+    app.style.setProperty("--dc", dd.col);
+    o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + "'s empty lair\" style=\"background-image:url(" + artOf(d, "empty") + ')"></div><div class="lbl2">Dragon ' + (d0 + 1) + ' of 3</div><h2>' + d.name + ' is robbed!</h2><div class="gl2">' + T.nights[d0] + (T.nights[d0] === 1 ? " night" : " nights") + "</div><p>" +
+      (last ? "All three hoards. " + T.night + " nights in all." : "Next: " + X.DRAGONS[d0 + 1].name + " " + X.DRAGONS[d0 + 1].title + ", " + X.DRAGONS[d0 + 1].goal + " gold. Heal, or take a power.") + '</p></div><div class="bot"><button class="btn p w" id="rnext">' + (last ? "See the table" : "Choose") + "</button></div>";
+    FULL.forEach((id) => ov(id, false)); ov("robbed", true); SFX.play("win");
+    stage = last ? "end" : "pick"; save();
+    $("#rnext").onclick = () => { ov("robbed", false); if (last) finale(); else pickScreen(); };
+  }
+
+  // ---------- powers ----------
+  function pickScreen() {
+    stage = "pick"; save();
+    const first = T.picks === 0, o = $("#pick"), ids = F.offers(T);
+    let sel = null;
+    const card = (id) => {
+      if (id === "heal") return '<button class="bigc heal" data-id="heal">' + ICON.heart(true, 110) + '<span class="bt"><b>Heal</b><span>Get 1 heart back.</span></span><i class="tagx">' + T.hearts + " of " + X.maxHearts(T) + " hearts</i></button>";
+      const P = X.POWERS[id], L = X.lvl(T, id);
+      return '<button class="bigc" data-id="' + id + '">' + ICON.img(P.art, 124, P.name) + "<span class=\"bt\"><b>" + P.name + "</b><span>" + P.lv[L] + "</span></span></button>";
+    };
+    const cards = (!first && X.canPick(T, "heal") ? ["heal"] : []).concat(ids);
+    o.innerHTML = '<div class="head"><div class="lbl">' + (first ? "Before Ignis" : "Before " + dragon().name) + '</div><div class="t">' + (first ? "Pick a power" : "Pick one") + '</div></div><div class="bigcs">' + cards.map(card).join("") +
+      '</div><div class="bot"><button class="btn p w" id="ptake" disabled>Pick one</button></div>';
+    ov("pick", true);
+    o.querySelectorAll(".bigc").forEach((b) => (b.onclick = () => {
+      SFX.play("tap"); sel = b.dataset.id;
+      o.querySelectorAll(".bigc").forEach((c) => c.classList.toggle("sel", c === b));
+      $("#ptake").disabled = false; $("#ptake").textContent = sel === "heal" ? "Heal" : "Take " + X.POWERS[sel].name;
+    }));
+    $("#ptake").onclick = async () => {
+      if (!sel || busy) return;
+      if (REAL) { busy = true; try { await remote("pick", { id: sel }); } catch (e) { busy = false; return; } busy = false; }
+      else if (!X.takePick(T, sel)) return;
+      SFX.play(sel === "heal" ? "bank" : "perk"); ov("pick", false); intro();
+    };
+  }
+
+  // ---------- the table ----------
+  function finale() {
+    if (REAL) return realEnd();
+    store.del(KEY.save); stage = "end"; busy = false;
+    FULL.forEach((id) => ov(id, false)); clearCallouts();
+    const all = [Object.assign(T, { sprite: YOU, me: true })].concat(RIVALS.map((r) => Object.assign(X.playBot(r.name, r.style), { sprite: r.i })));
+    const ranked = X.rank(all), n = ranked.length, myRank = ranked.indexOf(T);
+    const isOut = myRank >= n - X.OUT;
+    const ps = PS(), R = T.result;
+    report({ e: "done", g: { done: !!R.done, why: R.why || null, nights: R.nights, hearts: T.hearts, total: R.total, dragons: R.dragons, place: myRank + 1, grabs: ps.grabs, near: ps.near, wakes: ps.wakes, hums: ps.hums, powers: Object.keys(T.powers), perDragon: T.nights, log: ps.nl } });
+    const res = (P) => P.result.done ? { a: P.result.nights + " nights", b: "All 3 · " + P.result.hearts + (P.result.hearts === 1 ? " heart" : " hearts") + " left" } :
+      { a: P.result.total + " gold", b: (P.result.why === "cap" ? "Out of nights at " : "Burned at ") + X.DRAGONS[P.result.dragons].name };
+    const face = (i) => '<span class="face" style="width:40px;height:40px">' + THIEF.sprite(i).replace('class="sprite"', 'class="sprite" style="width:66px;height:113px;margin:-12px 0 0 -13px"') + "</span>";
+    const rows = ranked.map((P, k) => {
+      const r = res(P), out = k >= n - X.OUT;
+      const pz = k < 3 ? '<span class="pz">+' + X.PRIZES[k] + ICON.coinI(20) + "</span>" : out ? '<span class="pz out">OUT</span>' : '<span class="pz"></span>';
+      return '<div class="rrow2' + (P.me ? " me" : "") + (out ? " out" : "") + '"><span class="rk">' + (k + 1) + "</span>" + face(P.sprite) + "<b>" + (P.me ? "You" : P.name) + '</b><span class="rs">' + r.a + "<small>" + r.b + "</small></span>" + pz + "</div>";
+    }).join("");
+    const big = isOut ? "You're out" : myRank < 3 ? ord(myRank + 1) + " place" : "You survive";
+    const sub = isOut ? "The last two thieves are eliminated." : myRank < 3 ? "+" + X.PRIZES[myRank] + " Dark Post coins" : "Not in the prizes, but still in the game.";
+    const o = $("#end");
+    o.innerHTML = '<div class="verdict"><div class="lbl2">' + (T.result.done ? "All three dragons robbed" : T.result.why === "cap" ? "Out of nights" : "Burned out") + '</div><div class="big' + (isOut ? " bad" : "") + '">' + big + '</div><div class="sub">' + sub + '</div></div><div class="ranks">' + rows + '</div><div class="bot"><div class="btns"><button class="btn q" id="totitle" style="flex:.6">Title</button><button class="btn p" id="again">Rob them again</button></div></div>';
+    ov("end", true); SFX.play(isOut ? "lose" : "win");
+    $("#again").onclick = () => { ov("end", false); start(); };
+    $("#totitle").onclick = () => { ov("end", false); T = null; toTitle(); };
+    const back = document.createElement("a"); back.href = "/"; back.className = "homelink"; back.textContent = "Back to Dark Post"; o.querySelector(".bot").appendChild(back);
+  }
+
+  // ---------- save progress ----------
+  function toast(text) {
+    document.querySelectorAll(".toast").forEach((t) => t.remove());
+    const t = document.createElement("div"); t.className = "toast"; t.textContent = text; app.appendChild(t);
+    setTimeout(() => t.classList.add("on"), 10); setTimeout(() => { t.classList.remove("on"); setTimeout(() => t.remove(), 400); }, 2200);
+  }
+  function saveNow() { if (!T || T.result) return; save(); SFX.play("tap"); toast(REAL ? "Saved. Every move is kept on the game server." : "Progress saved on this phone"); }
+
+  // ---------- menu and rules ----------
+  function openMenu() {
+    const o = $("#menu");
+    o.innerHTML = '<h3>Menu</h3><div class="mrow2"><button class="btn p w" id="msave">Save and exit</button></div><div class="mrow2"><button class="btn s w" id="mhow">How to play</button></div>' +
+      '<div class="mrow2"><button class="btn s w" id="msnd">Sound ' + (SFX.on ? "on" : "off") + "</button></div>" +
+      '<div class="mrow2"><button class="btn r w" id="mquit">Abandon the heist</button></div><div class="mrow2"><button class="btn q w" id="mclose">Back to the lair</button></div>';
+    ov("menu", true);
+    $("#msave").onclick = () => { save(); ov("menu", false); toTitle(); toast("Progress saved. Continue any time."); };
+    $("#mhow").onclick = () => { ov("menu", false); howTo(); };
+    $("#msnd").onclick = () => { SFX.toggle(); $("#msnd").textContent = "Sound " + (SFX.on ? "on" : "off"); };
+    $("#mquit").onclick = () => { store.del(KEY.save); ov("menu", false); T = null; toTitle(); };
+    if (REAL) $("#mquit").parentNode.remove();
+    $("#mclose").onclick = () => ov("menu", false);
+  }
+  const PAGES = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16];
+  function howTo(then) {
+    const o = $("#how");
+    o.innerHTML = '<div class="rail" id="rail">' + PAGES.map((n) => '<div class="hpage"><img src="art/how-' + String(n).padStart(2, "0") + '.webp" alt="How to play, page ' + n + '" loading="lazy" draggable="false"></div>').join("") +
+      '</div><div class="bot" style="padding-top:8px"><div class="btns"><button class="btn q" id="hskip" style="flex:.6">' + (then ? "Skip" : "Close") + '</button><button class="btn p" id="hnext">Next</button></div></div>';
+    ov("how", true);
+    const rail = $("#rail"); let i = 0;
+    const mark = () => { i = Math.round(rail.scrollLeft / rail.clientWidth); $("#hnext").textContent = i === PAGES.length - 1 ? (then ? "Let's go" : "Got it") : "Next · " + (i + 1) + "/" + PAGES.length; };
+    rail.onscroll = mark; mark();
+    const done = () => { store.set(KEY.how, 1); ov("how", false); o.innerHTML = ""; if (then) then(); };
+    $("#hnext").onclick = () => { SFX.play("tap"); if (i >= PAGES.length - 1) return done(); rail.scrollTo({ left: (i + 1) * rail.clientWidth, behavior: "smooth" }); };
+    $("#hskip").onclick = () => { SFX.play("tap"); done(); };
+  }
+
+  // ---------- title ----------
+  function toTitle() {
+    REAL = false; VIEW = null; app.classList.remove("realoffer");
+    FULL.forEach((id) => ov(id, false)); clearCallouts();
+    app.classList.add("titleon");
+    const sv = store.get(KEY.save), ok = sv && sv.T && !sv.T.result;
+    T = ok ? sv.T : X.newThief("You");
+    PANEL = 150; buildScene(); scene("sleep", { none: true });
+    const where = ok ? (sv.T.night ? X.DRAGONS[sv.T.d].name + " · night " + sv.T.night : "your first power") : "";
+    const o = $("#title");
+    o.innerHTML = '<div class="logo"><h1>Dragon<br>Hoard</h1><div class="tag" style="border:0;padding:0;display:block;color:var(--vel);font:600 19px var(--fb)">Three dragons. Three hoards.</div><div class="pracchip">Practice vs 5 bots · nothing counts</div></div><div class="bot">' +
+      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : "Begin") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
+    ov("title", true);
+    $("#startb").onclick = () => { SFX.init(); if (ok) { T = sv.T; stage = sv.stage; resume(); } else if (!store.get(KEY.how)) { ov("title", false); howTo(() => start()); } else start(); };
+    if (ok) $("#fresh").onclick = () => { SFX.init(); store.del(KEY.save); start(); };
+    $("#howb").onclick = () => { SFX.init(); howTo(); };
+    if (!ok) T = null;
+    if (Q.get("practice") !== "1") realOffer();
+  }
+  // the real run: offered on the title when the game server has one for this player
+  async function realOffer() {
+    let v = null;
+    try { v = await api("GET", "/api/hoard"); } catch (e) { return; }
+    if (!v || v.status === "none" || !v.playing || !$("#title").classList.contains("on")) return;
+    const me = v.me, bot = $("#title .bot");
+    const box = document.createElement("div"); box.className = "realbox";
+    let label = "", sub = "";
+    if (v.status === "setup") { sub = "Game 6 begins soon. Practise against the bots until the GameMaster starts it."; }
+    else if (v.status === "done") { label = "See the results"; sub = "Dragon Hoard is over."; }
+    else if (me && me.result) { label = "Your run"; sub = "Your heist is over. The table is revealed when the GameMaster counts."; }
+    else { label = me && me.night ? "Continue your real heist · night " + me.night : "Play your real heist"; sub = "This one counts. One run, no restarts."; }
+    box.innerHTML = (label ? '<button class="btn p w" id="realb">' + label + "</button>" : "") + '<div class="realsub">' + sub + "</div>";
+    bot.insertBefore(box, bot.firstChild);
+    app.classList.add("realoffer"); fit();
+    const sb = $("#startb"); if (label && sb) { sb.classList.remove("p"); sb.classList.add("s"); sb.textContent = sb.textContent.replace("Begin", "Practice vs bots").replace("Continue · ", "Practice · "); }
+    if (label) $("#realb").onclick = () => { SFX.init(); startReal(v); };
+  }
+  function startReal(v) {
+    REAL = true; useView(v); stage = "";
+    app.classList.remove("titleon"); FULL.forEach((id) => ov(id, false)); busy = false;
+    if (T.result || v.status === "done") return realEnd();
+    if (T.status === "picking") return pickScreen();
+    if (T.status === "dusk") return T.nights[T.d] === 0 ? intro() : (buildScene(), toDusk());
+    buildScene();
+    if (T.N && T.N.moves === 0) return duskPanel();
+    scene(LOOKS[F.face(T)]); hud(); controls();
+  }
+  // the end of the real run: what this player did, and the table once the GameMaster has counted
+  function realEnd() {
+    stage = "end"; busy = false;
+    FULL.forEach((id) => ov(id, false)); clearCallouts();
+    const R = T.result, o = $("#end"), end = VIEW && VIEW.status === "done" && VIEW.end;
+    const mine = R ? (R.done ? R.nights + " nights · " + R.hearts + (R.hearts === 1 ? " heart" : " hearts") + " left" : R.total + " gold · " + (R.why === "cap" ? "out of nights at " : "burned at ") + X.DRAGONS[R.dragons].name) : "";
+    let rows = "", big = R ? (R.done ? "All three robbed" : "Burned out") : "Dragon Hoard", sub = mine, bad = R && !R.done;
+    if (end) {
+      const face = (n) => { const look = VIEW.faces && VIEW.faces[n]; if (look) THIEF.mine(100 + n, look); return '<span class="face" style="width:40px;height:40px">' + THIEF.sprite(look ? 100 + n : n % 6).replace('class="sprite"', 'class="sprite" style="width:66px;height:113px;margin:-12px 0 0 -13px"') + "</span>"; };
+      rows = end.rank.map((r) => '<div class="rrow2' + (r.n === VIEW.n ? " me" : "") + (r.out ? " out" : "") + '"><span class="rk">' + r.place + "</span>" + face(r.n) + "<b>" + (r.n === VIEW.n ? "You" : "P" + r.n) + '</b><span class="rs">' + (r.done ? r.nights + " nights<small>All 3 · " + r.hearts + " hearts left</small>" : r.total + " gold<small>" + (r.why === "never" ? "Did not play" : "Did not finish") + "</small>") + "</span>" + (r.keep ? '<span class="pz">+' + r.keep + ICON.coinI(20) + "</span>" : r.out ? '<span class="pz out">OUT</span>' : '<span class="pz"></span>') + "</div>").join("");
+      const me = end.rank.find((r) => r.n === VIEW.n);
+      if (me) { big = me.out ? "You're out" : me.keep ? ord(me.place) + " place" : "You survive"; sub = me.keep ? "+" + me.keep + " Dark Post coins" : me.out ? "The last two thieves are eliminated." : mine; bad = !!me.out; }
+    } else rows = '<div class="realsub" style="padding:10px 20px">The table is revealed when every thief has finished and the GameMaster counts.</div>';
+    o.innerHTML = '<div class="verdict"><div class="lbl2">Dragon Hoard · the real run</div><div class="big' + (bad ? " bad" : "") + '">' + big + '</div><div class="sub">' + sub + '</div></div><div class="ranks">' + rows + '</div><div class="bot"><div class="btns"><button class="btn p" id="totitle">Title</button></div><a class="homelink" href="/">Back to Dark Post</a></div>';
+    ov("end", true); SFX.play(bad ? "lose" : "win");
+    $("#totitle").onclick = () => { ov("end", false); T = null; toTitle(); };
+  }
+  function start() { REAL = false; app.classList.remove("titleon"); FULL.forEach((id) => ov(id, false)); T = X.newThief("You"); PS(); report({ e: "start" }); pickScreen(); }
+  function resume() {
+    app.classList.remove("titleon"); FULL.forEach((id) => ov(id, false)); busy = false;
+    if (T.result) return finale();
+    if (T.status === "picking") return pickScreen();
+    if (T.status === "dusk") return T.nights[T.d] === 0 || stage === "intro" ? intro() : (buildScene(), toDusk());
+    buildScene();
+    if (T.N && T.N.moves === 0) return duskPanel();
+    scene(LOOKS[F.face(T)]); hud(); controls();
+  }
+
+  setInterval(() => {
+    if (!T || !T.N || T.N.ended || busy || stage !== "night" || document.hidden) return;
+    if (mood === "sleep") SFX.play("snore"); else if (mood === "stir") SFX.play("breath", 0.4); else if (mood !== "awake") SFX.play("grumble");
+  }, 5200);
+  document.addEventListener("pointerdown", () => SFX.init(), { once: true });
+  window.__dh = { X, get T() { return T; }, move: (m) => doMove(m), bank: () => doBank(), hum: () => doHum(), start, toTitle, howTo, fit, pickScreen, finale, get busy() { return busy; } };
+  toTitle();
+})();

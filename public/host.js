@@ -605,6 +605,7 @@
       if (g3on) g3Load();
       g4Load();
       g5Load();
+      g6Load();
       drawNight1(a.night); gmInit(); drawActive(a.active, a.ghosts); drawReviews(a.reviews); drawNominations(a.nominations); drawTreasury(a.treasury); drawGame2(a); drawGhosts(a.ghosts); drawClockTower(a.clock);
       if (was !== g1done && !g1done) draw(); // the strip at the top goes back to the invitations
     }).catch(function () {});
@@ -1413,6 +1414,165 @@
       if (!window.confirm("Take Blackout back? Every square typed in is lost, and every coin spent in its shop goes back.")) return;
       return g5Do({ do: "reset" }, "Taken back.");
     }
+  }
+  // ----- Game 6: Dragon Hoard. Every player's real run grab by grab, with the dragon's true chance of waking at every
+  // grab (players never see it), the face he showed, near misses and wake-ups; what the count would do; every practice
+  // game each player has played against the bots; and a log of every pick, night, bank and wake. -----
+  var g6Last = null, g6Timer = null, g6Busy = false;
+  var g6UI = { tab: null, sel: null, log: "all", prac: null };
+  var G6M = { small: ["S", "Small grab"], big: ["B", "Big grab"], gem: ["G", "Gem"], hum: ["♪", "Hum"] };
+  var G6FACE = ["Asleep", "Stirring", "Restless", "Growling"];
+  function g6Load() {
+    if (g6Busy) return;
+    g6Busy = true;
+    return api("GET", "/api/host/hoard").then(function (v) { g6Busy = false; drawG6(v); }).catch(function () { g6Busy = false; });
+  }
+  function g6Do(body, done) {
+    return api("POST", "/api/host/hoard", body).then(function (r) { if (done) toast(done); if (r && r.view) drawG6(r.view, true); }).catch(function (err) { toast(err.message); });
+  }
+  function g6Who(n) { return n === 0 ? "You (GM)" : n === "T" ? "Tester" : "P" + n; }
+  function g6Pct(x) { return x == null ? "–" : (Math.round(x * 10) / 10) + "%"; }
+  // where a run stands, in a few words
+  function g6Where(v, T) {
+    if (!T) return "Not started";
+    if (T.result) return T.result.done ? "Robbed all 3 · " + T.result.nights + " nights" : (T.result.why === "cap" ? "Out of nights" : "Burned out") + " at " + v.dragons[T.result.dragons].name;
+    if (T.status === "picking") return T.night ? "Choosing, before " + v.dragons[T.d].name : "Choosing a first power";
+    return v.dragons[T.d].name + " · night " + T.night + (T.status === "night" ? " (inside)" : "");
+  }
+  function g6Powers(v, T) { var ks = T ? Object.keys(T.powers || {}) : []; return ks.length ? ks.map(function (k) { return esc(v.powers[k] || k); }).join(", ") : "none"; }
+  function g6Stats(v) {
+    var P = v.players || [], started = 0, done = 0, burned = 0, cap = 0, going = 0, near = 0, wakes = 0, grabs = 0, nights = [];
+    P.forEach(function (p) {
+      var T = p.T, s = p.stats || {};
+      if (T && T.night) started++;
+      if (T && T.result) { if (T.result.done) { done++; nights.push(T.result.nights); } else if (T.result.why === "cap") cap++; else burned++; } else if (T && T.night) going++;
+      near += s.near || 0; wakes += s.wakes || 0; grabs += s.grabs || 0;
+    });
+    nights.sort(function (a, b) { return a - b; });
+    var cell = function (b, s) { return "<div><b>" + b + "</b><small>" + s + "</small></div>"; };
+    return '<div class="g5-stats">' + cell(started + "/" + P.length, "have started") + cell(going, "still going") + cell(done, "robbed all three" + (nights.length ? " · fastest " + nights[0] + " nights" : "")) +
+      cell(burned + cap, "burned out" + (cap ? " (" + cap + " out of nights)" : "")) + cell(grabs, "grabs · " + wakes + " wake-ups · " + near + " near misses") + "</div>";
+  }
+  // one row a night: the sleep he started in, every grab with his true chance after it, how the night ended
+  function g6Nights(v, hist) {
+    if (!hist || !hist.length) return '<p class="g3-small">No nights yet.</p>';
+    return '<div class="g3-prwrap"><table class="g3-t g4-t g6-nights"><thead><tr><th>Night</th><th>Dragon</th><th>Sleep</th><th>Start</th><th>Grabs: his true chance of waking on each (face shown after)</th><th>End</th></tr></thead><tbody>' + hist.slice().reverse().map(function (h) {
+      var ev = (h.ev || []).map(function (e) {
+        var k = G6M[e.m] || [e.m, e.m], cls = e.woke ? "woke" : e.cat ? "cat" : e.near ? "near" : e.m === "hum" ? "hum" : "";
+        var tip = k[1] + ": " + g6Pct(e.from) + " → " + g6Pct(e.to) + " · face " + (G6FACE[e.face] || "?") + (e.flare ? " · eclipse glowing" : "") + (e.gold ? " · +" + e.gold : "") + (e.near ? " · NEAR MISS" : "") + (e.cat ? " (Cat's Luck)" : "") + (e.woke ? " · WOKE, lost " + e.lost : "");
+        return '<span class="g6-g ' + cls + '" title="' + esc(tip) + '"><b>' + k[0] + "</b>" + g6Pct(e.to) + "<i>" + (G6FACE[e.face] || "").slice(0, 2) + (e.flare ? "✦" : "") + "</i></span>";
+      }).join("");
+      var end = !h.end ? '<span class="g3-small">inside now</span>' : h.end.type === "bank" ? "<b>+" + h.end.gold + "</b> banked" + (h.end.beat ? ' <span class="g6-beat">ROBBED</span>' : "") : '<b class="g6-bad">WOKE</b> −' + (h.end.lost || 0) + (h.end.kept ? " (kept " + h.end.kept + ")" : "");
+      return "<tr><td>" + h.night + "</td><td>" + esc(v.dragons[h.d].name) + " " + h.dn + "</td><td>" + esc(v.sleep[h.si] || "") + "</td><td>" + g6Pct(h.base) + '</td><td class="g4-l"><div class="g6-gs">' + (ev || '<span class="g3-small">no grabs</span>') + '</div></td><td class="g4-l">' + end + "</td></tr>";
+    }).join("") + '</tbody></table></div><p class="g3-small">S small, B big, G gem, ♪ hum. Each grab shows his true chance of waking on that grab (players never see it), and the first letters of the face he showed after it (Vesperax can show a calmer face; ✦ is the eclipse glowing). Gold: near miss, red: woke, purple: Cat\'s Luck. Hover a grab for everything.</p>';
+  }
+  function g6Player(v, p, label) {
+    var T = p.T, s = p.stats || {};
+    if (!T) return "<h3>" + esc(label) + '</h3><p class="g3-small">Has not opened Dragon Hoard yet.</p>';
+    var N = T.N, d = v.dragons[Math.min(T.d, 2)], facts = [
+      ["Where", esc(g6Where(v, T))],
+      ["Bank", T.result && T.result.done ? "all three robbed" : T.bank + " of " + d.goal + " on " + esc(d.name)],
+      ["Gold in all", T.total],
+      ["Hearts", T.hearts + (T.powers && T.powers.shield ? " (max " + (3 + T.powers.shield) + ")" : "") + (T.catLeft ? " · Cat's Luck saves left: " + T.catLeft : "")],
+      ["Nights", T.night + " of " + v.nightCap + " · " + v.dragons.map(function (x, i) { return esc(x.name) + " " + (T.nights[i] || 0); }).join(", ")],
+      ["Powers", g6Powers(v, T)],
+      ["Grabs", (s.grabs || 0) + " (" + (s.small || 0) + " small, " + (s.big || 0) + " big, " + (s.gem || 0) + " gems) · " + (s.hums || 0) + " hums"],
+      ["Scares", (s.near || 0) + " near misses · " + (s.wakes || 0) + " wake-ups" + (s.cats ? " · Cat's Luck used " + s.cats : "")],
+      ["Banked", (s.banks || 0) + (s.banks === 1 ? " time, " : " times, ") + (s.banked || 0) + " gold · lost to wake-ups " + (s.lost || 0)],
+    ];
+    if (p.coins != null) facts.push(["Coins", p.coins]);
+    if (p.at) facts.push(["Last move", esc(htime(p.at))]);
+    var now = "";
+    if (N && !N.ended && T.status === "night") now = '<div class="g5-next g6-now"><p><b>Inside now:</b> ' + esc(d.name) + " night " + N.dn + ", " + esc(v.sleep[N.si]) + ". His true chance of waking on the next grab: <b>" + g6Pct(N.rage) + "</b>. The face he shows: <b>" + G6FACE[T.d === 2 && !(T.powers && T.powers.touch >= 2) ? N.shown : N.rage >= 15 ? 3 : N.rage >= 10 ? 2 : N.rage >= 5 ? 1 : 0] + "</b>. " + N.moves + " grabs, " + N.sack + " in the sack.</p></div>";
+    return "<h3>" + esc(label) + '</h3><dl class="g5-facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl>" + now + "<h4>Every night</h4>" + g6Nights(v, p.hist);
+  }
+  function g6Rank(v, rank, done) {
+    return '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Place</th><th>Player</th><th>Result</th><th>Nights</th><th>Hearts</th><th>Gold</th><th>' + (done ? "Result" : "Would be") + "</th></tr></thead><tbody>" + rank.map(function (r) {
+      return '<tr class="' + (r.keep ? "g4-win" : r.out ? "g4-out" : "") + '"><td>' + r.place + '</td><td class="g4-l"><button type="button" class="link" data-g6="pick" data-n="' + r.n + '">' + esc(hwho(r.n)) + '</button></td><td class="g4-l">' + (r.done ? "Robbed all 3" : r.why === "never" ? "Never played" : r.why === "unfinished" ? "Still going, at " + esc(v.dragons[r.dragons].name) : r.why === "cap" ? "Out of nights" : "Burned out at " + esc(v.dragons[r.dragons].name)) + "</td><td>" + (r.nights || 0) + "</td><td>" + (r.hearts || 0) + "</td><td>" + (r.total || 0) + '</td><td class="g4-l">' + (r.keep ? "Keeps +" + r.keep + (done ? " (paid)" : "") : r.out ? "OUT" : "Safe") + "</td></tr>";
+    }).join("") + '</tbody></table></div><p class="g3-small">Everyone who robbed all three ranks first, by fewest nights, then more hearts left, then more gold. Everyone else ranks after them by gold stolen. A run still going at the count counts as unfinished.</p>';
+  }
+  // practice against the bots: every game each player has reported, newest first
+  function g6PracGame(v, g) {
+    var res = g.done ? "Robbed all 3 · " + g.nights + " nights · " + g.hearts + " hearts" : (g.why === "cap" ? "Out of nights" : "Burned out") + " at " + esc(v.dragons[Math.min(g.dragons || 0, 2)].name) + " · " + (g.total || 0) + " gold";
+    var nl = (g.log || []).map(function (x) { return '<span class="g6-g ' + (x[3] === -1 ? "woke" : x[4] ? "near" : "") + '" title="' + esc(v.dragons[x[0]] ? v.dragons[x[0]].name : "") + ", " + esc(v.sleep[x[1]] || "") + ", " + x[2] + " grabs, " + (x[3] === -1 ? "woke" : "banked " + x[3]) + (x[4] ? ", " + x[4] + " near misses" : "") + '"><b>' + (v.dragons[x[0]] ? v.dragons[x[0]].name[0] : "?") + "</b>" + x[2] + "g " + (x[3] === -1 ? "✕" : "+" + x[3]) + "</span>"; }).join("");
+    return "<tr><td class=\"g4-l\">" + esc(htime(g.at)) + '</td><td class="g4-l">' + res + "</td><td>" + (g.place ? g.place + " of 6" : "–") + "</td><td>" + (g.grabs || 0) + "</td><td>" + (g.near || 0) + "</td><td>" + (g.wakes || 0) + '</td><td class="g4-l">' + (g.powers || []).map(function (k) { return esc(v.powers[k] || k); }).join(", ") + '</td><td class="g4-l">' + (g.perDragon || []).join(" / ") + '</td></tr><tr class="g6-sub"><td colspan="8"><div class="g6-gs">' + (nl || '<span class="g3-small">no nights</span>') + "</div></td></tr>";
+  }
+  function g6Prac(v) {
+    var pr = v.practice || {}, keys = (v.roster || []).map(String).concat(Object.keys(pr).filter(function (k) { return (v.roster || []).map(String).indexOf(k) < 0; }));
+    var rows = keys.map(function (k) {
+      var r = pr[k] || { starts: 0, done: 0, games: [] }, gs = r.games || [], fin = gs.filter(function (g) { return g.done; });
+      var best = fin.length ? fin.slice().sort(function (a, b) { return a.nights - b.nights || b.hearts - a.hearts; })[0] : null;
+      var lab = k === "T" ? "Tester" : hwho(Number(k));
+      return '<tr><td class="g4-l"><button type="button" class="link" data-g6="prac" data-k="' + esc(k) + '">' + esc(lab) + "</button></td><td>" + (r.starts || 0) + "</td><td>" + (r.done || 0) + "</td><td>" + fin.length + "</td><td>" + (best ? best.nights + " nights" : "–") +
+        "</td><td>" + (gs.length ? Math.round(gs.reduce(function (a, g) { return a + (g.near || 0); }, 0) / gs.length * 10) / 10 : "–") + '</td><td class="g4-l">' + (r.at ? esc(htime(r.at)) : "–") + "</td></tr>";
+    }).join("");
+    var sel = g6UI.prac && pr[g6UI.prac], detail = "";
+    if (sel) detail = "<h4>" + esc(g6UI.prac === "T" ? "Tester" : hwho(Number(g6UI.prac))) + " · every practice game, newest first</h4>" + '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>When</th><th>Result</th><th>Place vs bots</th><th>Grabs</th><th>Near misses</th><th>Wake-ups</th><th>Powers</th><th>Nights per dragon</th></tr></thead><tbody>' + (sel.games || []).slice().reverse().map(function (g) { return g6PracGame(v, g); }).join("") + "</tbody></table></div>";
+    return '<div class="g3-prwrap"><table class="g3-t g4-t"><thead><tr><th>Player</th><th>Started</th><th>Finished</th><th>Robbed all 3</th><th>Best</th><th>Near misses a game</th><th>Last played</th></tr></thead><tbody>' + rows + "</tbody></table></div>" +
+      '<p class="g3-small">Practice runs on each player\'s own phone against five bots and counts for nothing. Their page reports each game it starts and how it went, night by night (the last 40 games a player has finished). Click a player to see every game.</p>' + detail;
+  }
+  function g6Log(v) {
+    var L = (v.log || []).slice().reverse(), who = g6UI.log;
+    var opts = '<option value="all">Everyone</option><option value="0">You (GM)</option>' + (v.roster || []).map(function (n) { return '<option value="' + n + '"' + (String(who) === String(n) ? " selected" : "") + ">P" + n + "</option>"; }).join("") + '<option value="T"' + (who === "T" ? " selected" : "") + ">Tester</option>";
+    var rows = L.filter(function (x) { return who === "all" || String(x.n) === String(who); }).slice(0, 600).map(function (x) {
+      return '<li class="g6-log ' + x.k + '"><time>' + esc(htime(x.at)) + "</time><b>" + esc(g6Who(x.n)) + "</b> " + esc(x.t) + "</li>";
+    }).join("");
+    return '<label class="g5-tog">Show <select data-g6="logf">' + opts.replace('value="all"', 'value="all"' + (who === "all" ? " selected" : "")) + "</select></label>" + '<ul class="g6-logs">' + (rows || '<li class="g3-small">Nothing yet.</li>') + "</ul>";
+  }
+  function drawG6(v, force) {
+    g6Last = v;
+    var box = $("g6-box"); if (!box) return;
+    if (!force && box.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName)) return;
+    clearInterval(g6Timer);
+    g6Timer = setInterval(function () { if (!document.hidden && g6Last && g6Last.status !== "done") g6Load(); }, 5000);
+    var st = v.status, steps = [["none", "Set up"], ["setup", "Dealt in"], ["open", "Live"], ["done", "Counted"]], at = steps.map(function (x) { return x[0]; }).indexOf(st);
+    var stepper = '<ol class="g5-steps">' + steps.map(function (x, i) { return '<li class="' + (i < at ? "past" : i === at ? "cur" : "") + '"><span>' + (i + 1) + "</span>" + x[1] + "</li>"; }).join("") + "</ol>";
+    var next, html;
+    if (st === "none") next = '<div class="g5-next"><p><b>Dragon Hoard is not set up.</b> Setting it up deals in the ' + v.roster.length + " players still in the game: " + esc(v.roster.map(function (n) { return "P" + n; }).join(", ")) + ". They see that it begins soon. Practice against bots is open to every player all along.</p>" + '<button type="button" class="btn" data-g6="setup">Set up Dragon Hoard</button></div>';
+    else if (st === "setup") next = '<div class="g5-next"><p><b>Dealt in.</b> ' + v.roster.length + " players. The power deck, the same for everyone, in order: " + esc((v.deck || []).map(function (k) { return v.powers[k]; }).join(", ")) + ". Each pick offers the first 3 a player does not have.</p>" + '<button type="button" class="btn" data-g6="start">Start Dragon Hoard</button></div>';
+    else if (st === "open") next = '<div class="g5-next"><p><b>Dragon Hoard is live</b> since ' + esc(htime(v.startedAt)) + ". Each player plays one run in their own time; every roll is made on the server. The count pays +" + v.prizes.join(", +") + " to the top three and sends the last " + v.outs + " out. Nobody sees anyone else's run before the count.</p>" + '<button type="button" class="btn" data-g6="count">Run the count</button></div>';
+    else next = '<div class="g5-next"><p><b>Dragon Hoard is over.</b> Counted ' + esc(htime(v.end.at)) + ". The winners are paid and the last " + v.outs + " are out.</p></div>";
+    var tabs = [["players", "Players"], ["count", st === "done" ? "The count" : "Count now"], ["log", "Game log · " + (v.log || []).length], ["practice", "Practice"], ["tester", "You · tester"]];
+    if (st === "none") tabs = [["practice", "Practice"]];
+    if (!g6UI.tab || !tabs.some(function (t) { return t[0] === g6UI.tab; })) g6UI.tab = tabs[0][0];
+    var tabbar = '<div class="g5-tabs">' + tabs.map(function (t) { return '<button type="button" data-g6="tab" data-v="' + t[0] + '" class="' + (g6UI.tab === t[0] ? "on" : "") + '">' + t[1] + "</button>"; }).join("") + "</div>";
+    var body = "", P = v.players || [];
+    if (g6UI.tab === "players" && P.length) {
+      if (g6UI.sel == null || !P.some(function (p) { return p.n === g6UI.sel; })) g6UI.sel = P[0].n;
+      body = '<div class="g5-chips">' + P.map(function (p) {
+        return '<button type="button" data-g6="pick" data-n="' + p.n + '" class="' + (g6UI.sel === p.n ? "on" : "") + '"><b>P' + p.n + (p.online ? ' <i class="g5-ok">●</i>' : "") + "</b><small>" + esc(g6Where(v, p.T)) + "</small></button>";
+      }).join("") + "</div>" + g6Player(v, P.filter(function (p) { return p.n === g6UI.sel; })[0], hwho(g6UI.sel));
+    } else if (g6UI.tab === "count") body = g6Rank(v, st === "done" ? v.end.rank : v.projection || [], st === "done");
+    else if (g6UI.tab === "log") body = g6Log(v);
+    else if (g6UI.tab === "practice") body = g6Prac(v);
+    else if (g6UI.tab === "tester") {
+      var TS = v.testerSeat;
+      body = '<div class="g5-next g5-tester"><p><b>Your own player seat.</b> ' + (TS ? "Play Dragon Hoard exactly as a player does, on the real server rolls, left out of the count." : "Make the tester seat in the Blackout panel first.") + "</p>" +
+        (TS ? '<div class="row"><a class="btn" href="/hoard/?tester=1" target="_blank" rel="noopener">Open the tester\'s game</a> <button type="button" class="btn ghost" data-g6="freshtester">Start the tester afresh</button></div>' : "") + "</div>" +
+        (v.tester ? g6Player(v, v.tester, "Tester") : "");
+    }
+    html = stepper + next + (st !== "none" ? g6Stats(v) : "") + tabbar + '<div class="g5-body">' + body + "</div>" +
+      (st !== "none" && st !== "done" ? '<details class="g3-pr g5-danger" data-k="g6danger"><summary>Take it all back</summary><p class="g3-small">Deletes Dragon Hoard. Only possible before anyone has played a night.</p><button type="button" class="btn ghost" data-g6="reset">Take Dragon Hoard back</button></details>' : "");
+    if (force || html !== drawG6.last) { drawG6.last = html; setKeepingOpen(box, html); }
+    box.onclick = g6Click;
+    box.onchange = function (e) { if (e.target.matches('[data-g6="logf"]')) { g6UI.log = e.target.value; drawG6(g6Last, true); } };
+  }
+  function g6Click(ev) {
+    var v = g6Last, b = ev.target.closest("[data-g6]"); if (!v || !b) return;
+    var what = b.getAttribute("data-g6");
+    if (what === "logf") return;
+    if (what === "tab") { g6UI.tab = b.getAttribute("data-v"); return drawG6(v, true); }
+    if (what === "pick") { g6UI.tab = "players"; g6UI.sel = Number(b.getAttribute("data-n")); return drawG6(v, true); }
+    if (what === "prac") { var k = b.getAttribute("data-k"); g6UI.prac = g6UI.prac === k ? null : k; return drawG6(v, true); }
+    if (what === "setup") { if (!window.confirm("Set up Dragon Hoard for these " + v.roster.length + " players?\n\nThey will see that it begins soon. Nothing can be played until you start it.")) return; return g6Do({ do: "setup" }, "Dragon Hoard is set up."); }
+    if (what === "start") { if (!window.confirm("Start Dragon Hoard now?\n\nEvery player can play their one run from now on.")) return; return g6Do({ do: "start" }, "Dragon Hoard has begun."); }
+    if (what === "count") {
+      var going = (v.players || []).filter(function (p) { return !(p.T && p.T.result); });
+      if (!window.confirm("Run the count now?\n\n" + (going.length ? going.length + " player" + (going.length === 1 ? " has" : "s have") + " not finished; they count as unfinished.\n\n" : "") + "The top three are paid, the last " + v.outs + " go out, and everyone sees the table.")) return;
+      return g6Do({ do: "count" }, "Counted.");
+    }
+    if (what === "freshtester") { if (!window.confirm("Start the tester afresh?")) return; return g6Do({ do: "freshtester" }, "The tester starts afresh."); }
+    if (what === "reset") { if (!window.confirm("Take Dragon Hoard back? It is deleted.")) return; return g6Do({ do: "reset" }, "Taken back."); }
   }
   // ----- Game 4: Ten Doors. Who is where, with how many coins, and what the count would do right now -----
   var G4_KIND = { croupier: ["Coin Flip", "#6EA8FF"], hightable: ["High or Low", "#F0564B"], gallery: ["Trap Tiles", "#F0564B"], ace: ["Find the Ace", "#F0564B"], locksmith: ["Lock Puzzle", "#6EA8FF"], sticks: ["Last Stick", "#6EA8FF"], count: ["Crowd Guess", "#6EA8FF"], broker: ["Shop", "#7FCB6A"], parlour: ["Safe Room", "#7FCB6A"], mystery: ["Mystery", "#BDBDBD"], boxes: ["Five Boxes", "#F2C230"] };

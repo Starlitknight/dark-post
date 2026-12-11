@@ -1876,6 +1876,7 @@
     }
     if (id === "arena") {
       // Game 4, Ten Doors: played on its own page; the attendant says where it stands and sends the player there
+      if (hoardOn() || hoardSoon()) return hoardLine();
       if (blackoutOn()) { var bstep = blackoutStep(); return hall.blackout.status === "done" ? { text: bstep.line, act: ["blackoutGo", bstep.cta] } : { text: bstep.line, act: ["blackoutGo", bstep.cta], act2: ["blackoutPractice", "Practise vs bots"] }; }
       if (blackoutSoon()) return { text: "Game 5 is Blackout: hide on a dark map and find the others with beams and mirrors. It begins when the GameMaster starts it. Practise it now against seven bots; nothing counts.", act: ["blackoutPractice", "Practise against bots"], act2: doorsFilmOk() ? ["doorsFilm", "Watch the Ten Doors count"] : null };
       if (doorsOn()) { var dstep = doorsStep(); return { text: dstep.line, act: ["doorsGo", dstep.cta] }; }
@@ -2632,6 +2633,8 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
+      (hoardOn() && hall.hoard.playing ? '<button type="button" class="menu-night" data-act="hoardGo"><span><i>' + (hall.hoard.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 6 · Dragon Hoard</b></span><small>" + esc(hoardStep().cta) + "</small></button>" : "") +
+      '<button type="button" class="menu-night" data-act="hoardPractice"><span><i>Practice · nothing counts</i><b>Dragon Hoard against bots</b></span><small>Try it</small></button>' +
       (hall.blackout && hall.blackout.status === "done" ? "" : '<button type="button" class="menu-night" data-act="blackoutPractice"><span><i>Practice · nothing counts</i><b>Blackout against bots</b></span><small>Try it</small></button>') +
       (blackoutShopOn() && hall.blackout.status === "setup" ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>Hiding now</i><b>Game 5 · Blackout</b></span><small>Your square</small></button>' : "") +
       (blackoutOn() ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>' + (hall.blackout.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 5 · Blackout</b></span><small>" + esc(blackoutStep().cta) + "</small></button>" : "") +
@@ -3386,6 +3389,26 @@
   function blackoutArena() { return !!(hall && (hall.blackout || (hall.doors && hall.doors.status === "done"))); }
   function blackoutShopOn() { return !!(hall && hall.blackout && hall.blackout.playing && (hall.blackout.status === "setup" || hall.blackout.status === "open")); }
   function blackoutShopGo() { location.href = "/blackout.html?shop=1"; }
+  // ---------- Game 6, Dragon Hoard: played on its own page; practice against bots is open to everyone ----------
+  function hoardOn() { return !!(hall && hall.hoard && (hall.hoard.status === "open" || hall.hoard.status === "done")); }
+  function hoardSoon() { return !!(hall && !hoardOn() && (hall.hoard ? hall.hoard.status === "setup" : hall.blackout && hall.blackout.status === "done")); }
+  function hoardStep() {
+    var h = hall.hoard;
+    if (h.status === "done") return { line: "Dragon Hoard is over." + (h.place ? " You came " + h.place + (h.keep ? " and won " + plural(h.keep, "coin", "coins") + "." : h.out ? " and are out of the game." : ".") : ""), cta: "See the table" };
+    if (!h.playing) return { line: "Game 6, Dragon Hoard, is being played. You can practise it against bots; nothing counts.", cta: "Practise" };
+    if (h.over) return { line: "Your Dragon Hoard run is over. The table is revealed when the GameMaster counts.", cta: "See your run" };
+    if (h.night) return { line: "Dragon Hoard: you are on night " + h.night + ". Go back in when you are ready.", cta: "Continue your heist" };
+    return { line: "Game 6, Dragon Hoard, is open: rob three sleeping dragons, one after another, in the fewest nights. One run, no restarts.", cta: "Play Dragon Hoard" };
+  }
+  function hoardLine() {
+    if (hoardSoon()) return { text: "Game 6 is Dragon Hoard: rob three sleeping dragons, one after another, in the fewest nights. It begins when the GameMaster starts it. Practise it now against bots; nothing counts.", act: ["hoardPractice", "Practise against bots"], act2: blackoutOn() ? ["blackoutGo", blackoutStep().cta] : null };
+    var s = hoardStep();
+    return hall.hoard.playing ? { text: s.line, act: ["hoardGo", s.cta], act2: ["hoardPractice", "Practise vs bots"] } : { text: s.line, act: ["hoardPractice", "Practise against bots"] };
+  }
+  function hoardOpen(practice) {
+    try { sessionStorage.setItem("dpHoardPractice", JSON.stringify({ n: me && me.number, avatar: (me && me.avatar) || null })); } catch (e) {}
+    location.href = "/hoard/" + (practice ? "?practice=1" : "");
+  }
   function blackoutStep() {
     var b = hall.blackout;
     if (b.status === "done") return { line: "Blackout is over. The count is in.", cta: blackoutFilmOk() ? "Watch the count" : "See the count" };
@@ -6208,6 +6231,8 @@
     else if (name === "doorsGo") doorsGo();
     else if (name === "blackoutGo") blackoutGo();
     else if (name === "blackoutPractice") location.href = "/blackout.html?practice=1";
+    else if (name === "hoardGo") hoardOpen(false);
+    else if (name === "hoardPractice") hoardOpen(true);
     else if (name === "doorsFilm") doorsFilm(true);
     else if (name === "heistWalk") heistWalk();
     else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }
