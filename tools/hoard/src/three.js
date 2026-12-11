@@ -69,6 +69,9 @@
     golden: { name: "Golden Touch", art: "perk-golden", lv: ["Every 3rd grab of a night pays double."] },
   };
   Object.keys(POWERS).forEach((id) => { POWERS[id].max = 1; });
+  // retired: never offered again. A thief who already took one keeps it for the rest of the run
+  POWERS.owl.retired = true; POWERS.charm.retired = true;
+  const offerable = (id) => !!POWERS[id] && !POWERS[id].retired;
   const lvl = (T, id) => (T.powers[id] ? 1 : 0);
   const has = (T, id) => !!T.powers[id];
   const maxHearts = (T) => START_HEARTS + lvl(T, "shield");
@@ -86,11 +89,11 @@
   }
   // each pick offers 3 powers you don't have yet, fixed by the run's deck (so a reload can't reroll them)
   function offers(T) {
-    const fresh = (T.deck || Object.keys(POWERS)).filter((id) => !T.powers[id]);
+    const fresh = (T.deck || Object.keys(POWERS)).filter((id) => offerable(id) && !T.powers[id]);
     return fresh.slice(0, 3);
   }
   // a pick: "heal" or one of the offered powers (a new one, or the next level of one you have)
-  function canPick(T, id) { if (id === "heal") return T.hearts < maxHearts(T); return !!POWERS[id] && !T.powers[id]; }
+  function canPick(T, id) { if (id === "heal") return T.hearts < maxHearts(T); return offerable(id) && !T.powers[id]; }
   const canTake = (T, id) => canPick(T, id) && (id === "heal" ? T.picks > 0 : offers(T).includes(id));
   function takePick(T, id) {
     if (!canTake(T, id)) return false;
