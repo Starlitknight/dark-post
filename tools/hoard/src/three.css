@@ -353,31 +353,26 @@ body.deskwide .desk-side{display:block;position:fixed;top:50%;transform:translat
 #prof .links button{color:var(--ghi)}
 #pubprofb.pulse{animation:nudge 1s ease-in-out 3}
 @keyframes nudge{50%{transform:scale(1.12);color:#fff}}
-/* the desktop landing: the title fills the window, Vesperax asleep on the right, the title and Play on the left */
+/* the desktop landing, from the art team's homepage: Vesperax asleep on the right, the title and Play in a column on the left */
 body.desk.landing::before{display:none}
 body.desk.landing #app{width:100vw;height:100vh;border-radius:0;box-shadow:none}
-body.desk.landing #app #title.poster{background:#07051a url(art/land.jpg) 100% 50%/auto 100% no-repeat}
-body.desk.landing #app #title.poster .logo{top:13vh;bottom:auto;left:5.5vw;right:auto;width:min(470px,32vw);padding:0;text-align:left}
-body.desk.landing #app #title.poster .ptag{font-size:max(12px,1.35vh);padding-left:0}
-body.desk.landing #app #title.poster h1{margin-top:1.4vh;font-size:clamp(56px,11vh,150px);line-height:.9;filter:drop-shadow(0 0 34px #EDB93B44)}
-body.desk.landing #app #title.poster .prule{margin:2.2vh 0 0}
-body.desk.landing #app #title.poster .pracchip{display:block;margin:2vh 0 0;padding:0;font:600 max(15px,1.9vh)/1.35 var(--fb);letter-spacing:0;text-transform:none;color:#cbc4d8}
-body.desk.landing #app #title.poster .bot{position:absolute;top:47vh;bottom:auto;left:5.5vw;right:auto;transform:none;width:min(470px,32vw);max-width:none;margin:0;padding:0}
-body.desk.landing #title .pubbox{display:flex;flex-wrap:wrap;gap:12px}
-body.desk.landing #title .pubbox input{flex:1 1 220px;margin:0;height:62px;font-size:20px;text-align:left;padding-left:20px}
-body.desk.landing #title .pubbox #pubgo{flex:0 0 150px;width:auto;height:62px}
-body.desk.landing #title .pubbox #pubgo:first-child{flex:1 1 100%}
-body.desk.landing #title .pubbox .realsub{flex-basis:100%;margin-top:0;text-align:left}
-body.desk.landing #title .links{justify-content:flex-start;margin-top:4px}
+body.desk.landing #app #title.poster{background:#01021a url(art/land.jpg) 100% 20%/cover no-repeat}
+body.desk.landing #app #title.poster .logo{top:21vh;bottom:auto;left:max(calc(100vw - .776 * max(100vw, 177.78vh)),calc(min(560px,30vw) / 2 + 3vw));right:auto;transform:translateX(-50%);width:min(640px,34vw);padding:0;text-align:center}
+body.desk.landing #app #title.poster .ptag{font:800 max(11px,1.4vh) var(--fb);letter-spacing:.38em;padding-left:.42em;color:#e9e4f4}
+body.desk.landing #app #title.poster h1{margin:2.4vh auto 0;width:100%;aspect-ratio:2045/352;height:auto;font-size:0;line-height:0;color:transparent;background:url(art/title.webp) 50% 50%/contain no-repeat;-webkit-background-clip:border-box;background-clip:border-box;filter:drop-shadow(0 6px 18px #000a) drop-shadow(0 0 30px #EDB93B33)}
+body.desk.landing #app #title.poster .prule{position:relative;width:min(150px,9vw);height:1px;margin:2.2vh auto 0;background:linear-gradient(90deg,#EDB93B00,#EDB93B,#EDB93B00)}
+body.desk.landing #app #title.poster .prule::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;background:#F2C762;transform:translate(-50%,-50%) rotate(45deg)}
+body.desk.landing #app #title.poster .pracchip{display:block;margin:2.2vh auto 0;padding:0 0 0 .34em;font:800 max(11px,1.35vh) var(--fb);letter-spacing:.34em;color:#b9b4cc;text-transform:uppercase}
+body.desk.landing #app #title.poster .bot{position:absolute;top:48vh;bottom:auto;left:max(calc(100vw - .776 * max(100vw, 177.78vh)),calc(min(560px,30vw) / 2 + 3vw));right:auto;transform:translateX(-50%);width:min(560px,30vw);max-width:none;margin:0;padding:0;text-align:center}
+body.desk.landing #title .pubbox{display:flex;flex-direction:column;gap:2vh}
+body.desk.landing #title .pubbox input{margin:0;height:max(52px,6.8vh);border-radius:14px;font-size:max(18px,2.1vh);background:#0b1238e6;border-color:#2c3a86}
+body.desk.landing #title .pubbox #pubgo{width:100%;height:max(56px,7.8vh);border-radius:14px;font-size:max(20px,2.5vh)}
+body.desk.landing #title .pubbox .realsub{margin-top:.8vh;font-size:max(13px,1.5vh);color:#c9c4dc}
+body.desk.landing #title .links{justify-content:center;margin-top:3vh}
+body.desk.landing #title .links button{font-size:max(15px,1.8vh)}
 /* other screens opened from the landing stand in the middle as cards */
 body.desk.landing #app .ov:not(#title){top:24px;bottom:24px;left:50%;right:auto;width:min(470px,calc((100vh - 48px) * .54));transform:translateX(-50%);border-radius:28px;box-shadow:0 30px 90px #000d,0 0 0 1px #ffffff22}
-/* on the landing the rules step aside (the quick start has them) and the world board sits under the form */
-body.landing #deskL{display:none!important}
-body.deskwide.landing #deskR{top:auto;bottom:6vh;left:5.5vw;right:auto;transform:none;width:min(470px,32vw);background:#06091ecc}
-body.landing .dr-row:nth-child(n+4){display:none}
+/* the landing is the art team's layout: no side panels on it */
+body.landing .desk-side{display:none!important}
 body.desk.landing #app:has(> .ov.on:not(#title)) #title.poster{filter:brightness(.4)}
-@media (max-height:960px){body.landing .dr-row:nth-child(n+3){display:none}body.landing #deskR{padding:14px 16px}body.landing .dr-head{font-size:24px;margin-bottom:4px}body.landing .dr-share{margin-top:8px;padding:8px}}
-@media (max-height:820px){body.landing #deskR{display:none!important}}
 .pracchip .d{display:none}
-body.desk.landing #app #title.poster .pracchip .m{display:none}
-body.desk.landing #app #title.poster .pracchip .d{display:inline}
