@@ -532,7 +532,7 @@
     box.innerHTML = (label ? '<button class="btn p w" id="realb">' + label + "</button>" : "") + '<div class="realsub">' + sub + "</div>";
     bot.insertBefore(box, bot.firstChild);
     app.classList.add("realoffer"); fit();
-    const sb = $("#startb"); if (label && sb) { sb.classList.remove("p"); sb.classList.add("s"); sb.textContent = sb.textContent.replace("Begin", "Practice vs bots").replace("Continue · ", "Practice · "); }
+    const sb = $("#startb"); if (label && sb) { sb.classList.remove("p"); sb.classList.add("s"); sb.textContent = "Practice vs bots"; }
     if (label) $("#realb").onclick = () => { SFX.init(); startReal(v); };
   }
   function startReal(v) {
