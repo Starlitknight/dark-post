@@ -563,12 +563,12 @@ img.m.slow{transition:opacity .9s ease}
 
 /* the site: practice, saving, the way home */
 .pracchip{display:inline-block;margin-top:10px;padding:4px 12px;border-radius:12px;border:1.5px solid var(--l400);background:#080E30cc;font:800 12px var(--fb);letter-spacing:.12em;text-transform:uppercase;color:var(--l300)}
-.links a{font:700 15px var(--fb);color:var(--ghi);text-decoration:underline;text-underline-offset:3px}
+.links a{display:inline-flex;align-items:center;min-height:44px;font:800 16px var(--fb);color:var(--ghi);text-decoration:underline;text-underline-offset:4px}
 .homelink{display:block;margin-top:12px;text-align:center;font:700 15px var(--fb);color:var(--l300)}
 .toast{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top));z-index:60;transform:translate(-50%,-10px);opacity:0;padding:8px 16px;border-radius:14px;background:#080E30;border:1.5px solid var(--gold);font:700 15px var(--fb);color:var(--ghi);white-space:nowrap;transition:opacity .3s,transform .3s;pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 #hud .ib{width:38px;height:38px}
-.links{flex-wrap:wrap;gap:8px 16px}
+.links{flex-wrap:wrap;align-items:center;gap:0 18px}
 .realbox{margin-bottom:12px}
 .realsub{margin-top:6px;text-align:center;font:600 14px/1.35 var(--fb);color:var(--l300)}
 /* ---------- entering a lair: the painting full bleed, the cave mouth rushing past, the pick over the dark ---------- */
