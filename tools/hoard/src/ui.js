@@ -85,7 +85,7 @@
   const WBOX = {"lair-sleep":[538,206,838,618],"lair-stir":[539,217,836,607],"lair-restless":[536,217,841,634],"lair-growl":[151,110,1544,714],"lair-awake":[194,136,1499,679],"rime-sleep":[551,148,885,621],"rime-stir":[551,146,879,621],"rime-restless":[457,148,979,618],"rime-growl":[17,90,1886,727],"rime-awake":[271,46,1393,747],"vesperax-sleep":[523,216,884,529],"vesperax-stir":[506,217,900,526],"vesperax-restless":[437,162,968,583],"vesperax-growl":[460,169,994,608],"vesperax-awake":[17,17,1886,781]};
   function useGeo() {
     WIDE = PUB && document.body.classList.contains("desk");
-    [IW, IH, FEET, TH, MEX, FLX] = WIDE ? [1920, 1080, 905, 215, 330, 960] : [1080, 1920, 1356, 230, 520, 550];
+    [IW, IH, FEET, TH, MEX, FLX] = WIDE ? [1920, 1080, 905, 215, 255, 960] : [1080, 1920, 1356, 230, 520, 550];
     TWINKLES = WIDE ? T_WIDE : T_TALL;
   }
   useGeo();
