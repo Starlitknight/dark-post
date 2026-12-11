@@ -879,6 +879,9 @@
       fit(); if ($("#intro .lz")) lairFit();
     };
     sizeDesk(); addEventListener("resize", sizeDesk);
+    // on a computer the title is a full-window landing; the game itself keeps its portrait column
+    const land = () => { const on = app.classList.contains("titleon"); if (document.body.classList.contains("landing") !== on) { document.body.classList.toggle("landing", on); requestAnimationFrame(fit); } };
+    new MutationObserver(land).observe(app, { attributes: true, attributeFilter: ["class"] }); land();
     deskBoard(); setInterval(() => { if (!document.hidden) deskBoard(); }, 30000);
   }
   async function deskBoard() {
