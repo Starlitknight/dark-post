@@ -451,7 +451,7 @@
   const SITE = location.origin + "/dragon";
   function pubTitle() {
     const t = $("#title"); if (!t) return;
-    const chip = t.querySelector(".pracchip"); if (chip) chip.textContent = "World leaderboard";
+    const chip = t.querySelector(".pracchip"); if (chip) chip.innerHTML = '<span class="m">World leaderboard</span><span class="d">Steal their gold while they sleep. Don\'t wake them.</span>';
     t.querySelectorAll('.links a[href="/"], .links a[href="rules.pdf"]').forEach((a) => a.remove()); // no Dark Post link, no long rule book
     const bb = $("#bestb"); if (bb) { bb.textContent = "Leaderboard"; bb.onclick = () => { SFX.init(); boardScreen(); }; }
     ["#startb", "#fresh"].forEach((q) => { const e = $(q); if (e) e.remove(); }); // no practice on the public page
