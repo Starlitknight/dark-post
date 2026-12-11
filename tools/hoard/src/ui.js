@@ -10,9 +10,9 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
-  const KEY = { save: "dh9-save", how: "dh9-how" };
+  const KEY = { save: "dh9-save", how: "dh9-how", best: "dh9-best" };
   const ov = (id, on) => $("#" + id).classList.toggle("on", !!on);
-  const FULL = ["title", "intro", "robbed", "pick", "end", "menu", "how"];
+  const FULL = ["title", "intro", "robbed", "pick", "end", "menu", "how", "best"];
   const vib = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
   const pick1 = (a) => a[Math.floor(Math.random() * a.length)];
   let T = null, stage = "", busy = false, mood = "", look = "";
@@ -155,6 +155,7 @@
 
   // ---------- feedback ----------
   function flyCoins(n, to) {
+    if (!to) return;
     const st = app.getBoundingClientRect(), me = $("#me"), src = (me || $("#scene")).getBoundingClientRect(), dst = to.getBoundingClientRect();
     for (let i = 0; i < Math.min(9, Math.max(2, Math.round(n / 5))); i++) {
       const d = document.createElement("div"); d.className = "coinfly"; d.innerHTML = ICON.coinI(26);
@@ -166,6 +167,7 @@
     }
   }
   function pop(text, el) {
+    if (!el) return;
     const st = app.getBoundingClientRect(), r = el.getBoundingClientRect(), p = document.createElement("div");
     p.className = "pop"; p.textContent = text; p.style.left = r.left - st.left + r.width / 2 + "px"; p.style.top = r.top - st.top - 40 + "px";
     app.appendChild(p); setTimeout(() => p.remove(), 1100);
@@ -193,7 +195,7 @@
     $("#saveb").onclick = saveNow;
   }
   function nightTitle() { $("#nightt").innerHTML = ""; }
-  const nightLbl = () => "Night " + T.night + " of " + X.NIGHT_CAP;
+  const nightLbl = () => (T.N && T.N.free && T.N.n === T.night ? "Free night · it doesn't count" : "Night " + X.counted(T) + " of " + X.NIGHT_CAP);
   const zs = (n) => '<span class="zs" aria-hidden="true">' + "<span>Z</span>".repeat(n) + "</span>";
   const owned = () => Object.keys(T.powers).map((id) => '<span title="' + X.POWERS[id].name + '">' + ICON.img(X.POWERS[id].art, 38, X.POWERS[id].name) + "<i>" + ROMAN[T.powers[id]] + "</i></span>").join("");
 
@@ -341,6 +343,7 @@
     const k = F.face(T) / 3;
     await wait(420);
     if (ev.woke) return doom(ev);
+    if (ev.froze) { reach(false); callout("You froze", "Sixth Sense. He sleeps on. No gold.", "#B9D8FF"); SFX.play("grumble"); await wait(900); busy = false; refresh(); return; }
     if (ev.near) await scare(ev);
     reach(false);
     setMood(LOOKS[F.face(T)]); flare();
@@ -362,7 +365,9 @@
     await wait(900);
     $("#imgbox").classList.remove("rise"); $("#scene").classList.remove("dim"); showMood(LOOKS[F.face(T)], false, true);
     $("#panel").classList.remove("off");
-    callout("Near miss!", ev.cat ? "Cat's Luck saved you" + (ev.dropped ? ". Your sack is gone." : ".") : "He's asleep again. Breathe.", "#FFE39A");
+    if (ev.cat) callout("Cat's Luck!", "He woke up. The cat saved you." + (ev.dropped ? " Your sack is gone." : ""), "#FFE39A");
+    else if (ev.charm) callout("Lucky Charm!", "He woke up, and fell straight back asleep.", "#FFE39A");
+    else callout("Near miss!", ev.dare ? "Daredevil: +" + ev.dare + " gold." : ev.calm ? "Dragon Tamer: he's in deep sleep again." : "He's asleep again. Breathe.", "#FFE39A");
     if (ev.cat) hud();
     await wait(1100);
   }
@@ -379,7 +384,7 @@
     await wait(1100);
     $("#imgbox").classList.remove("rise");
     let hs = ""; for (let i = 0; i < X.maxHearts(T); i++) hs += ICON.heart(i < T.hearts, 30);
-    $("#panel").innerHTML = '<div class="glass dawnc"><div class="big bad">' + d.name + " " + dd.verb + '!</div><div class="sub">' + dd.caught + '</div><div class="loss2"><span>' + ICON.sackI(34) + "−" + ev.lost + (ev.kept ? " · kept " + ev.kept : "") + "</span><span>" + hs + '</span></div></div><div class="btns"><button class="btn r w" id="run">Run</button></div>';
+    $("#panel").innerHTML = '<div class="glass dawnc"><div class="big bad">' + d.name + " " + dd.verb + '!</div><div class="sub">' + (ev.smoke ? "Smoke Bomb! You keep your heart." : ev.getaway ? "Getaway! You keep your heart, but lose " + ev.getaway + " nights." : dd.caught) + '</div><div class="loss2"><span>' + ICON.sackI(34) + "−" + ev.lost + (ev.kept ? " · kept " + ev.kept : "") + "</span><span>" + hs + '</span></div></div><div class="btns"><button class="btn r w" id="run">Run</button></div>';
     $("#panel").classList.remove("off"); hud(); sizePanel();
     busy = false;
     $("#run").onclick = () => { SFX.play("whoosh"); afterNight({ woke: true, d: T.d, ev }); };
@@ -401,6 +406,7 @@
     const d0 = T.d, gold = T.N.sack;
     if (REAL) { busy = true; try { await remote("bank"); } catch (e) { busy = false; return; } busy = false; }
     else { X.bank(T); const nt = psNight(); if (nt) nt[3] = gold; }
+    if (T.N && T.N.ended && T.N.ended.bonus) toast("+" + T.N.ended.bonus + " gold for banking");
     SFX.play("bank"); vib(30); reach(false);
     flyCoins(gold / X.DRAGONS[d0].mult, $("#bankv") || $("#hud"));
     afterNight({ bank: gold, d: d0 });
@@ -417,7 +423,7 @@
     if (T.result) return finale();
     const d = dragon(), pct = Math.min(100, (T.bank / d.goal) * 100);
     scene(r.woke ? "awake" : LOOKS[0], r.woke ? { none: true } : {}); hud();
-    const left = X.NIGHT_CAP - T.night;
+    const left = X.NIGHT_CAP - X.counted(T);
     $("#panel").innerHTML = '<div class="glass dawnc"><div class="nl">Dawn · after night ' + T.night + "</div>" + (r.woke ? '<div class="big bad">You got out alive</div><div class="sub">' + T.hearts + (T.hearts === 1 ? " heart" : " hearts") + " left. Your bank is safe.</div>" : '<div class="big">+' + r.bank + ' banked</div><div class="sub">Safe forever.</div>') +
       '<div class="goal"><i style="width:' + pct + '%"></i></div><div class="gn">' + d.name + ": " + T.bank + " / " + d.goal + (left <= 5 ? " · " + left + " nights left in all" : "") + '</div></div><div class="btns"><button class="btn p w" id="next">Night ' + (T.night + 1) + "</button></div>";
     sizePanel(); stage = "dawn"; save();
@@ -428,10 +434,27 @@
     const d = X.DRAGONS[d0], dd = D[d.id], o = $("#robbed");
     app.style.setProperty("--dc", dd.col);
     o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + "'s empty lair\" style=\"background-image:url(" + artOf(d, "empty") + ')"></div><div class="lbl2">Dragon ' + (d0 + 1) + ' of 3</div><h2>' + d.name + ' is robbed!</h2><div class="gl2">' + T.nights[d0] + (T.nights[d0] === 1 ? " night" : " nights") + "</div><p>" +
-      (last ? "All three hoards. " + T.night + " nights in all." : "Next: " + X.DRAGONS[d0 + 1].name + " " + X.DRAGONS[d0 + 1].title + ", " + X.DRAGONS[d0 + 1].goal + " gold. Heal, or take a power.") + '</p></div><div class="bot"><button class="btn p w" id="rnext">' + (last ? "See the table" : "Onward") + "</button></div>";
+      (last ? "All three hoards. " + X.counted(T) + " nights in all." : "Next: " + X.DRAGONS[d0 + 1].name + " " + X.DRAGONS[d0 + 1].title + ", " + X.DRAGONS[d0 + 1].goal + " gold. Heal, or take a power.") + '</p></div><div class="bot"><button class="btn p w" id="rnext">' + (last ? "See the table" : "Onward") + "</button></div>";
     FULL.forEach((id) => ov(id, false)); ov("robbed", true); SFX.play("win");
     stage = last ? "end" : "pick"; save();
     $("#rnext").onclick = () => { ov("robbed", false); if (last) finale(); else pickScreen(); };
+  }
+
+  // ---------- your best five: the real run and practice games against the bots, best first ----------
+  const better = (a, b) => (a.done !== b.done ? (a.done ? -1 : 1) : a.done ? (a.nights || 0) - (b.nights || 0) || (b.hearts || 0) - (a.hearts || 0) || (b.total || 0) - (a.total || 0) : (b.total || 0) - (a.total || 0));
+  async function bestScreen() {
+    const o = $("#best");
+    o.innerHTML = '<div class="head"><div class="lbl">Dragon Hoard</div><div class="t">Your best 5</div></div><div class="bests"><p class="bnone">Loading…</p></div><div class="bot"><button class="btn p w" id="bestx">Back</button></div>';
+    ov("best", true); $("#bestx").onclick = () => ov("best", false);
+    let list = null;
+    try { list = (await api("GET", "/api/hoard/best")).best; } catch (e) {}
+    if (!list) list = (store.get(KEY.best) || []).sort(better).slice(0, 5);
+    const day = (t) => (t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+    const row = (x, i) => '<div class="brow' + (x.kind === "real" ? " real" : "") + '"><span class="bn">' + (i + 1) + '</span><div class="bm"><div class="bt"><i class="bk">' + (x.kind === "real" ? "Real run" : "vs bots") + "</i>" +
+      (x.place ? "<b>" + ord(x.place) + (x.of ? " of " + x.of : "") + "</b>" : x.kind === "real" ? "<b>Not counted yet</b>" : "") + '<small>' + day(x.at) + '</small></div><div class="bd">' +
+      (x.done ? "All 3 robbed · " + x.nights + " nights" : (x.why === "cap" ? "Out of nights at " : "Burned at ") + (X.DRAGONS[x.dragons || 0] || X.DRAGONS[0]).name) + '</div><div class="bp">' +
+      (x.powers || []).filter((id) => X.POWERS[id]).map((id) => ICON.img(X.POWERS[id].art, 28, X.POWERS[id].name)).join("") + '</div></div><span class="bg">' + (x.total || 0) + ICON.coinI(20) + "</span></div>";
+    o.querySelector(".bests").innerHTML = list.length ? list.map(row).join("") : '<p class="bnone">No finished heists yet. Play one against the bots and it shows up here.</p>';
   }
 
   // ---------- the table ----------
@@ -444,6 +467,7 @@
     const isOut = myRank >= n - X.OUT;
     const ps = PS(), R = T.result;
     report({ e: "done", g: { done: !!R.done, why: R.why || null, nights: R.nights, hearts: T.hearts, total: R.total, dragons: R.dragons, place: myRank + 1, grabs: ps.grabs, near: ps.near, wakes: ps.wakes, hums: ps.hums, powers: Object.keys(T.powers), perDragon: T.nights, log: ps.nl } });
+    store.set(KEY.best, (store.get(KEY.best) || []).concat([{ kind: "bots", at: Date.now(), done: !!R.done, why: R.why || null, nights: R.nights, hearts: T.hearts, total: R.total, place: myRank + 1, of: n, powers: Object.keys(T.powers), dragons: R.dragons }]).sort(better).slice(0, 10));
     const res = (P) => P.result.done ? { a: P.result.nights + " nights", b: "All 3 · " + P.result.hearts + (P.result.hearts === 1 ? " heart" : " hearts") + " left" } :
       { a: P.result.total + " gold", b: (P.result.why === "cap" ? "Out of nights at " : "Burned at ") + X.DRAGONS[P.result.dragons].name };
     const face = (i) => '<span class="face" style="width:40px;height:40px">' + THIEF.sprite(i).replace('class="sprite"', 'class="sprite" style="width:66px;height:113px;margin:-12px 0 0 -13px"') + "</span>";
@@ -509,11 +533,12 @@
     const where = ok ? (sv.T.night ? X.DRAGONS[sv.T.d].name + " · night " + sv.T.night : "your first power") : "";
     const o = $("#title");
     o.innerHTML = '<div class="logo"><h1>Dragon<br>Hoard</h1><div class="tag" style="border:0;padding:0;display:block;color:var(--vel);font:600 19px var(--fb)">Three dragons. Three hoards.</div><div class="pracchip">' + (FUN ? "For fun vs 5 bots · nothing counts" : "Practice vs 5 bots · nothing counts") + '</div></div><div class="bot">' +
-      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : FUN ? "Play for fun" : "Begin") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
+      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : FUN ? "Play for fun" : "Begin") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><button id="bestb">Your best</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
     ov("title", true);
     $("#startb").onclick = () => { SFX.init(); if (ok) { T = sv.T; stage = sv.stage; resume(); } else if (!store.get(KEY.how)) { ov("title", false); howTo(() => start()); } else start(); };
     if (ok) $("#fresh").onclick = () => { SFX.init(); store.del(KEY.save); start(); };
     $("#howb").onclick = () => { SFX.init(); howTo(); };
+    $("#bestb").onclick = () => { SFX.init(); bestScreen(); };
     if (!ok) T = null;
     if (Q.get("practice") !== "1") realOffer();
   }

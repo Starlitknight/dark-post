@@ -9,7 +9,7 @@
       tell: "His face never lies." },
     { id: "rimehorn", name: "Rimehorn", title: "the Frost", goal: 500, mult: 1, wake: 1.25, look: "rime", flavour: "memory",
       tell: "Frost lingers. Tonight's noise sets tomorrow's sleep." },
-    { id: "vesperax", name: "Vesperax", title: "the Eclipse", goal: 1000, mult: 1, wake: 1.5, look: "vesperax", flavour: "liar",
+    { id: "vesperax", name: "Vesperax", title: "the Eclipse", goal: 1000, mult: 1, wake: 1.3, look: "vesperax", flavour: "liar",
       tell: "His face can lie. The eclipse never does." },
   ];
   // how deeply he sleeps tonight: his starting point, hidden behind words
@@ -34,19 +34,46 @@
   ];
   const moodOf = (r) => { let m = 0; MOODS.forEach((x, i) => { if (r >= x.lo) m = i; }); return m; };
 
-  // ---------- powers: one to start, then Heal or a power after each dragon. Powers carry over and level up ----------
+  // ---------- powers: one to start, then Heal or a power after each dragon. Each power is taken once and kept all run ----------
+  // V: the tuning numbers, so the balance can be read (and tested) in one place
+  const V = { step: 0.8, quick: 1.3, magpie: 1.25, cloak: 0.5, gloves: 0.6, cutter: 0.7, last: 0.5, hoard: 0.1, head: 0.15, dare: 30, near: 1.66, fence: 10, smoke: 10, tnear: 2.2, getaway: 4, sixth: 0.2, charm: 0.4,
+    golden: 3, owl: 2, draught: 1, moon: 0.75, loupe: 0.7 };
   const POWERS = {
-    step: { name: "Soft Steps", art: "perk-step", max: 3, lv: ["Your grabs make less noise.", "Even less noise.", "Half the noise."] },
-    quick: { name: "Quick Fingers", art: "perk-quick", max: 3, lv: ["Grabs pay more gold.", "Grabs pay much more.", "Grabs pay double."] },
-    magpie: { name: "Magpie's Eye", art: "perk-magpie", max: 3, lv: ["Gems pay more gold.", "Gems pay much more.", "Take 3 gems a night."] },
-    lullaby: { name: "Lullaby", art: "perk-lullaby", max: 3, lv: ["Once a night, calm him down a bit.", "Calm him all the way back to sleep.", "Calm him twice a night."] },
-    cat: { name: "Cat's Luck", art: "perk-cat", max: 3, lv: ["Survive 1 wake-up. You drop your sack.", "Survive 1 more. Keep your sack.", "Survive 1 more."] },
-    touch: { name: "Thief's Touch", art: "perk-touch", max: 2, lv: ["Warns you before a risky grab.", "See through Vesperax's lies."] },
-    cloak: { name: "Fireproof Cloak", art: "perk-cloak", max: 2, lv: ["If he wakes, keep half your sack.", "If he wakes, keep all of it."] },
-    shield: { name: "Scale Shield", art: "perk-iron", max: 2, lv: ["+1 heart.", "+1 more heart."] },
+    step: { name: "Soft Steps", art: "perk-step", lv: ["Your grabs make less noise."] },
+    quick: { name: "Quick Fingers", art: "perk-quick", lv: ["Small and big grabs pay more."] },
+    magpie: { name: "Magpie's Eye", art: "perk-magpie", lv: ["Gems pay more gold."] },
+    lullaby: { name: "Lullaby", art: "perk-lullaby", lv: ["Once a night, calm him down a look."] },
+    cat: { name: "Cat's Luck", art: "perk-cat", lv: ["Survive one wake-up. You drop your sack."] },
+    touch: { name: "Thief's Touch", art: "perk-touch", lv: ["A tingle warns you before a risky grab."] },
+    cloak: { name: "Fireproof Cloak", art: "perk-cloak", lv: ["If he wakes, keep half your sack."] },
+    shield: { name: "Scale Shield", art: "perk-iron", lv: ["+1 heart."] },
+    owl: { name: "Night Owl", art: "perk-owl", lv: ["Your first 2 nights on each dragon are free."] },
+    fence: { name: "The Fence", art: "perk-fence", lv: ["Every bank pays 10 gold extra."] },
+    draught: { name: "Sleeping Draught", art: "perk-draught", lv: ["He always sleeps deep or sound."] },
+    silent: { name: "Silent Start", art: "perk-silent", lv: ["Your first grab each night is silent. Not gems."] },
+    charm: { name: "Lucky Charm", art: "perk-charm", lv: ["Sometimes stops his first wake-up on each dragon."] },
+    dare: { name: "Daredevil", art: "perk-dare", lv: ["More near misses. Each adds 30 gold to your sack."] },
+    moon: { name: "Moonsight", art: "perk-moon", lv: ["Vesperax can't lie to you, and wakes less easily."] },
+    kit: { name: "Healer's Kit", art: "perk-kit", lv: ["Rob a dragon, get a heart back."] },
+    pockets: { name: "Deep Pockets", art: "perk-pockets", lv: ["If he wakes, you keep your gems."] },
+    hoarder: { name: "Hoarder", art: "perk-hoarder", lv: ["Every bank adds a tenth to your sack."] },
+    cutter: { name: "Gem Cutter", art: "perk-cutter", lv: ["Gems make much less noise."] },
+    loupe: { name: "Jeweller's Loupe", art: "perk-loupe", lv: ["Take 3 gems a night, and gems are quieter."] },
+    gloves: { name: "Velvet Gloves", art: "perk-gloves", lv: ["Big grabs make less noise."] },
+    smoke: { name: "Smoke Bomb", art: "perk-smoke", lv: ["If he wakes on your first grab, keep your heart."] },
+    getaway: { name: "Getaway", art: "perk-getaway", lv: ["If he wakes, keep your heart. Lose 4 nights."] },
+    tamer: { name: "Dragon Tamer", art: "perk-tamer", lv: ["More near misses. Each puts him back to deep sleep."] },
+    head: { name: "Head Start", art: "perk-head", lv: ["Start each dragon with gold already banked."] },
+    sixth: { name: "Sixth Sense", art: "perk-sixth", lv: ["Sometimes you freeze just before he wakes."] },
+    last: { name: "Last Stand", art: "perk-last", lv: ["On your last heart, grabs make half the noise."] },
+    golden: { name: "Golden Touch", art: "perk-golden", lv: ["Every 3rd grab of a night pays double."] },
   };
-  const lvl = (T, id) => T.powers[id] || 0;
+  Object.keys(POWERS).forEach((id) => { POWERS[id].max = 1; });
+  const lvl = (T, id) => (T.powers[id] ? 1 : 0);
+  const has = (T, id) => !!T.powers[id];
   const maxHearts = (T) => START_HEARTS + lvl(T, "shield");
+  // nights that count: Night Owl's free nights are not counted, Getaway's lost nights are
+  const counted = (T) => T.night - (T.free || 0) + (T.lostNights || 0);
 
   let rnd = Math.random;
   const setRandom = (f) => { rnd = f; };
@@ -55,7 +82,7 @@
   function newThief(name) {
     const deck = Object.keys(POWERS); for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
     return { name, hearts: START_HEARTS, powers: {}, deck, d: 0, bank: 0, total: 0, night: 0, nights: [0, 0, 0], picks: 0,
-      status: "picking", catLeft: 0, lastNoise: 0, lastWoke: false, N: null, log: [], result: null };
+      status: "picking", catLeft: 0, lastNoise: 0, lastWoke: false, N: null, log: [], result: null, free: 0, lostNights: 0, charmd: [0, 0, 0] };
   }
   // each pick offers 3 powers you don't have yet, fixed by the run's deck (so a reload can't reroll them)
   function offers(T) {
@@ -63,7 +90,7 @@
     return fresh.slice(0, 3);
   }
   // a pick: "heal" or one of the offered powers (a new one, or the next level of one you have)
-  function canPick(T, id) { if (id === "heal") return T.hearts < maxHearts(T); const P = POWERS[id]; return !!P && lvl(T, id) < P.max; }
+  function canPick(T, id) { if (id === "heal") return T.hearts < maxHearts(T); return !!POWERS[id] && !T.powers[id]; }
   const canTake = (T, id) => canPick(T, id) && (id === "heal" ? T.picks > 0 : offers(T).includes(id));
   function takePick(T, id) {
     if (!canTake(T, id)) return false;
@@ -76,33 +103,50 @@
   const dragon = (T) => DRAGONS[T.d];
   // Rimehorn's sleep is set by how loud you were last night; the others sleep as they please
   function sleepTonight(T) {
-    if (dragon(T).flavour !== "memory") return SLEEP.indexOf(pick(SLEEP));
-    if (T.lastWoke) return 3;
-    return T.lastNoise < 4 ? 0 : T.lastNoise < 8 ? 1 : T.lastNoise < 12 ? 2 : 3;
+    let si;
+    if (dragon(T).flavour !== "memory") si = SLEEP.indexOf(pick(SLEEP));
+    else si = T.lastWoke ? 3 : T.lastNoise < 4 ? 0 : T.lastNoise < 8 ? 1 : T.lastNoise < 12 ? 2 : 3;
+    return has(T, "draught") ? Math.min(si, V.draught) : si;
   }
   function dusk(T) {
+    const firstHere = T.nights[T.d] === 0, free = T.nights[T.d] < V.owl && has(T, "owl");
     T.night += 1; T.nights[T.d] += 1;
+    if (free) T.free = (T.free || 0) + 1;
+    if (firstHere && has(T, "head")) T.bank += Math.round(dragon(T).goal * V.head);
     const si = sleepTonight(T), base = SLEEP[si].base;
-    T.N = { n: T.night, dn: T.nights[T.d], si, rage: base, shown: moodOf(base), moves: 0, sack: 0, gems: 0, hums: 0, noise: 0, ended: null };
+    T.N = { n: T.night, dn: T.nights[T.d], si, rage: base, shown: moodOf(base), moves: 0, sack: 0, gems: 0, gemGold: 0, hums: 0, noise: 0, ended: null, free };
     T.status = "night";
     return T.N;
   }
-  function goldFor(T, m) {
+  // at: which grab of the night this is (the next one, unless told)
+  function goldFor(T, m, at) {
     let g = MOVE[m].gold * dragon(T).mult;
-    g *= m === "gem" ? [1, 1.15, 1.3, 1.3][lvl(T, "magpie")] : [1, 1.35, 1.7, 2.1][lvl(T, "quick")];
+    if (m === "gem") { if (has(T, "magpie")) g *= V.magpie; } else if (has(T, "quick")) g *= V.quick;
+    const n = at || (T.N ? T.N.moves + 1 : 1);
+    if (has(T, "golden") && n % V.golden === 0) g *= 2;
     return Math.round(g);
   }
-  const gemsAllowed = (T) => GEMS_A_NIGHT + (lvl(T, "magpie") >= 3 ? 1 : 0);
+  const gemsAllowed = (T) => GEMS_A_NIGHT + (has(T, "loupe") ? 1 : 0);
   // each dragon wakes more easily than the last: every grab is louder to him
-  const noiseOf = (T, m) => MOVE[m].noise * [1, 0.8, 0.65, 0.5][lvl(T, "step")] * (dragon(T).wake || 1);
+  function noiseOf(T, m) {
+    if (has(T, "silent") && m !== "gem" && T.N && T.N.moves === 0) return 0;
+    let n = MOVE[m].noise * (dragon(T).wake || 1);
+    if (has(T, "step")) n *= V.step;
+    if (m === "big" && has(T, "gloves")) n *= V.gloves;
+    if (m === "gem" && has(T, "cutter")) n *= V.cutter;
+    if (m === "gem" && has(T, "loupe")) n *= V.loupe;
+    if (dragon(T).flavour === "liar" && has(T, "moon")) n *= V.moon;
+    if (has(T, "last") && T.hearts === 1) n *= V.last;
+    return n;
+  }
   function canMove(T, m) { const N = T.N; if (!N || N.ended) return false; if (m === "gem") return N.gems < gemsAllowed(T); return !!MOVE[m]; }
   const after = (T, m) => Math.min(95, T.N.rage + noiseOf(T, m));
   // the look the player sees: true on Ignis and Rimehorn; Vesperax sometimes looks one step calmer than he is
-  const face = (T) => (dragon(T).flavour === "liar" && lvl(T, "touch") < 2 ? T.N.shown : moodOf(T.N.rage));
+  const face = (T) => (dragon(T).flavour === "liar" && !has(T, "moon") ? T.N.shown : moodOf(T.N.rage));
   // Vesperax can fake his face but not the eclipse: it flares whenever he is truly Growling
   const flare = (T) => dragon(T).flavour === "liar" && moodOf(T.N.rage) >= 3;
-  // Thief's Touch: a tingle on any button that would push him to Growling or worse
-  const tingle = (T, m) => !!lvl(T, "touch") && canMove(T, m) && moodOf(after(T, m)) >= 3;
+  // Thief's Touch: a tingle on any button that would push him to Restless or worse
+  const tingle = (T, m) => has(T, "touch") && canMove(T, m) && moodOf(after(T, m)) >= 2;
 
   function act(T, m) {
     if (!canMove(T, m)) return null;
@@ -110,25 +154,41 @@
     N.rage = after(T, m); N.noise += N.rage - before; N.moves += 1;
     const u = rnd() * 100, ev = { m, idx: N.moves, gold: 0 };
     if (u < N.rage) {
-      if (T.catLeft > 0) { T.catLeft -= 1; ev.near = ev.cat = true; if (lvl(T, "cat") < 2) { ev.dropped = N.sack; N.sack = 0; } }
+      // Sixth Sense: you freeze before the grab, and he sleeps on. The grab never happened
+      if (has(T, "sixth") && rnd() < V.sixth) { N.noise -= N.rage - before; N.rage = before; N.moves -= 1; ev.froze = true; return ev; }
+      const cd = T.charmd || (T.charmd = [0, 0, 0]);
+      if (has(T, "charm") && !cd[T.d]) { cd[T.d] = 1; if (rnd() < V.charm) ev.charm = true; }
+      if (ev.charm) ev.near = true;
+      else if (T.catLeft > 0) { T.catLeft -= 1; ev.near = ev.cat = true; ev.dropped = N.sack; N.sack = 0; N.gemGold = 0; }
       else { ev.woke = true; burn(T, ev); return ev; }
-    } else if (u < N.rage * 1.33) ev.near = true; // a near miss: a third as likely as a wake, so it stays a rare scare
+    } else if (u < N.rage * (has(T, "tamer") ? V.tnear : has(T, "dare") ? V.near : 1.33)) {
+      ev.near = true; // a near miss: a third as likely as a wake, so it stays a rare scare
+      if (has(T, "dare")) { ev.dare = V.dare; N.sack += V.dare; }
+      if (has(T, "tamer")) { N.rage = Math.min(N.rage, MOODS[0].lo + 1); N.shown = 0; ev.calm = true; }
+    }
     if (m === "gem") N.gems += 1;
-    ev.gold = goldFor(T, m); N.sack += ev.gold;
-    if (dragon(T).flavour === "liar") { const t = moodOf(N.rage); N.shown = t > 0 && rnd() < 0.35 ? t - 1 : t; }
+    ev.gold = goldFor(T, m, N.moves); N.sack += ev.gold;
+    if (m === "gem") N.gemGold = (N.gemGold || 0) + ev.gold;
+    if (dragon(T).flavour === "liar" && !ev.calm) { const t = moodOf(N.rage); N.shown = t > 0 && rnd() < 0.35 ? t - 1 : t; }
     return ev;
   }
-  const humsAllowed = (T) => (lvl(T, "lullaby") >= 3 ? 2 : lvl(T, "lullaby") ? 1 : 0);
+  const humsAllowed = (T) => (has(T, "lullaby") ? 1 : 0);
   function hum(T) {
     const N = T.N; if (!N || N.ended || N.hums >= humsAllowed(T)) return false;
-    const to = lvl(T, "lullaby") >= 2 ? 0 : Math.max(0, moodOf(N.rage) - 1);
+    const to = Math.max(0, moodOf(N.rage) - 1);
     N.hums += 1; N.rage = Math.min(N.rage, MOODS[to].lo + 1); N.shown = moodOf(N.rage);
     return true;
   }
   function burn(T, ev) {
-    const N = T.N, c = lvl(T, "cloak"), kept = c >= 2 ? N.sack : c === 1 ? Math.floor(N.sack / 2) : 0;
+    const N = T.N;
+    let kept = has(T, "cloak") ? Math.floor(N.sack * V.cloak) : 0;
+    if (has(T, "pockets")) kept = Math.max(kept, Math.min(N.sack, N.gemGold || 0));
     ev.lost = N.sack - kept; ev.kept = kept;
-    T.hearts -= 1; T.lastWoke = true; T.lastNoise = N.noise; N.ended = { type: "woke", lost: ev.lost, kept };
+    // Smoke Bomb keeps the heart on a small sack; Getaway keeps it for a price in nights
+    if (has(T, "smoke") && N.sack < V.smoke) ev.smoke = true;
+    else if (has(T, "getaway")) { ev.getaway = V.getaway; T.lostNights = (T.lostNights || 0) + V.getaway; }
+    else T.hearts -= 1;
+    T.lastWoke = true; T.lastNoise = N.noise; N.ended = { type: "woke", lost: ev.lost, kept };
     T.bank += kept; T.total += kept;
     T.log.push({ n: N.n, d: T.d, type: "woke", gold: kept, lost: ev.lost });
     close(T);
@@ -136,20 +196,23 @@
   function bank(T, forced) {
     const N = T.N; if (!N || N.ended || N.moves === 0) return null;
     N.ended = { type: "bank", gold: N.sack, forced: !!forced }; T.lastWoke = false; T.lastNoise = N.noise;
-    T.bank += N.sack; T.total += N.sack;
-    T.log.push({ n: N.n, d: T.d, type: "bank", gold: N.sack });
+    const bonus = (has(T, "hoarder") ? Math.round(N.sack * V.hoard) : 0) + (has(T, "fence") ? V.fence : 0);
+    if (bonus) { N.ended.gold += bonus; N.ended.bonus = bonus; }
+    T.bank += N.sack + bonus; T.total += N.sack + bonus;
+    T.log.push({ n: N.n, d: T.d, type: "bank", gold: N.sack + bonus });
     close(T);
     return N.ended;
   }
   // the end of a night: out of hearts, a dragon beaten, out of nights, or on to the next dusk
   function close(T) {
-    if (T.hearts <= 0) { T.status = "dead"; T.result = { done: false, why: "burned", total: T.total, nights: T.night, dragons: T.d }; return; }
+    if (T.hearts <= 0) { T.status = "dead"; T.result = { done: false, why: "burned", total: T.total, nights: counted(T), dragons: T.d }; return; }
     if (T.bank >= dragon(T).goal) {
       T.N.beat = dragon(T).id;
-      if (T.d === 2) { T.status = "won"; T.result = { done: true, total: T.total, nights: T.night, hearts: T.hearts, dragons: 3 }; return; }
+      if (has(T, "kit")) T.hearts = Math.min(maxHearts(T), T.hearts + 1);
+      if (T.d === 2) { T.status = "won"; T.result = { done: true, total: T.total, nights: counted(T), hearts: T.hearts, dragons: 3 }; return; }
       T.d += 1; T.bank = 0; T.status = "picking"; return;
     }
-    if (T.night >= NIGHT_CAP) { T.status = "dawn"; T.result = { done: false, why: "cap", total: T.total, nights: T.night, dragons: T.d }; return; }
+    if (counted(T) >= NIGHT_CAP) { T.status = "dawn"; T.result = { done: false, why: "cap", total: T.total, nights: counted(T), dragons: T.d }; return; }
     T.status = "dusk";
   }
   // the final table: finishers by fewest nights (then more hearts, then more gold); everyone else by gold
@@ -182,7 +245,7 @@
   function botGuess(T) { let g = GUESS[face(T)]; if (flare(T)) g = Math.max(g, 19); return g; }
   function botMove(T, style) {
     const st = STYLES[style], N = T.N, d = dragon(T);
-    if (humsAllowed(T) > N.hums && face(T) >= (lvl(T, "lullaby") >= 2 ? 1 : 2) && hum(T)) return botMove(T, style);
+    if (humsAllowed(T) > N.hums && face(T) >= 2 && hum(T)) return botMove(T, style);
     const need = d.goal - T.bank, guess = botGuess(T);
     const H = st.heart * [1.2, 1.8, 2.6][T.d] * (T.hearts <= 1 ? 2.2 : 1) * (0.7 + rnd() * 0.6);
     let best = "bank", bv = 0.6;
@@ -208,7 +271,7 @@
     return T;
   }
   const API = { START_HEARTS, NIGHT_CAP, GEMS_A_NIGHT, DRAGONS, SLEEP, MOVE, MOODS, POWERS, PRIZES, OUT, STYLES,
-    moodOf, lvl, maxHearts, setRandom, newThief, offers, canPick, canTake, takePick, dragon, dusk, goldFor, gemsAllowed, noiseOf, canMove, after,
+    V, moodOf, lvl, has, counted, maxHearts, setRandom, newThief, offers, canPick, canTake, takePick, dragon, dusk, goldFor, gemsAllowed, noiseOf, canMove, after,
     face, flare, tingle, act, humsAllowed, hum, bank, rank, botPick, botMove, playBot };
   root.DP_HOARD = API;
   if (typeof module !== "undefined" && module.exports) module.exports = API;

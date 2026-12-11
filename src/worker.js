@@ -59,6 +59,8 @@ const DOORS_GAME = 4, DOORS_GRACE = 4;
 // Game 5, Blackout: the mark for going out here, the map's side, what each player starts with, and what the count pays
 const BO_GAME = 5, BO_SIZE = 10, BO_BEAMS = 10, BO_MIRRORS = 2, BO_PRIZES = [5, 3, 1], BO_OUT = 2;
 // Game 6, Dragon Hoard: the rules live in public/hoard/engine.js, shared with the player's page
+// Dragon Hoard's order of merit: finishers by fewest nights (then hearts, then gold), everyone else by gold
+const hdBetter = (a, b) => (a.done !== b.done ? (a.done ? -1 : 1) : a.done ? (a.nights || 0) - (b.nights || 0) || (b.hearts || 0) - (a.hearts || 0) || (b.total || 0) - (a.total || 0) : (b.total || 0) - (a.total || 0));
 const HD_GAME = 6, HD_PRIZES = [5, 3, 1], HD_OUT = 2;
 const BO_DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 // the Blackout shop: what each item costs, and how many one player may buy
@@ -523,6 +525,7 @@ export class Game extends DurableObject {
       if (path === "/api/hoard" && method === "GET") return this.hoardGet(request);
       if (path === "/api/hoard/act" && method === "POST") return this.hoardAct(request);
       if (path === "/api/hoard/practice" && method === "POST") return this.hoardPracticeNote(request);
+      if (path === "/api/hoard/best" && method === "GET") return this.hoardBest(request);
       if (path === "/api/heist" && method === "GET") return this.heistGet(request);
       if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
       if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
@@ -4752,7 +4755,7 @@ export class Game extends DurableObject {
     delete me.deck; delete me.lastNoise;
     if (T.N) {
       const N = T.N;
-      me.N = { n: N.n, dn: N.dn, si: N.si, moves: N.moves, sack: N.sack, gems: N.gems, hums: N.hums, ended: N.ended, beat: N.beat || null,
+      me.N = { n: N.n, dn: N.dn, si: N.si, moves: N.moves, sack: N.sack, gems: N.gems, hums: N.hums, ended: N.ended, beat: N.beat || null, free: !!N.free,
         face: H.face(T), flare: H.flare(T), tingle: { small: H.tingle(T, "small"), big: H.tingle(T, "big"), gem: H.tingle(T, "gem") } };
     }
     if (T.status === "picking") me.offers = H.offers(T);
@@ -4815,11 +4818,15 @@ export class Game extends DurableObject {
       st.grabs++; st[m]++;
       if (ev.near) { row.near = 1; st.near++; }
       if (ev.cat) { row.cat = 1; st.cats++; if (ev.dropped) row.dropped = ev.dropped; }
+      ["froze", "charm", "dare", "calm", "smoke", "getaway"].forEach((k) => { if (ev[k]) row[k] = ev[k] === true ? 1 : ev[k]; });
       if (ev.woke) { row.woke = 1; row.lost = ev.lost; row.kept = ev.kept; st.wakes++; st.lost += ev.lost || 0; if (h) h.end = { type: "woke", lost: ev.lost, kept: ev.kept, at: now }; }
       if (h) h.ev.push(row);
-      r = { m, gold: ev.gold || 0, near: !!ev.near, cat: !!ev.cat, dropped: ev.dropped || 0, woke: !!ev.woke, lost: ev.lost || 0, kept: ev.kept || 0 };
-      if (ev.woke) this.hoardLog(g, who, "woke", dn() + " WOKE on a " + m + " grab at " + row.to + "%: lost " + (ev.lost || 0) + (ev.kept ? ", kept " + ev.kept : "") + ". " + T.hearts + " hearts left.");
+      r = { m, gold: ev.gold || 0, near: !!ev.near, cat: !!ev.cat, dropped: ev.dropped || 0, woke: !!ev.woke, lost: ev.lost || 0, kept: ev.kept || 0,
+        froze: !!ev.froze, charm: !!ev.charm, dare: ev.dare || 0, calm: !!ev.calm, smoke: !!ev.smoke, getaway: ev.getaway || 0 };
+      if (ev.woke) this.hoardLog(g, who, "woke", dn() + " WOKE on a " + m + " grab at " + row.to + "%: lost " + (ev.lost || 0) + (ev.kept ? ", kept " + ev.kept : "") + (ev.smoke ? ", Smoke Bomb kept the heart" : ev.getaway ? ", Getaway kept the heart for " + ev.getaway + " nights" : "") + ". " + T.hearts + " hearts left.");
       else if (ev.cat) this.hoardLog(g, who, "near", "Cat's Luck turned a wake into a near miss at " + row.to + "%" + (ev.dropped ? ", dropping a sack of " + ev.dropped : "") + ".");
+      else if (ev.froze) this.hoardLog(g, who, "near", "Sixth Sense: froze before a wake at " + row.from + "%.");
+      else if (ev.charm) this.hoardLog(g, who, "near", "Lucky Charm stopped a wake at " + row.to + "%.");
       else if (ev.near) this.hoardLog(g, who, "near", "near miss on a " + m + " grab at " + row.to + "%.");
     } else if (a === "hum") {
       const from = T.N ? T.N.rage : 0;
@@ -4858,10 +4865,29 @@ export class Game extends DurableObject {
         log: Array.isArray(s.log) ? s.log.slice(0, 60).filter(Array.isArray).map((x) => x.slice(0, 5).map((y) => num(y, -1, 100000))) : [] };
       r.done += 1; r.games.push(game);
       if (r.games.length > 40) r.games.splice(0, r.games.length - 40);
+      // each player's best practice runs, kept for good (the last 40 games roll over)
+      r.best = (r.best || []).concat([game]).sort(hdBetter).slice(0, 10);
     } else return json({ error: "Start or done." }, 400);
     r.at = Date.now();
     this.set("hd_practice", JSON.stringify(all));
     return json({ ok: true });
+  }
+  // a player's own best five runs: their real run and their practice games against the bots, best first
+  hoardBest(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const k = inv.tester ? "T" : String(inv.number), r = this.hoardPractice()[k] || {}, seen = new Set(), list = [];
+    (r.best || []).concat(r.games || []).forEach((x) => {
+      if (!x || seen.has(x.at)) return; seen.add(x.at);
+      list.push({ kind: "bots", at: x.at, done: !!x.done, why: x.why, nights: x.nights, hearts: x.hearts, total: x.total, place: x.place, of: 6, powers: x.powers || [], dragons: x.dragons });
+    });
+    const g = this.hoard(), p = g && g.players && g.players[k], T = p && p.T;
+    if (T && T.result) {
+      const end = g.status === "done" && g.end ? g.end.rank.find((x) => x.n === inv.number) : null;
+      list.push({ kind: "real", at: p.at || 0, done: !!T.result.done, why: T.result.why || null, nights: T.result.nights, hearts: T.result.hearts, total: T.result.total,
+        place: end ? end.place : null, of: end ? g.end.rank.length : null, powers: Object.keys(T.powers), dragons: T.result.dragons });
+    }
+    return json({ best: list.sort(hdBetter).slice(0, 5) });
   }
   hoardBrief(inv) {
     const g = this.hoard();
