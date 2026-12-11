@@ -70,7 +70,7 @@
   };
   Object.keys(POWERS).forEach((id) => { POWERS[id].max = 1; });
   // retired: never offered again. A thief who already took one keeps it for the rest of the run
-  POWERS.owl.retired = true; POWERS.charm.retired = true;
+  ["owl", "charm", "tamer", "dare", "gloves", "cutter", "pockets", "getaway", "fence"].forEach((id) => { POWERS[id].retired = true; });
   const offerable = (id) => !!POWERS[id] && !POWERS[id].retired;
   const lvl = (T, id) => (T.powers[id] ? 1 : 0);
   const has = (T, id) => !!T.powers[id];
