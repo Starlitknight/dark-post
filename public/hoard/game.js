@@ -1,4 +1,4 @@
-// Dark Post · Game 6, Dragon Hoard: the page. Practice runs here against bots; the real run asks the server for every roll.
+// Dark Post · Game 6, Dragon Hoard: practice against bots. Everything runs in the player's browser and counts for nothing.
 {
 window.ROBBER=(function(){
 const ell = (x, y, rx, ry) => "M" + (x - rx) + " " + y + "a" + rx + " " + ry + " 0 1 0 " + 2 * rx + " 0a" + rx + " " + ry + " 0 1 0 " + -2 * rx + " 0Z";
@@ -151,7 +151,8 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
 
   // ---------- the three dragons, as the page shows them ----------
   const YOU = 2;
-  try { const pr = JSON.parse(sessionStorage.getItem("dpHoardPractice") || "null"); if (pr && pr.avatar) THIEF.mine(YOU, pr.avatar); } catch (e) {}
+  let FUN = false; // a player who is out of the game plays for fun
+  try { const pr = JSON.parse(sessionStorage.getItem("dpHoardPractice") || "null"); if (pr && pr.avatar) THIEF.mine(YOU, pr.avatar); FUN = !!(pr && pr.fun); } catch (e) {}
   const RIVALS = [{ name: "P1", style: "careful", i: 0 }, { name: "P3", style: "bold", i: 1 }, { name: "P4", style: "jeweller", i: 3 }, { name: "P5", style: "steady", i: 4 }, { name: "P6", style: "sly", i: 5 }];
   const LOOKS = ["sleep", "stir", "restless", "growl"];
   const D = {
@@ -162,11 +163,11 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
     rimehorn: { col: "#8FE6FF", glow: "#7FE3FF", flash: "#CFF6FF", doom: "ice", verb: "wakes", face: "40% 44%",
       sleep: ["Snoring under the aurora.", "Slow, frozen breaths.", "Frost crackles on his whiskers.", "He tosses on the ice."],
       tells: [["Snoring under the aurora.", "Frost on his whiskers.", "Slow, frozen breaths."], ["A puff of frosty breath.", "His nose wrinkles.", "Ice creaks under him."], ["His ears flick.", "Frost creeps across the gold.", "Cold mist from his nose."], ["Ice spikes rise on his back.", "Fangs. Frost everywhere.", "The air turns bitter."]],
-      caught: "Your sack freezes solid.", trait: ["Remembers"], line: "Twice the gold to steal. A loud night means he sleeps lightly the next night." },
+      caught: "Your sack freezes solid.", trait: ["Remembers"], line: "Twice the gold, and he wakes more easily. A loud night means he sleeps lightly the next night." },
     vesperax: { col: "#D9A6FF", glow: "#B266FF", flash: "#C48CFF", doom: "void", verb: "wakes", face: "42% 40%",
       sleep: ["Still as the ruins.", "A faint purple glow.", "His crest glints in the dark.", "The gold won't stay still."],
       tells: [["Still as the ruins.", "A faint purple glow.", "Silent. Too silent."], ["His eyes flicker under the lids.", "A coin drifts up, and falls.", "His crest glints."], ["Coins circle his horns.", "He hums in his sleep.", "The gold starts to float."], ["Gems rise around him.", "Teeth. The gold spins.", "The ruins hum."]],
-      caught: "The void swallows your sack.", trait: ["The last dragon"], line: "4 times the gold to steal. The hardest of the three. He has a trick of his own." },
+      caught: "The void swallows your sack.", trait: ["The last dragon"], line: "4 times the gold, and he wakes the easiest of all. He has a trick of his own." },
   };
   const dragon = () => X.dragon(T);
   const DD = () => D[dragon().id];
@@ -301,16 +302,70 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
   const zs = (n) => '<span class="zs" aria-hidden="true">' + "<span>Z</span>".repeat(n) + "</span>";
   const owned = () => Object.keys(T.powers).map((id) => '<span title="' + X.POWERS[id].name + '">' + ICON.img(X.POWERS[id].art, 38, X.POWERS[id].name) + "<i>" + ROMAN[T.powers[id]] + "</i></span>").join("");
 
-  // ---------- a dragon's door ----------
-  function intro() {
-    stage = "intro"; save();
-    const d = dragon(), dd = D[d.id], o = $("#intro");
-    app.style.setProperty("--dc", dd.col);
-    o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + " " + d.title + '" style="background-image:url(' + artOf(d, "sleep") + ')"></div>' +
-      '<div class="lbl2">Dragon ' + (T.d + 1) + " of 3</div><h2>" + d.name + " " + d.title + '</h2><div class="gl2">Steal ' + d.goal + ICON.coinI(34) + '</div><div class="pls">' + dd.trait.map((t) => '<span class="pl">' + t + "</span>").join("") + "</div><p>" + dd.line + '</p></div><div class="bot"><button class="btn p w" id="enter">Enter the lair</button></div>';
-    ov("intro", true); SFX.play("unlock");
-    $("#enter").onclick = () => { SFX.play("creep"); ov("intro", false); buildScene(); toDusk(); };
+  // ---------- entering a dragon's lair: his painting, full bleed. Before each dragon the pick is made here ----------
+  // a ragged cave mouth punched out of the dark; as you walk in, it rushes past
+  function caveMouth() {
+    let r = 11; const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+    const cx = 50, cy = 118, rx = 27, ry = 54, pts = [[cx - rx - 1, 152]], teeth = [6, 11, 17, 22, 28, 34];
+    for (let i = 0; i <= 40; i++) {
+      const t = Math.PI * (1 - i / 40), j = 1 + (rnd() - 0.5) * 0.08, x = cx + rx * Math.cos(t) * j, y = cy - ry * Math.sin(t) * j;
+      pts.push([x, y]);
+      if (teeth.includes(i)) { const k = 0.14 + rnd() * 0.12; pts.push([x + (cx - x) * k + 0.6, y + (cy - y) * k]); }
+    }
+    pts.push([cx + rx + 1, 152]);
+    for (let x = cx + rx - 4; x > cx - rx; x -= 5) pts.push([x, 152 + (rnd() - 0.5) * 3]);
+    const hole = "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join("L") + "Z";
+    return '<svg class="lz-cave" viewBox="0 0 100 200" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><filter id="lzb" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.6"/></filter><radialGradient id="lzr" cx="50%" cy="55%" r="65%"><stop offset=".35" stop-color="#17141f"/><stop offset="1" stop-color="#020206"/></radialGradient></defs>' +
+      '<path d="M-400 -400H500V600H-400Z' + hole + '" fill="url(#lzr)" fill-rule="evenodd" filter="url(#lzb)"/></svg>';
   }
+  const MOTES = { ignis: "up", rimehorn: "down", vesperax: "float" };
+  function lair(pick) {
+    stage = pick ? "pick" : "intro"; save();
+    const d = dragon(), dd = D[d.id], o = $("#intro"), first = T.picks === 0;
+    app.style.setProperty("--dc", dd.col); app.style.setProperty("--glow", dd.glow);
+    const ids = pick ? F.offers(T) : [], heal = pick && !first && X.canPick(T, "heal");
+    let sel = null, hearts = "";
+    for (let i = 0; i < X.maxHearts(T); i++) hearts += ICON.heart(i < T.hearts, 26);
+    const tile = (id, i) => { const P = X.POWERS[id]; return '<button class="lz-c" data-id="' + id + '" style="--i:' + i + '">' + ICON.img(P.art, 96, P.name) + "<b>" + P.name + "</b><span>" + P.lv[X.lvl(T, id)] + "</span></button>"; };
+    const motes = Array.from({ length: 18 }, (_, i) => '<i style="left:' + ((i * 37 + 7) % 100) + "%;--d:" + (6 + (i * 7) % 6) + "s;--w:-" + ((i * 1.7) % 9).toFixed(1) + "s;--s:" + (3 + (i % 3) * 2) + 'px"></i>').join("");
+    o.innerHTML = '<div class="lz ' + MOTES[d.id] + '"><div class="lz-art"><div class="lz-zoom"><img src="' + artOf(d, "sleep") + '" alt="' + d.name + ' asleep on his hoard" draggable="false"></div></div><div class="lz-shade"></div><div class="lz-motes" aria-hidden="true">' + motes + "</div>" +
+      '<div class="lz-ui"><div class="lz-top"><div class="lz-k">Entering the lair</div><h2>' + d.name + "<small>" + d.title + '</small></h2><div class="lz-g">Dragon ' + (T.d + 1) + " of 3 · steal " + d.goal + ICON.coinI(22) + '</div>' + (T.d ? '<p class="lz-l">' + dd.line + "</p>" : "") + "</div>" +
+      '<div class="lz-sheet">' + (T.d > 0 || !pick ? '<div class="lz-me">' + hearts + (Object.keys(T.powers).length ? '<span class="lz-own">' + owned() + "</span>" : "") + "</div>" : "") +
+      (pick ? '<div class="lz-ask">' + (heal ? "Take a power, or heal" : "Pick a power") + '</div><div class="lz-cs">' + ids.map(tile).join("") + "</div>" +
+        (heal ? '<button class="lz-heal" data-id="heal">' + ICON.heart(true, 34) + "<b>Heal</b><span>Get 1 heart back</span></button>" : "") +
+        '<button class="btn p w" id="ptake" disabled>Pick one</button>' : '<button class="btn p w" id="enter">Enter the lair</button>') +
+      "</div></div>" + caveMouth() + "</div>";
+    FULL.forEach((id) => ov(id, false)); ov("intro", true); SFX.play("creep");
+    const z = o.querySelector(".lz"); lairFit();
+    setTimeout(() => z.classList.add("ready"), 2600);
+    // a tap during the walk in skips it
+    z.addEventListener("pointerdown", () => { if (z.classList.contains("ready") || z.classList.contains("fast")) return; z.classList.add("fast"); setTimeout(() => z.classList.add("ready"), 300); });
+    const go = () => { z.classList.add("walk"); SFX.play("creep"); setTimeout(() => { ov("intro", false); buildScene(); toDusk(); }, 950); };
+    if (!pick) { $("#enter").onclick = () => { if (!z.classList.contains("walk")) go(); }; return; }
+    const all = o.querySelectorAll(".lz-c,.lz-heal");
+    all.forEach((b) => (b.onclick = () => {
+      SFX.play("tap"); sel = b.dataset.id;
+      all.forEach((c) => c.classList.toggle("sel", c === b));
+      const t = $("#ptake"); t.disabled = false; t.textContent = sel === "heal" ? "Heal and go in" : "Take " + X.POWERS[sel].name;
+    }));
+    $("#ptake").onclick = async () => {
+      if (!sel || busy || z.classList.contains("walk")) return;
+      if (REAL) { busy = true; try { await remote("pick", { id: sel }); } catch (e) { busy = false; return; } busy = false; }
+      else if (!X.takePick(T, sel)) return;
+      SFX.play(sel === "heal" ? "bank" : "perk"); stage = "intro"; save(); go();
+    };
+  }
+  // the painting covers the screen above the pick; its gold floor fades into the dark under the cards
+  function lairFit() {
+    const z = $("#intro .lz"); if (!z) return;
+    const W = z.clientWidth, H = z.clientHeight, sh = z.querySelector(".lz-sheet").offsetHeight;
+    const avail = Math.max(H * 0.52, H - sh + 70), s = Math.max(W / IW, avail / 1410), w = IW * s;
+    Object.assign(z.querySelector(".lz-art").style, { width: w + "px", left: (W - w) / 2 + "px", top: avail - 1410 * s + "px" });
+    z.style.setProperty("--fa", avail - 190 + "px"); z.style.setProperty("--fz", avail - 15 + "px");
+  }
+  window.addEventListener("resize", lairFit);
+  function intro() { lair(false); }
+  function pickScreen() { lair(true); }
 
   // ---------- dusk ----------
   async function toDusk() {
@@ -478,37 +533,10 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
     const d = X.DRAGONS[d0], dd = D[d.id], o = $("#robbed");
     app.style.setProperty("--dc", dd.col);
     o.innerHTML = '<div class="door"><div class="pic" role="img" aria-label="' + d.name + "'s empty lair\" style=\"background-image:url(" + artOf(d, "empty") + ')"></div><div class="lbl2">Dragon ' + (d0 + 1) + ' of 3</div><h2>' + d.name + ' is robbed!</h2><div class="gl2">' + T.nights[d0] + (T.nights[d0] === 1 ? " night" : " nights") + "</div><p>" +
-      (last ? "All three hoards. " + T.night + " nights in all." : "Next: " + X.DRAGONS[d0 + 1].name + " " + X.DRAGONS[d0 + 1].title + ", " + X.DRAGONS[d0 + 1].goal + " gold. Heal, or take a power.") + '</p></div><div class="bot"><button class="btn p w" id="rnext">' + (last ? "See the table" : "Choose") + "</button></div>";
+      (last ? "All three hoards. " + T.night + " nights in all." : "Next: " + X.DRAGONS[d0 + 1].name + " " + X.DRAGONS[d0 + 1].title + ", " + X.DRAGONS[d0 + 1].goal + " gold. Heal, or take a power.") + '</p></div><div class="bot"><button class="btn p w" id="rnext">' + (last ? "See the table" : "Onward") + "</button></div>";
     FULL.forEach((id) => ov(id, false)); ov("robbed", true); SFX.play("win");
     stage = last ? "end" : "pick"; save();
     $("#rnext").onclick = () => { ov("robbed", false); if (last) finale(); else pickScreen(); };
-  }
-
-  // ---------- powers ----------
-  function pickScreen() {
-    stage = "pick"; save();
-    const first = T.picks === 0, o = $("#pick"), ids = F.offers(T);
-    let sel = null;
-    const card = (id) => {
-      if (id === "heal") return '<button class="bigc heal" data-id="heal">' + ICON.heart(true, 110) + '<span class="bt"><b>Heal</b><span>Get 1 heart back.</span></span><i class="tagx">' + T.hearts + " of " + X.maxHearts(T) + " hearts</i></button>";
-      const P = X.POWERS[id], L = X.lvl(T, id);
-      return '<button class="bigc" data-id="' + id + '">' + ICON.img(P.art, 124, P.name) + "<span class=\"bt\"><b>" + P.name + "</b><span>" + P.lv[L] + "</span></span></button>";
-    };
-    const cards = (!first && X.canPick(T, "heal") ? ["heal"] : []).concat(ids);
-    o.innerHTML = '<div class="head"><div class="lbl">' + (first ? "Before Ignis" : "Before " + dragon().name) + '</div><div class="t">' + (first ? "Pick a power" : "Pick one") + '</div></div><div class="bigcs">' + cards.map(card).join("") +
-      '</div><div class="bot"><button class="btn p w" id="ptake" disabled>Pick one</button></div>';
-    ov("pick", true);
-    o.querySelectorAll(".bigc").forEach((b) => (b.onclick = () => {
-      SFX.play("tap"); sel = b.dataset.id;
-      o.querySelectorAll(".bigc").forEach((c) => c.classList.toggle("sel", c === b));
-      $("#ptake").disabled = false; $("#ptake").textContent = sel === "heal" ? "Heal" : "Take " + X.POWERS[sel].name;
-    }));
-    $("#ptake").onclick = async () => {
-      if (!sel || busy) return;
-      if (REAL) { busy = true; try { await remote("pick", { id: sel }); } catch (e) { busy = false; return; } busy = false; }
-      else if (!X.takePick(T, sel)) return;
-      SFX.play(sel === "heal" ? "bank" : "perk"); ov("pick", false); intro();
-    };
   }
 
   // ---------- the table ----------
@@ -585,8 +613,8 @@ window.ICON = ICON; window.SFX = SFX; window.THIEF = THIEF;
     PANEL = 150; buildScene(); scene("sleep", { none: true });
     const where = ok ? (sv.T.night ? X.DRAGONS[sv.T.d].name + " · night " + sv.T.night : "your first power") : "";
     const o = $("#title");
-    o.innerHTML = '<div class="logo"><h1>Dragon<br>Hoard</h1><div class="tag" style="border:0;padding:0;display:block;color:var(--vel);font:600 19px var(--fb)">Three dragons. Three hoards.</div><div class="pracchip">Practice vs 5 bots · nothing counts</div></div><div class="bot">' +
-      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : "Begin") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
+    o.innerHTML = '<div class="logo"><h1>Dragon<br>Hoard</h1><div class="tag" style="border:0;padding:0;display:block;color:var(--vel);font:600 19px var(--fb)">Three dragons. Three hoards.</div><div class="pracchip">' + (FUN ? "For fun vs 5 bots · nothing counts" : "Practice vs 5 bots · nothing counts") + '</div></div><div class="bot">' +
+      '<button class="btn p w" id="startb">' + (ok ? "Continue · " + where : FUN ? "Play for fun" : "Begin") + '</button><div class="links">' + (ok ? '<button id="fresh">New heist</button>' : "") + '<button id="howb">How to play</button><a href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a href="/">Dark Post</a></div></div>';
     ov("title", true);
     $("#startb").onclick = () => { SFX.init(); if (ok) { T = sv.T; stage = sv.stage; resume(); } else if (!store.get(KEY.how)) { ov("title", false); howTo(() => start()); } else start(); };
     if (ok) $("#fresh").onclick = () => { SFX.init(); store.del(KEY.save); start(); };

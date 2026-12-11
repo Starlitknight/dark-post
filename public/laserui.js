@@ -248,6 +248,7 @@
     var view = norm(opts.view), lv = Math.min(view.at, view.levels.length - 1), n, k, marks = {}, busy = false, dead = false, film = null, board = null;
     box.innerHTML =
       '<div class="lv">' +
+      '<div class="lv-funbar" hidden><span>✦</span>You are out of the game · playing for fun, no coins</div>' +
       '<div class="lv-levels"></div>' +
       '<div class="lv-room"><div class="lv-boardwrap"></div></div>' +
       '<div class="lv-hud">' +
@@ -283,15 +284,16 @@
       var bonusLost = view.levels.some(function (x) { return x.done && !x.done.right; });
       q(".lv-levels").innerHTML = view.levels.map(function (x, i) {
         var state = x.done ? (x.done.right ? "won" : "lost") : i === view.at ? "live" : i < view.at ? "live" : "locked";
-        var tag = x.done ? (x.done.right ? "+" + x.done.coins + " ✓" : "✗") : state === "locked" ? "🔒" : "up to +" + top(x.tiers);
+        var tag = x.done ? (x.done.right ? (view.fun ? "✓ " + x.shots.length + " shots" : "+" + x.done.coins + " ✓") : "✗") : state === "locked" ? "🔒" : view.fun ? "for fun" : "up to +" + top(x.tiers);
         return '<button type="button" class="lv-lvl ' + state + (i === lv ? " on" : "") + '" data-lvl="' + i + '"' + (i > view.at ? " disabled" : "") + ">" + miniVault(x.n) + "<b>" + x.n + "×" + x.n + "</b><small>" + tag + "</small></button>";
       }).join('<i class="lv-arrow">›</i>') +
-        '<div class="lv-bonus' + (view.bonus.got ? " got" : bonusLost ? " lost" : "") + '"><img src="' + ART + 'props/coin.webp" alt=""><b>+' + view.bonus.coins + "</b><small>all 3</small></div>";
+        '<div class="lv-bonus' + (view.fun ? " fun" : view.bonus.got ? " got" : bonusLost ? " lost" : "") + '"><img src="' + ART + 'props/coin.webp" alt=""><b>+' + view.bonus.coins + "</b><small>all 3</small></div>";
     }
     function drawHUD() {
       var s = shots().length, m = markList().length, ex = explains(), any = m > 0, d = done();
       q(".lv-shots").textContent = s;
-      var pay = q(".lv-pay"); pay.style.setProperty("--tiers", cur().tiers.length); pay.innerHTML = payHTML(s, d, false, cur().tiers);
+      q(".lv-funbar").hidden = !view.fun;
+      var pay = q(".lv-pay"); pay.style.setProperty("--tiers", cur().tiers.length); pay.classList.toggle("fun", !!view.fun); pay.innerHTML = payHTML(s, d, false, cur().tiers);
       var row = ""; for (var i = 0; i < k; i++) row += '<i class="' + (i < m ? "on" : "") + '">' + MIRICON + "</i>"; q(".lv-mirrow").innerHTML = row;
       q(".lv-chips").innerHTML = shots().map(function (x, j) { return '<button type="button" class="lv-chip' + (any ? (ex[j] ? " ok" : " no") : "") + '" data-shot="' + j + '" style="--c:' + colour(j) + '"><b>' + (j + 1) + "</b>" + (any ? "<i>" + (ex[j] ? "✓" : "✗") + "</i>" : "") + "</button>"; }).join("");
       var cr = q(".lv-crack"), ready = m === k && !d;
@@ -335,7 +337,8 @@
     function confirmCrack() {
       var s = shots().length, ex = explains(), good = ex.filter(Boolean).length, c = q(".lv-confirm"), last = lv === view.levels.length - 1, bonus = last && allRight(lv);
       c.innerHTML = '<div class="lv-sheet"><div class="lv-sheetpic"><span class="lv-big">' + good + "<small>/" + s + "</small></span><em>shots explained</em></div>" +
-        '<div class="lv-sheetpic"><span class="lv-big gold">+' + L.pay(s, cur().tiers) + "</span><em>if you’re right</em>" + (bonus ? '<span class="lv-plusbonus">+' + view.bonus.coins + " bonus</span>" : "") + "</div></div>" +
+        (view.fun ? '<div class="lv-sheetpic"><span class="lv-big">✦</span><em>for fun · no coins</em></div></div>'
+          : '<div class="lv-sheetpic"><span class="lv-big gold">+' + L.pay(s, cur().tiers) + "</span><em>if you’re right</em>" + (bonus ? '<span class="lv-plusbonus">+' + view.bonus.coins + " bonus</span>" : "") + "</div></div>") +
         '<p class="lv-once">One try</p><div class="lv-act2"><button type="button" class="btn lv-yes">Crack it</button><button type="button" class="btn ghost lv-no">Not yet</button></div>';
       c.hidden = false; q(".lv-act").hidden = true; c.scrollIntoView({ block: "center", behavior: "smooth" });
     }
@@ -346,6 +349,11 @@
     }
     // after the last vault: all three at a glance, the bonus, the day's coins
     function summaryHTML() {
+      if (view.fun) {
+        var got = 0;
+        return '<div class="lv-sumrow">' + view.levels.map(function (x) { var ok = x.done && x.done.right; got += ok ? 1 : 0; return '<span class="lv-sum ' + (ok ? "won" : "lost") + '">' + miniVault(x.n) + "<b>" + (ok ? "✓" : "✗") + "</b></span>"; }).join("") + "</div>" +
+          '<p class="lv-total">Cracked <b>' + got + "</b> of 3 · for fun</p>";
+      }
       var total = 0;
       var row = view.levels.map(function (x) { var ok = x.done && x.done.right; total += ok ? x.done.coins : 0; return '<span class="lv-sum ' + (ok ? "won" : "lost") + '">' + miniVault(x.n) + "<b>" + (ok ? "+" + x.done.coins : "✗") + "</b></span>"; }).join("");
       if (view.bonus.got) total += view.bonus.coins;
@@ -362,7 +370,9 @@
         if (dead || lv !== i) return;
         var e = q(".lv-end"), s = shots().length, last = view.at >= view.levels.length, nextAt = view.at;
         e.className = "lv-end " + (d.right ? "win" : "lose") + (last ? " final" : "");
-        e.innerHTML = d.right
+        e.innerHTML = d.right && view.fun
+          ? '<div class="lv-rays"></div><div class="lv-seal">✓</div><h2>Cracked</h2><p>Vault ' + (i + 1) + " · " + s + (s === 1 ? " shot" : " shots") + " · for fun</p>"
+          : d.right
           ? '<div class="lv-rays"></div><img class="lv-coin" src="' + ART + 'props/coin.webp" alt=""><h2>+' + d.coins + "</h2><p>Vault " + (i + 1) + " cracked · " + s + (s === 1 ? " shot" : " shots") + "</p>"
           : '<div class="lv-lock">✕</div><h2>The vault holds</h2><p class="lv-key"><span class="k gold">' + MIRICON + '</span>yours ✓<span class="k red">' + MIRICON + '</span>yours ✗<span class="k silver">' + MIRICON + "</span>real</p>";
         if (last) e.innerHTML += summaryHTML();

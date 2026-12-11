@@ -5,11 +5,11 @@
   "use strict";
   const START_HEARTS = 3, NIGHT_CAP = 40, GEMS_A_NIGHT = 2;
   const DRAGONS = [
-    { id: "ignis", name: "Ignis", title: "the Red", goal: 250, mult: 1, look: "lair", flavour: "honest",
+    { id: "ignis", name: "Ignis", title: "the Red", goal: 250, mult: 1, wake: 1, look: "lair", flavour: "honest",
       tell: "His face never lies." },
-    { id: "rimehorn", name: "Rimehorn", title: "the Frost", goal: 500, mult: 1, look: "rime", flavour: "memory",
+    { id: "rimehorn", name: "Rimehorn", title: "the Frost", goal: 500, mult: 1, wake: 1.5, look: "rime", flavour: "memory",
       tell: "Frost lingers. Tonight's noise sets tomorrow's sleep." },
-    { id: "vesperax", name: "Vesperax", title: "the Eclipse", goal: 1000, mult: 1, look: "vesperax", flavour: "liar",
+    { id: "vesperax", name: "Vesperax", title: "the Eclipse", goal: 1000, mult: 1, wake: 2.2, look: "vesperax", flavour: "liar",
       tell: "His face can lie. The eclipse never does." },
   ];
   // how deeply he sleeps tonight: his starting point, hidden behind words
@@ -93,7 +93,8 @@
     return Math.round(g);
   }
   const gemsAllowed = (T) => GEMS_A_NIGHT + (lvl(T, "magpie") >= 3 ? 1 : 0);
-  const noiseOf = (T, m) => MOVE[m].noise * [1, 0.8, 0.65, 0.5][lvl(T, "step")];
+  // each dragon wakes more easily than the last: every grab is louder to him
+  const noiseOf = (T, m) => MOVE[m].noise * [1, 0.8, 0.65, 0.5][lvl(T, "step")] * (dragon(T).wake || 1);
   function canMove(T, m) { const N = T.N; if (!N || N.ended) return false; if (m === "gem") return N.gems < gemsAllowed(T); return !!MOVE[m]; }
   const after = (T, m) => Math.min(95, T.N.rage + noiseOf(T, m));
   // the look the player sees: true on Ignis and Rimehorn; Vesperax sometimes looks one step calmer than he is

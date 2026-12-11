@@ -1161,6 +1161,7 @@ export class Game extends DurableObject {
       resetAt: this.puzzleEnds(),
       reward: rewardOf(p),
       paid: this.phase() === "revealed",
+      fun: !!inv.out,
     };
   }
 
@@ -1191,12 +1192,12 @@ export class Game extends DurableObject {
       no: this.puzzleMark(p), day, held: this.puzzleHeld(), resetAt: this.puzzleEnds(),
       reward: end && end.right ? end.pay : rewardOf(p),
       paid: this.phase() === "revealed",
+      fun: !!inv.out,
     };
   }
   async forgerWeigh(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    if (inv.out) return json({ error: "You are out of the game." }, 403);
     const body = await readJson(request), day = this.puzzleDay(), p = this.puzzleFor(inv.number, day);
     if (p.type !== "forger" || (body.no != null && Number(body.no) !== this.puzzleMark(p))) return json({ error: "The puzzle has changed. Here it is." }, 409);
     const st = this.forgerState(inv.number, day);
@@ -1215,15 +1216,17 @@ export class Game extends DurableObject {
     const st = this.forgerState(inv.number, day);
     if (st.end) return json({ error: "You have already named the fake." }, 409);
     const res = FORGER.accuse(st.w, FORGER.LETTERS.indexOf(m[1]), m[2] === "+" ? 1 : -1, this.forgerSeed(inv.number, day));
-    st.end = { right: res.right, c: res.c, s: res.s, pay: res.right ? FORGER.pay(st.w.length) : 0 };
+    // a player who is out plays for fun: no coins, no news, not on the board (solved = 2)
+    const fun = !!inv.out;
+    st.end = { right: res.right, c: res.c, s: res.s, pay: res.right && !fun ? FORGER.pay(st.w.length) : 0 };
     this.set("forger:" + day + ":" + inv.number, JSON.stringify(st));
     // one try, spent: right or wrong, the puzzle is over for this player
     this.sql.exec(
       `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, ?, ?)
        ON CONFLICT(number, day) DO UPDATE SET tries = excluded.tries, solved = excluded.solved`,
-      inv.number, day, PUZZLE_TRIES, res.right ? 1 : 0,
+      inv.number, day, PUZZLE_TRIES, res.right ? (fun ? 2 : 1) : 0,
     );
-    if (res.right) {
+    if (res.right && !fun) {
       if (st.end.pay) this.addCoins(inv.number, st.end.pay);
       this.sql.exec(`INSERT INTO notices (kind, n, day, at) VALUES ('solved', ?, ?, ?)`, inv.number, day, Date.now());
       this.broadcast({ t: "news" });
@@ -1254,7 +1257,9 @@ export class Game extends DurableObject {
         };
       }),
       bonus: { coins: LASER.BONUS, got: !!st.bonus },
-      tries: last ? 1 : 0, left: last ? 0 : 1, solved: !!st.bonus, answer: undefined,
+      // out of the game: playing for fun, for no coins
+      fun: !!inv.out,
+      tries: last ? 1 : 0, left: last ? 0 : 1, solved: !!st.bonus || (last && st.runs.every((r) => r.end && r.end.right)), answer: undefined,
       no: this.puzzleMark(p), day, held: this.puzzleHeld(), resetAt: this.puzzleEnds(),
       reward: rewardOf(p),
       paid: this.phase() === "revealed",
@@ -1268,7 +1273,8 @@ export class Game extends DurableObject {
       const L = LASER.LEVELS[i], s = run.s.length;
       return L.n + "×" + L.n + " " + (run.end ? (run.end.right ? "+" + run.end.coins + " in " + s : "✗ after " + s) : s + " shots so far");
     });
-    return parts.join(" · ") + (st.bonus ? " · bonus +" + LASER.BONUS : "");
+    const fun = this.sql.exec(`SELECT out FROM invites WHERE number = ?`, n).toArray().some((r) => r.out);
+    return parts.join(" · ") + (st.bonus ? " · bonus +" + LASER.BONUS : "") + (fun ? " (for fun)" : "");
   }
   laserCheck(inv, body) {
     const day = this.puzzleDay(), p = this.puzzleFor(inv.number, day);
@@ -1281,7 +1287,6 @@ export class Game extends DurableObject {
   async laserFire(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    if (inv.out) return json({ error: "You are out of the game." }, 403);
     const body = await readJson(request), c = this.laserCheck(inv, body);
     if (c.err) return c.err;
     const run = c.st.runs[c.lv], at = Number(body.p);
@@ -1297,7 +1302,6 @@ export class Game extends DurableObject {
   async laserCrack(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    if (inv.out) return json({ error: "You are out of the game." }, 403);
     const body = await readJson(request), c = this.laserCheck(inv, body);
     if (c.err) return c.err;
     const { day, st, lv, v } = c, run = st.runs[lv], L = LASER.LEVELS[lv];
@@ -1308,20 +1312,22 @@ export class Game extends DurableObject {
     });
     if (!ok) return json({ error: "Place exactly " + v.k + " mirrors, one to a tile." }, 400);
     const right = LASER.same(marks, v.mirrors, v.n);
-    run.end = { right, coins: right ? LASER.pay(run.s.length, L.tiers) : 0, marks };
+    // a player who is out plays for fun: no coins, no bonus, no news, not on the board (solved = 2)
+    const fun = !!inv.out;
+    run.end = { right, coins: right && !fun ? LASER.pay(run.s.length, L.tiers) : 0, marks };
     if (run.end.coins) this.addCoins(inv.number, run.end.coins);
     st.at = lv + 1;
     const over = st.at >= LASER.LEVELS.length, all = st.runs.every((r) => r.end && r.end.right);
-    if (over && all) { st.bonus = true; this.addCoins(inv.number, LASER.BONUS); }
+    if (over && all && !fun) { st.bonus = true; this.addCoins(inv.number, LASER.BONUS); }
     this.set("laser3:" + day + ":" + inv.number, JSON.stringify(st));
     if (over) {
       // the day's puzzle is over for this player: solved if they cracked all three
       this.sql.exec(
         `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, ?, ?)
          ON CONFLICT(number, day) DO UPDATE SET tries = excluded.tries, solved = excluded.solved`,
-        inv.number, day, PUZZLE_TRIES, all ? 1 : 0,
+        inv.number, day, PUZZLE_TRIES, all ? (fun ? 2 : 1) : 0,
       );
-      if (all) {
+      if (all && !fun) {
         this.sql.exec(`INSERT INTO notices (kind, n, day, at) VALUES ('solved', ?, ?, ?)`, inv.number, day, Date.now());
         this.broadcast({ t: "news" });
       }
@@ -1332,7 +1338,6 @@ export class Game extends DurableObject {
   async puzzleAnswer(request) {
     const inv = this.inHall(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    if (inv.out) return json({ error: "You are out of the game." }, 403);
     const body = await readJson(request);
     const day = this.puzzleDay();
     // the page was showing a puzzle that has since been replaced: do not spend a try on the new one
@@ -1344,15 +1349,15 @@ export class Game extends DurableObject {
     const now = this.puzzleFor(inv.number, day);
     if (now.type === "forger") return this.forgerAccuse(inv, day, now, body.answer);
     if (now.type === "laser") return json({ error: "Crack the vault from the puzzle room." }, 400);
-    const right = sameAnswer(body.answer, now.answer);
+    const right = sameAnswer(body.answer, now.answer), fun = !!inv.out;
     this.sql.exec(
       `INSERT INTO puzzle_tries (number, day, tries, solved) VALUES (?, ?, 1, ?)
        ON CONFLICT(number, day) DO UPDATE SET tries = tries + 1, solved = excluded.solved`,
       inv.number,
       day,
-      right ? 1 : 0,
+      right ? (fun ? 2 : 1) : 0, // a player who is out plays for fun: no coins, no news, not on the board
     );
-    if (right) {
+    if (right && !fun) {
       this.addCoins(inv.number, rewardOf(now));
       // every other player is told, so those who have not tried today are nudged to
       this.sql.exec(`INSERT INTO notices (kind, n, day, at) VALUES ('solved', ?, ?, ?)`, inv.number, day, Date.now());

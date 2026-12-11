@@ -2170,7 +2170,7 @@
   }
 
   function outLine(out) {
-    return out < 0 ? "You resigned your spot. You can still watch." : "You are out of the game. You can still watch.";
+    return out < 0 ? "You resigned your spot. You can still watch, solve the puzzles and play Dragon Hoard for fun." : "You are out of the game. You can still watch, solve the puzzles and play Dragon Hoard for fun.";
   }
 
   var nowSeen = "", nowTimer = null;
@@ -2634,7 +2634,7 @@
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
       (hoardOn() && hall.hoard.playing ? '<button type="button" class="menu-night" data-act="hoardGo"><span><i>' + (hall.hoard.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 6 · Dragon Hoard</b></span><small>" + esc(hoardStep().cta) + "</small></button>" : "") +
-      '<button type="button" class="menu-night" data-act="hoardPractice"><span><i>Practice · nothing counts</i><b>Dragon Hoard against bots</b></span><small>Try it</small></button>' +
+      '<button type="button" class="menu-night" data-act="hoardPractice"><span><i>' + (hall && hall.out ? "For fun · nothing counts" : "Practice · nothing counts") + "</i><b>Dragon Hoard against bots</b></span><small>" + (hall && hall.out ? "Play" : "Try it") + "</small></button>" +
       (hall.blackout && hall.blackout.status === "done" ? "" : '<button type="button" class="menu-night" data-act="blackoutPractice"><span><i>Practice · nothing counts</i><b>Blackout against bots</b></span><small>Try it</small></button>') +
       (blackoutShopOn() && hall.blackout.status === "setup" ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>Hiding now</i><b>Game 5 · Blackout</b></span><small>Your square</small></button>' : "") +
       (blackoutOn() ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>' + (hall.blackout.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 5 · Blackout</b></span><small>" + esc(blackoutStep().cta) + "</small></button>" : "") +
@@ -2714,12 +2714,12 @@
   function dressWorld() {
     var n = hall && hall.night;
     // once The Ladder is over, the arena is dressed for The Labyrinth; once the Labyrinth is over, for The Heist
-    var set = blackoutArena() ? "blackout" : doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
+    var set = hall && (hall.hoard || hoardSoon()) ? "hoard" : blackoutArena() ? "blackout" : doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
     WORLD.setArena(set);
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
     WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
-    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" || set === "blackout" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" || set === "blackout" || set === "hoard" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
@@ -3395,18 +3395,19 @@
   function hoardStep() {
     var h = hall.hoard;
     if (h.status === "done") return { line: "Dragon Hoard is over." + (h.place ? " You came " + h.place + (h.keep ? " and won " + plural(h.keep, "coin", "coins") + "." : h.out ? " and are out of the game." : ".") : ""), cta: "See the table" };
-    if (!h.playing) return { line: "Game 6, Dragon Hoard, is being played. You can practise it against bots; nothing counts.", cta: "Practise" };
+    if (!h.playing) return hall.out ? { line: "You are out of the game, but Dragon Hoard is yours to play for fun: rob the three dragons against 5 bots. Nothing counts.", cta: "Play for fun" } : { line: "Game 6, Dragon Hoard, is being played. You can practise it against bots; nothing counts.", cta: "Practise" };
     if (h.over) return { line: "Your Dragon Hoard run is over. The table is revealed when the GameMaster counts.", cta: "See your run" };
     if (h.night) return { line: "Dragon Hoard: you are on night " + h.night + ". Go back in when you are ready.", cta: "Continue your heist" };
     return { line: "Game 6, Dragon Hoard, is open: rob three sleeping dragons, one after another, in the fewest nights. One run, no restarts.", cta: "Play Dragon Hoard" };
   }
   function hoardLine() {
+    if (hoardSoon() && hall.out) return { text: "Game 6 is Dragon Hoard. You are out of the game, but you can play it for fun against 5 bots. Nothing counts.", act: ["hoardPractice", "Play for fun"] };
     if (hoardSoon()) return { text: "Game 6 is Dragon Hoard: rob three sleeping dragons, one after another, in the fewest nights. It begins when the GameMaster starts it. Practise it now against bots; nothing counts.", act: ["hoardPractice", "Practise against bots"], act2: blackoutOn() ? ["blackoutGo", blackoutStep().cta] : null };
     var s = hoardStep();
-    return hall.hoard.playing ? { text: s.line, act: ["hoardGo", s.cta], act2: ["hoardPractice", "Practise vs bots"] } : { text: s.line, act: ["hoardPractice", "Practise against bots"] };
+    return hall.hoard.playing ? { text: s.line, act: ["hoardGo", s.cta], act2: ["hoardPractice", "Practise vs bots"] } : { text: s.line, act: ["hoardPractice", hall.out ? "Play for fun" : "Practise against bots"] };
   }
   function hoardOpen(practice) {
-    try { sessionStorage.setItem("dpHoardPractice", JSON.stringify({ n: me && me.number, avatar: (me && me.avatar) || null })); } catch (e) {}
+    try { sessionStorage.setItem("dpHoardPractice", JSON.stringify({ n: me && me.number, avatar: (me && me.avatar) || null, fun: !!(hall && hall.out) })); } catch (e) {}
     location.href = "/hoard/" + (practice ? "?practice=1" : "");
   }
   function blackoutStep() {
@@ -4359,14 +4360,14 @@
       body = '<div class="pz-tiles wide">' + p.data.terms.map(function (t) { return "<b>" + t + "</b>"; }).join("") + '<b class="q">?</b></div>';
     }
     var end = p.solved
-      ? '<div class="pz-done ok"><b>Solved.</b> +' + plural(p.reward, "coin", "coins") + ", paid into your balance. One puzzle a day.</div>"
+      ? (p.fun ? '<div class="pz-done ok"><b>Solved.</b> For fun: you are out of the game, so no coins. One puzzle a day.</div>' : '<div class="pz-done ok"><b>Solved.</b> +' + plural(p.reward, "coin", "coins") + ", paid into your balance. One puzzle a day.</div>")
       : p.left <= 0
         ? '<div class="pz-done"><b>No tries left.</b> The answer was ' + esc(p.answer) + ". One puzzle a day.</div>"
         : p.type === "truth" ? '<p class="pz-left">' + plural(p.left, "try", "tries") + " left</p>"
         : '<div class="composer pz-form" id="pz-form"><input type="text" id="pz-answer" maxlength="24" autocomplete="off" autocapitalize="characters" enterkeyhint="send" inputmode="' + (p.type === "cipher" ? "text" : "numeric") + '" placeholder="Your answer" aria-label="Your answer">' +
           '<button type="button" class="btn send" id="pz-send">Try</button></div><p class="pz-left">' + plural(p.left, "try", "tries") + " left today</p>";
     box.innerHTML =
-      '<div class="s-card now"><i>Worth ' + plural(p.reward, "coin", "coins") + " · three tries</i><h2>" + esc(p.title) + "</h2>" + (p.type === "truth" ? '<p class="lz-intro">Ten subjects. You don’t know who is human and who is an AI. Work out who is who for all ten to win ' + plural(p.reward, "coin", "coins") + ".</p>" : "") + '<div class="pz-body">' + body + "</div>" + (p.type === "truth" ? "" : "<p>" + esc(p.type === "keys" ? (open ? "Or type the six numbers in order." : "") : (p.data && p.data.ask) || p.ask) + "</p>") + end + "</div>" +
+      '<div class="s-card now"><i>' + (p.fun ? "For fun · no coins · three tries" : "Worth " + plural(p.reward, "coin", "coins") + " · three tries") + "</i><h2>" + esc(p.title) + "</h2>" + (p.type === "truth" ? '<p class="lz-intro">Ten subjects. You don’t know who is human and who is an AI. Work out who is who for all ten' + (p.fun ? "." : " to win " + plural(p.reward, "coin", "coins") + ".") + "</p>" : "") + '<div class="pz-body">' + body + "</div>" + (p.type === "truth" ? "" : "<p>" + esc(p.type === "keys" ? (open ? "Or type the six numbers in order." : "") : (p.data && p.data.ask) || p.ask) + "</p>") + end + "</div>" +
       (p.held
         // the GM is holding this puzzle: it does not change at midnight, and nobody knows yet when it will
         ? '<div class="s-card"><i>Next puzzle</i><b class="s-count small">TBD</b><p>This puzzle stays open until the GM starts the next one. Every player gets the same puzzle.</p>'
@@ -4534,10 +4535,10 @@
     el.setAttribute("role", "alertdialog");
     el.innerHTML = kind === "win"
       ? '<div class="pz-burst" aria-hidden="true"></div><div class="pz-coin">' + ART.bigCoin() + "</div><h2>Puzzle solved</h2>" +
-        '<p class="pz-plus">+' + plural(p.reward, "coin", "coins") + '</p><p class="pz-note" id="pz-bal">Paid into your balance.</p>' +
+        (p.fun ? '<p class="pz-plus">For fun</p><p class="pz-note">You are out of the game, so no coins. Well played.</p>' : '<p class="pz-plus">+' + plural(p.reward, "coin", "coins") + '</p><p class="pz-note" id="pz-bal">Paid into your balance.</p>') +
         '<button type="button" class="btn narrow" data-act="pzDone">Continue</button>'
       : '<div class="pz-x" aria-hidden="true"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="#ff5a4d" stroke-width="7"/><path d="M41 41l38 38M79 41 41 79" stroke="#ff5a4d" stroke-width="9" stroke-linecap="round"/></svg></div>' +
-        "<h2>" + (p.type === "forger" ? "The forger got away" : "Puzzle failed") + "</h2><p class=\"pz-plus\">" + (p.type === "forger" ? "The fake was coin " : "The answer was ") + esc(p.answer) + '</p><p class="pz-note">' + (p.held ? "No coin this time. The GM will start the next puzzle." : "No coin today. A new puzzle arrives at midnight EST.") + "</p>" +
+        "<h2>" + (p.type === "forger" ? "The forger got away" : "Puzzle failed") + "</h2><p class=\"pz-plus\">" + (p.type === "forger" ? "The fake was coin " : "The answer was ") + esc(p.answer) + '</p><p class="pz-note">' + (p.held ? (p.fun ? "The GM will start the next puzzle." : "No coin this time. The GM will start the next puzzle.") : (p.fun ? "A new puzzle arrives at midnight EST." : "No coin today. A new puzzle arrives at midnight EST.")) + "</p>" +
         '<button type="button" class="btn narrow" data-act="pzDone">Continue</button>';
     (root.firstElementChild || root).appendChild(el);
   }
@@ -6229,11 +6230,11 @@
     else if (name === "heistPractice") heistPractice();
     else if (name === "heistGo") heistGo();
     else if (name === "doorsGo") doorsGo();
+    else if (name === "doorsFilm") doorsFilm(true);
     else if (name === "blackoutGo") blackoutGo();
     else if (name === "blackoutPractice") location.href = "/blackout.html?practice=1";
     else if (name === "hoardGo") hoardOpen(false);
     else if (name === "hoardPractice") hoardOpen(true);
-    else if (name === "doorsFilm") doorsFilm(true);
     else if (name === "heistWalk") heistWalk();
     else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }
     else if (name === "heistLedger") heistLedger(false);
