@@ -4918,7 +4918,14 @@ export class Game extends DurableObject {
     const key = "n:" + day + ":" + Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip + ":" + this.pubSalt())))).slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
     const used = (this.sql.exec(`SELECT n FROM pub_limits WHERE k = ?`, key).toArray()[0] || { n: 0 }).n;
     if (used >= 12) return json({ error: "Too many new names from here today. Try again tomorrow." }, 429);
-    if (this.sql.exec(`SELECT 1 FROM pub_players WHERE lname = ?`, nm.lname).toArray().length) return json({ error: "That name is taken. If it's yours, log in.", taken: true }, 409);
+    const holder = this.sql.exec(`SELECT * FROM pub_players WHERE lname = ?`, nm.lname).toArray()[0];
+    if (holder) {
+      // a name nobody saved, never finished with and nobody has touched for a week goes back to the pool
+      const idle = Date.now() - Math.max(holder.created || 0, holder.at || 0) > 7 * 864e5;
+      if (!holder.pw && !holder.finished && idle) this.pubRename(holder);
+      else if (holder.pw) return json({ error: "That name is taken. If it's yours, log in.", taken: true, saved: true }, 409);
+      else return json({ error: "That name is taken. It was never saved with a password, so nobody can log in to it. Pick another name.", taken: true, saved: false }, 409);
+    }
     const id = this.pubHex(6), token = this.pubHex(16);
     this.sql.exec(`INSERT INTO pub_players (id, token, name, lname, created) VALUES (?, ?, ?, ?, ?)`, id, token, nm.name, nm.lname, Date.now());
     this.sql.exec(`INSERT INTO pub_limits (k, n) VALUES (?, 1) ON CONFLICT(k) DO UPDATE SET n = n + 1`, key);
@@ -4926,6 +4933,14 @@ export class Game extends DurableObject {
     return json({ ok: true, id, token, name: nm.name });
   }
   pubSalt() { let s = this.get("pub_salt", ""); if (!s) { s = this.pubHex(16); this.set("pub_salt", s); } return s; }
+  // frees a name: the old holder keeps everything (runs, board place, key) under "name-old", "name-old2", ...
+  pubRename(p) {
+    for (let i = 1; i < 999; i++) {
+      const name = p.name + "-old" + (i > 1 ? i : ""), lname = name.toLowerCase();
+      if (!this.sql.exec(`SELECT 1 FROM pub_players WHERE lname = ?`, lname).toArray().length) { this.sql.exec(`UPDATE pub_players SET name = ?, lname = ? WHERE id = ?`, name, lname, p.id); return name; }
+    }
+    return null;
+  }
   pubRun(p) { try { return p.run ? JSON.parse(p.run) : null; } catch (e) { return null; } }
   pubView(p) {
     const run = this.pubRun(p), v = { status: "open", playing: true, public: true, seq: p.seq, name: p.name, runs: p.runs, saved: !!p.pw, me: null };
@@ -5081,11 +5096,25 @@ export class Game extends DurableObject {
   async pubAdmin(request) {
     const body = (await readJson(request)) || {};
     if ((body.do === "hide" || body.do === "unhide") && typeof body.id === "string") this.sql.exec(`UPDATE pub_players SET hidden = ? WHERE id = ?`, body.do === "hide" ? 1 : 0, body.id);
+    let note = null, found = null;
+    const one = typeof body.id === "string" ? this.sql.exec(`SELECT * FROM pub_players WHERE id = ?`, body.id).toArray()[0] : null;
+    // free a name so someone can take it (the old holder keeps their runs as "name-old")
+    if (body.do === "free" && one) note = "Freed " + one.name + ". The old profile is now " + this.pubRename(one) + ".";
+    // give a player a new password (for one who forgot theirs, or never set one but still has their device)
+    if (body.do === "setpw" && one) {
+      const pw = String(body.password || "");
+      note = pw.length < 6 || pw.length > 64 ? "Use 6 to 64 characters." : (this.sql.exec(`UPDATE pub_players SET pw = ? WHERE id = ?`, await this.pubHash(pw), one.id), "New password set for " + one.name + ".");
+    }
+    if (typeof body.find === "string" && body.find.trim()) {
+      const q = "%" + body.find.trim().toLowerCase().replace(/[%_]/g, "") + "%";
+      found = this.sql.exec(`SELECT id, name, created, at, runs, finished, hidden, pw FROM pub_players WHERE lname LIKE ? ORDER BY created DESC LIMIT 20`, q).toArray()
+        .map((x) => ({ id: x.id, name: x.name, created: x.created, at: x.at, runs: x.runs, finished: x.finished, hidden: !!x.hidden, saved: !!x.pw }));
+    }
     const order = `b_done DESC, CASE WHEN b_done = 1 THEN b_nights ELSE 0 END ASC, CASE WHEN b_done = 1 THEN b_hearts ELSE 0 END DESC, b_total DESC`;
     const c = this.sql.exec(`SELECT COUNT(*) AS players, COALESCE(SUM(runs), 0) AS runs, COALESCE(SUM(finished), 0) AS finished, COALESCE(SUM(CASE WHEN at > ? THEN 1 ELSE 0 END), 0) AS today, COALESCE(SUM(CASE WHEN pw IS NOT NULL THEN 1 ELSE 0 END), 0) AS saved FROM pub_players`, Date.now() - 864e5).one();
     const top = this.sql.exec(`SELECT * FROM pub_players WHERE b_done IS NOT NULL ORDER BY ${order} LIMIT 100`).toArray().map((p) => Object.assign(this.pubRow(p), { id: p.id, hidden: !!p.hidden, runs: p.runs }));
     const fresh = this.sql.exec(`SELECT id, name, created, runs, hidden FROM pub_players ORDER BY created DESC LIMIT 30`).toArray();
-    return json({ counts: c, top, fresh });
+    return json({ counts: c, top, fresh, found, note });
   }
   async hostPub(request, method) {
     const body = method === "POST" ? (await readJson(request)) || {} : {};

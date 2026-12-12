@@ -494,6 +494,19 @@
 
   // ---------- the public page: pick a name, play, and see yourself on the world board ----------
   const SITE = location.origin + "/dragon";
+  // arriving by a sign-in link (/dragon#k=...): take on that profile, then wipe the key from the address bar
+  async function pubLinkIn() {
+    const m = /[#&]k=([0-9a-f]{32})/.exec(location.hash || ""); if (!m) return;
+    try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    const cur = pubMe();
+    if (cur && cur.token === m[1]) return;
+    try {
+      const r = await fetch("/api/pub/me", { headers: { "X-Pub-Token": m[1] } }); if (!r.ok) throw new Error("bad");
+      const v = await r.json();
+      if (cur && !window.confirm("Switch this device to " + v.name + "? " + (cur.saved ? "You can log back in to " + cur.name + " with its password." : cur.name + " was never saved, so it will be lost here."))) return;
+      pubSet({ token: m[1], name: v.name, saved: !!v.saved }); toTitle(); toast("Signed in as " + v.name + ".");
+    } catch (e) { toast("That sign-in link doesn't work any more."); }
+  }
   function pubTitle() {
     const t = $("#title"); if (!t) return;
     const chip = t.querySelector(".pracchip"); if (chip) chip.innerHTML = '<span class="m">World leaderboard</span><span class="d">Steal their gold while they sleep. Don\'t wake them.</span>';
@@ -523,7 +536,7 @@
         }
         if (!store.get(KEY.how)) { ov("title", false); app.classList.remove("pubnew"); return howTo(() => pubPlay().catch((e) => { toast(e.message); toTitle(); })); }
         await pubPlay();
-      } catch (e) { msg(e.message); if (e.data && e.data.taken) { const b = $("#pubprofb"); if (b) b.classList.add("pulse"); } }
+      } catch (e) { msg(e.message); if (e.data && e.data.taken && e.data.saved) { const b = $("#pubprofb"); if (b) b.classList.add("pulse"); } }
       going = false;
     };
     const inp = $("#pubname"); if (inp) inp.onkeydown = (e) => { if (e.key === "Enter") $("#pubgo").click(); };
@@ -712,6 +725,13 @@
       (x.powers || []).filter((id) => X.POWERS[id]).map((id) => ICON.img(X.POWERS[id].art, 24, X.POWERS[id].name)).join("") + '</div></div><span class="bg">' + (x.total || 0) + ICON.coinI(20) + "</span></div>").join("")
       : '<p class="bnone">No finished heists yet.</p>';
     box.innerHTML = h;
+    const mv = document.createElement("button"); mv.textContent = "Copy sign-in link";
+    mv.onclick = async () => {
+      const link = location.origin + "/dragon#k=" + me.token;
+      try { await navigator.clipboard.writeText(link); toast("Link copied. Open it on your other device. Anyone with it can play as you, so keep it to yourself."); }
+      catch (e) { window.prompt("Open this link on your other device. Anyone with it can play as you:", link); }
+    };
+    $("#proflinks").appendChild(mv);
     if (P.saved) { const out = document.createElement("button"); out.textContent = "Log out on this device"; out.onclick = () => { pubSet(null); ov("prof", false); $("#end").classList.remove("pubend"); T = null; toTitle(); toast("Logged out."); }; $("#proflinks").appendChild(out); }
     else {
       const go = async () => {
@@ -966,4 +986,5 @@
   window.__dh = { X, get T() { return T; }, move: (m) => doMove(m), bank: () => doBank(), hum: () => doHum(), start, toTitle, howTo, fit, pickScreen, finale, card: drawCard, real: (v) => startReal(v), get busy() { return busy; } };
   deskInit();
   toTitle();
+  if (PUB) pubLinkIn();
 })();

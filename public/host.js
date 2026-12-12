@@ -1521,10 +1521,14 @@
   }
   // the public page (/dragon): anyone plays with a name; the GM sees the board and can hide a name from it
   var g6PubData = null, g6PubBusy = false;
+  var g6PubFind = "";
+  document.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target && e.target.id === "g6-find") { e.preventDefault(); var fb = document.querySelector('[data-g6="pubfind"]'); if (fb) fb.click(); } });
   function g6PubLoad(body) {
     if (g6PubBusy && !body) return;
     g6PubBusy = true;
-    return api("POST", "/api/host/pub", body || {}).then(function (r) { g6PubBusy = false; g6PubData = r; if (g6Last) drawG6(g6Last, true); }).catch(function (err) { g6PubBusy = false; toast(err.message); });
+    body = body || {};
+    if (g6PubFind && body.find === undefined) body.find = g6PubFind;
+    return api("POST", "/api/host/pub", body).then(function (r) { g6PubBusy = false; g6PubData = r; if (r && r.note) toast(r.note); if (g6Last) drawG6(g6Last, true); }).catch(function (err) { g6PubBusy = false; toast(err.message); });
   }
   function g6Pub() {
     var d = g6PubData;
@@ -1534,7 +1538,14 @@
     var btn = function (x) { return x.hidden ? '<button type="button" class="link" data-g6="pubshow" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Show</button>' : '<button type="button" class="link" data-g6="pubhide" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Hide</button>'; };
     var head = '<div class="g5-next"><p><b>Public Dragon Hoard</b> at <a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(link) + "</a>. Anyone plays with just a name; every roll is made on the server. " +
       (c.players || 0) + " names · " + (c.runs || 0) + " heists started · " + (c.finished || 0) + " finished · " + (c.today || 0) + " played in the last day · " + (c.saved || 0) + " saved with a password.</p>" +
-      '<div class="row"><button type="button" class="btn ghost" data-g6="pubload">Refresh</button></div></div>';
+      '<div class="row"><button type="button" class="btn ghost" data-g6="pubload">Refresh</button></div></div>' +
+      '<h4>Find a thief</h4><p class="g3-small">For a player who can\'t get their name back: free it so they can take it again, or give them a new password.</p>' +
+      '<div class="row"><input id="g6-find" type="search" placeholder="Part of a name" value="' + esc(g6PubFind) + '" autocomplete="off"><button type="button" class="btn ghost" data-g6="pubfind">Find</button></div>' +
+      (d.found ? (d.found.length ? '<ul>' + d.found.map(function (x) {
+        return "<li><b>" + esc(x.name) + "</b>" + (x.hidden ? " (hidden)" : "") + ' <small class="g3-small">' + (x.saved ? "saved with a password" : "never saved") + " · " + x.runs + " heists, " + x.finished + " finished · joined " + esc(htime(x.created)) + (x.at ? " · last played " + esc(htime(x.at)) : "") + "</small> " +
+          '<button type="button" class="link" data-g6="pubfree" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Free name</button> ' +
+          '<button type="button" class="link" data-g6="pubsetpw" data-id="' + esc(x.id) + '" data-name="' + esc(x.name) + '">Set password</button> ' + btn(x) + "</li>";
+      }).join("") + "</ul>" : '<p class="g3-small">No names match.</p>') : "");
     var rows = (d.top || []).map(function (x, i) {
       return "<tr" + (x.hidden ? ' style="opacity:.45"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(x.name) + "</td><td>" + (x.done ? "All 3 · " + x.nights + " nights · " + x.hearts + " ♥" : (x.why === "cap" ? "Out of nights" : "Burned") + " · " + x.total + " gold") + "</td><td>" + x.runs + "</td><td>" + btn(x) + "</td></tr>";
     }).join("");
@@ -1601,6 +1612,17 @@
       return g6PubLoad({ do: what === "pubhide" ? "hide" : "unhide", id: pid });
     }
     if (what === "pubload") return g6PubLoad();
+    if (what === "pubfind") { var fi = $("g6-find"); g6PubFind = fi ? fi.value.trim() : ""; return g6PubLoad({ find: g6PubFind }); }
+    if (what === "pubfree") {
+      var fn = b.getAttribute("data-name");
+      if (!window.confirm("Free the name " + fn + "? Their profile keeps its runs and board place as " + fn + "-old, and anyone can take " + fn + " again.")) return;
+      return g6PubLoad({ do: "free", id: b.getAttribute("data-id") });
+    }
+    if (what === "pubsetpw") {
+      var pw = window.prompt("New password for " + b.getAttribute("data-name") + " (6 to 64 characters). Tell them privately; they log in with their name and this password.");
+      if (!pw) return;
+      return g6PubLoad({ do: "setpw", id: b.getAttribute("data-id"), password: pw });
+    }
     if (what === "freshtester") { if (!window.confirm("Start the tester afresh?")) return; return g6Do({ do: "freshtester" }, "The tester starts afresh."); }
     if (what === "reset") { if (!window.confirm("Take Dragon Hoard back? It is deleted.")) return; return g6Do({ do: "reset" }, "Taken back."); }
   }
