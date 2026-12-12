@@ -282,7 +282,7 @@
   // made of have changed on the server. If they have, it is running old code, so it loads itself again: but only
   // while the player is standing in a room with nothing open and nothing half typed, or is not looking at the page.
   var codeSeen = {}, codeStale = false;
-  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css", "/doors/reveal.js", "/doors/reveal.css", "/blackout/reveal.js", "/blackout/reveal.css", "/laser.js", "/laserui.js", "/laser.css"];
+  var CODE_FILES = ["/app.js", "/world.js", "/avatar.js", "/ladder.js", "/traps.js", "/maze.js", "/mazeui.js", "/clockart.js", "/casino.js", "/casinoui.js", "/play.css", "/maze.css", "/casino.css", "/app.css", "/heist/reveal.js", "/heist/reveal.css", "/doors/reveal.js", "/doors/reveal.css", "/blackout/reveal.js", "/blackout/reveal.css", "/hoardfilm/reveal.js", "/hoardfilm/reveal.css", "/laser.js", "/laserui.js", "/laser.css"];
   function codeIdle() {
     if (document.hidden) return true;
     var el = document.activeElement;
@@ -336,6 +336,7 @@
       setTimeout(heistFilmCheck, 1500);
       setTimeout(doorsFilmCheck, 1700);
       setTimeout(blackoutFilmCheck, 1900);
+      setTimeout(hoardFilmCheck, 2100);
       setTimeout(heistLedgerCheck, 2600);
       return data;
     });
@@ -2360,6 +2361,10 @@
       if (bk.status === "open") out.push({ key: "blackout:on", title: "Game 5, Blackout, is on", sub: bk.left ? "You have " + plural(bk.left, "beam", "beams") + " left." : "Check your guesses before the count.", act: "blackoutGo", go: "Play" });
       else out.push({ key: "blackout:done", title: "Blackout is over", sub: bk.out ? "See the count." : bk.keep ? "You keep " + plural(bk.keep, "coin", "coins") + ". See the count." : "See the count.", act: "blackoutGo", go: "See" });
     }
+    if (hall.hoard && hall.hoard.status === "done" && hoardFilmOk()) {
+      var hd = hall.hoard;
+      out.push({ key: "hoard:done", title: "Dragon Hoard is over", sub: hd.playing ? (hd.out ? "Watch the count." : hd.keep ? "You keep " + plural(hd.keep, "coin", "coins") + ". Watch the count." : "Watch the count.") : "Watch the count.", act: "hoardGo", go: "Watch" });
+    }
     if (doorsIn()) {
       var db = hall.doors;
       if (db.status === "open" && db.stage !== "done") out.push({ key: "doors:" + (db.stage === "new" ? "new" : "on"), title: db.stage === "new" ? "Game 4, Ten Doors, is open" : "Go on with Ten Doors", sub: db.stage === "new" ? "Ten doors, then the Game Master. Play in your own time." : doorsStep().line, act: "doorsGo", go: "Play" });
@@ -2633,7 +2638,7 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
-      (hoardOn() && hall.hoard.playing ? '<button type="button" class="menu-night" data-act="hoardGo"><span><i>' + (hall.hoard.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 6 · Dragon Hoard</b></span><small>" + esc(hoardStep().cta) + "</small></button>" : "") +
+      (hoardOn() && (hall.hoard.playing || (hall.hoard.status === "done" && hoardFilmOk())) ? '<button type="button" class="menu-night" data-act="hoardGo"><span><i>' + (hall.hoard.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 6 · Dragon Hoard</b></span><small>" + esc(hoardStep().cta) + "</small></button>" : "") +
       '<button type="button" class="menu-night" data-act="hoardPractice"><span><i>' + (hall && hall.out ? "For fun · nothing counts" : "Practice · nothing counts") + "</i><b>Dragon Hoard against bots</b></span><small>" + (hall && hall.out ? "Play" : "Try it") + "</small></button>" +
       (hall.blackout && hall.blackout.status === "done" ? "" : '<button type="button" class="menu-night" data-act="blackoutPractice"><span><i>Practice · nothing counts</i><b>Blackout against bots</b></span><small>Try it</small></button>') +
       (blackoutShopOn() && hall.blackout.status === "setup" ? '<button type="button" class="menu-night" data-act="blackoutGo"><span><i>Hiding now</i><b>Game 5 · Blackout</b></span><small>Your square</small></button>' : "") +
@@ -2967,6 +2972,8 @@
     // out of the game, with last words still to leave: taken there once
     // Blackout was counted: a player who went out sees the count before their last words
     if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega && blackoutFilmOk() && !heard(BO_FILM)) blackoutFilm(false);
+    // the same for Dragon Hoard
+    if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega && hoardFilmOk() && !heard(HD_FILM)) hoardFilm(false);
     if (hall.lastWords && hall.lastWords.due && !ui.lwShown && !mega) { ui.lwShown = true; return go("lastwords"); }
     // a game has begun and this player has not been told yet
     if (nightCall()) return go("gamecall");
@@ -3394,7 +3401,7 @@
   function hoardSoon() { return !!(hall && !hoardOn() && (hall.hoard ? hall.hoard.status === "setup" : hall.blackout && hall.blackout.status === "done")); }
   function hoardStep() {
     var h = hall.hoard;
-    if (h.status === "done") return { line: "Dragon Hoard is over." + (h.place ? " You came " + h.place + (h.keep ? " and won " + plural(h.keep, "coin", "coins") + "." : h.out ? " and are out of the game." : ".") : ""), cta: "See the table" };
+    if (h.status === "done") return { line: "Dragon Hoard is over." + (h.place ? " You came " + h.place + (h.keep ? " and won " + plural(h.keep, "coin", "coins") + "." : h.out ? " and are out of the game." : ".") : ""), cta: hoardFilmOk() ? "Watch the count" : "See the table" };
     if (!h.playing) return hall.out ? { line: "You are out of the game, but Dragon Hoard is yours to play for fun: rob the three dragons against 5 bots. Nothing counts.", cta: "Play for fun" } : { line: "Game 6, Dragon Hoard, is being played. You can practise it against bots; nothing counts.", cta: "Practise" };
     if (h.over) return { line: "Your Dragon Hoard run is over. The table is revealed when the GameMaster counts.", cta: "See your run" };
     if (h.night) return { line: "Dragon Hoard: you are on night " + h.night + ". Go back in when you are ready.", cta: "Continue your heist" };
@@ -3404,11 +3411,39 @@
     if (hoardSoon() && hall.out) return { text: "Game 6 is Dragon Hoard. You are out of the game, but you can play it for fun against 5 bots. Nothing counts.", act: ["hoardPractice", "Play for fun"] };
     if (hoardSoon()) return { text: "Game 6 is Dragon Hoard: rob three sleeping dragons, one after another, in the fewest nights. It begins when the GameMaster starts it. Practise it now against bots; nothing counts.", act: ["hoardPractice", "Practise against bots"], act2: blackoutOn() ? ["blackoutGo", blackoutStep().cta] : null };
     var s = hoardStep();
+    if (hall.hoard.status === "done" && !hall.hoard.playing && hoardFilmOk()) return { text: "Dragon Hoard is over. The count is in.", act: ["hoardGo", "Watch the count"], act2: ["hoardPractice", "Play for fun"] };
     return hall.hoard.playing ? { text: s.line, act: ["hoardGo", s.cta], act2: ["hoardPractice", "Practise vs bots"] } : { text: s.line, act: ["hoardPractice", hall.out ? "Play for fun" : "Practise against bots"] };
   }
   function hoardOpen(practice) {
     try { sessionStorage.setItem("dpHoardPractice", JSON.stringify({ n: me && me.number, avatar: (me && me.avatar) || null, fun: !!(hall && hall.out) })); } catch (e) {}
     location.href = "/hoard/" + (practice ? "?practice=1" : "");
+  }
+  // once Dragon Hoard is counted, "see the count" anywhere in the estate is its film; its last card leads to the table
+  function hoardGo() { if (hoardFilmOk()) return hoardFilm(true); hoardOpen(false); }
+  // ---------- the end of Dragon Hoard, as a film: shown to every player in the estate once, like the Blackout count ----------
+  var HD_FILM = "hoard6film";
+  function hoardFilmOk() { return !!(window.DP_HOARD_REVEAL && hall && hall.hoard && hall.hoard.status === "done" && !demo); }
+  function hoardFilmCheck() {
+    if (!hoardFilmOk() || heard(HD_FILM) || mega || document.hidden || (stage && stage.entering)) return;
+    if (["gamecall", "tour", "vbrief", "vreveal", "face", "look"].indexOf(ui.scene) >= 0) return;
+    // Blackout's count, if still unseen, goes first
+    if (blackoutFilmOk() && !heard(BO_FILM)) return;
+    hoardFilm(false);
+  }
+  function hoardFilm(now) {
+    if (mega || !window.DP_HOARD_REVEAL) return;
+    mega = { loading: true };
+    api("GET", "/api/hoard").then(function (v) {
+      mega = null;
+      if (!v || v.status !== "done" || !v.end) return toast("Dragon Hoard has not been counted yet.");
+      var looks = {};
+      (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
+      var done = function () { mega = null; if (stage) drawBell(); if (hall && hall.lastWords && hall.lastWords.due && !ui.lwShown) { ui.lwShown = true; go("lastwords"); } };
+      var film = window.DP_HOARD_REVEAL.play({ view: v, looks: looks, now: !!now, onClose: done,
+        onStart: function () { markHeard(HD_FILM); },
+        onAction: function (a) { done(); if (a === "hoard") hoardOpen(false); } });
+      mega = { box: document.getElementById("hf"), timers: [], finale: true, film: film };
+    }).catch(function (err) { mega = null; toast(err.message); });
   }
   function blackoutStep() {
     var b = hall.blackout;
@@ -3575,7 +3610,7 @@
     mega = { loading: true };
     api("GET", "/api/night").then(function (v) { mega = null; if (v && v.mega && v.result && v.status === "done") megaPlay(v, true); }).catch(function () { mega = null; });
   }
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); setTimeout(doorsFilmCheck, 1700); setTimeout(blackoutFilmCheck, 1900); setTimeout(heistLedgerCheck, 2600); } });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) { setTimeout(megaCheck, 800); setTimeout(finaleCheck, 1100); setTimeout(raceEndCheck, 1300); setTimeout(heistFilmCheck, 1500); setTimeout(doorsFilmCheck, 1700); setTimeout(blackoutFilmCheck, 1900); setTimeout(hoardFilmCheck, 2100); setTimeout(heistLedgerCheck, 2600); } });
 
   // ---------- the end of The Heist, as a film: each part shown to every player once ----------
   // Part 1 ("The Count") when the GM runs the count; part 2 ("The Bribes") when the GM closes the bribes. A player who
@@ -6233,7 +6268,7 @@
     else if (name === "doorsFilm") doorsFilm(true);
     else if (name === "blackoutGo") blackoutGo();
     else if (name === "blackoutPractice") location.href = "/blackout.html?practice=1";
-    else if (name === "hoardGo") hoardOpen(false);
+    else if (name === "hoardGo") hoardGo();
     else if (name === "hoardPractice") hoardOpen(true);
     else if (name === "heistWalk") heistWalk();
     else if (name === "heistFilm") { setMenu(false); heistFilm(null, true); }

@@ -4793,6 +4793,14 @@ export class Game extends DurableObject {
     if (inv.tester) v.tester = true;
     if (g.status === "done" && g.end) {
       v.end = g.end;
+      // once counted the table is public: each thief's road (nights per dragon), powers and nerve, for the count's film
+      const H = globalThis.DP_HOARD;
+      v.runs = {};
+      for (const n of g.roster) {
+        const p = g.players[String(n)], T = p && p.T, st = (p && p.stats) || {};
+        v.runs[n] = { nights: T ? T.nights.slice(0, 3) : [0, 0, 0], powers: T ? Object.keys(T.powers || {}).filter((k) => H.POWERS[k]).map((k) => ({ id: k, name: H.POWERS[k].name, art: H.POWERS[k].art })) : [],
+          grabs: st.grabs || 0, gems: st.gem || 0, near: st.near || 0, wakes: st.wakes || 0, banked: st.banked || 0 };
+      }
       v.faces = {};
       for (const r of this.sql.exec(`SELECT number, avatar FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL`).toArray()) if (g.roster.includes(r.number)) v.faces[r.number] = parseAvatar(r.avatar);
     }
@@ -5236,6 +5244,8 @@ export class Game extends DurableObject {
       if (g.status === "done" && g.end) {
         for (const r of g.end.rank) if (r.keep) this.addCoins(r.n, -r.keep);
         this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, HD_GAME);
+        // on a test server, the count's film can be watched afresh
+        if (test) for (const n of g.roster) { const had = JSON.parse(this.get("heard:" + n, "[]")); if (had.includes("hoard6film")) this.set("heard:" + n, JSON.stringify(had.filter((k) => k !== "hoard6film"))); }
       }
       this.sql.exec(`DELETE FROM settings WHERE key = 'hoard'`);
       this.broadcast({ t: "news" });
