@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#000000">
+<title>The Hundred</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="stylesheet" href="game.css">
+</head>
+<body>
+<div id="app"><div class="col">
+<section id="title" class="screen on">
+  <div class="hero" id="hero" aria-hidden="true"></div>
+  <div class="lockup">
+    <p class="tag">100 numbers · 1 password</p>
+    <h1 class="gtitle">The Hundred</h1>
+    <i class="grule"></i>
+    <p class="tag sub">Dark Post · The final</p>
+  </div>
+  <div class="tcopy">
+    <div id="realbox" class="realbox"></div>
+    <button class="btn solid" id="go">Practice vs bots</button>
+    <div class="links"><button class="link" id="how">How it works</button><a class="link" href="rules.pdf" target="_blank" rel="noopener">Rule book</a><a class="link" href="/">Dark Post</a></div>
+  </div>
+</section>
+<section id="play" class="screen">
+  <header class="hud">
+    <div class="hudL">
+      <span class="lab" id="roundL">Round 1</span>
+      <div class="lives" id="lives" aria-label="Lives"></div>
+    </div>
+    <div class="hudR">
+      <b class="bank" id="bank">0</b>
+    </div>
+    <div class="hudB"><button class="round" id="mute" aria-label="Sound on or off">♪</button><button class="round" id="help" aria-label="How it works">?</button></div>
+  </header>
+  <div class="mach"><span class="bot" id="eye" role="img" aria-label="Wick"><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke-width="1.5" stroke-linecap="round"><path class="st" d="M16 7V3.500"/><circle class="tip" cx="16" cy="3" r="1.500"/><rect class="st" x="5.750" y="7.750" width="20.500" height="18.500" rx="3.500"/><path class="st" d="M3 14.500v5M29 14.500v5"/><rect class="e" x="10.500" y="13" width="3.500" height="3.500"/><rect class="e" x="18" y="13" width="3.500" height="3.500"/><path class="st m" d="M12 21.500h8"/></svg></span><div class="bubble"><p class="mind" id="mind" aria-live="polite"></p></div></div>
+  <div class="prog">
+    <span class="lvb" id="lvl2">1</span><div class="trk"><div class="fill" id="fill"></div></div>
+    <div class="chips"><button class="ichip coin" id="p_tree" aria-label="Spend points"></button></div>
+  </div>
+  <div class="pwrow"><span class="keyic" id="keyic"></span><div class="tray" id="pw" aria-label="Letters of the password, scrambled"></div><div class="tries" id="tries" aria-label="Tries left"></div></div>
+  <p class="clue" id="clue"></p>
+  <div class="gridw"><div class="grid" id="grid"></div><div class="scan" id="scan" aria-hidden="true"></div></div>
+  <p class="say" id="say" aria-live="polite"></p>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div class="bar"><button class="btn line keybtn" id="solve" aria-label="Say the password"></button><button class="btn solid" id="burn" disabled>Tap a number</button></div>
+</section>
+<section id="vaultS" class="screen vscreen">
+  <p class="vkick">Wick's vault</p>
+  <div class="vstage" id="vstage"></div>
+  <div class="vtake" id="vtake">
+    <div class="pickn"><button class="round pm" id="minus" aria-label="One fewer">−</button><b id="gn">0</b><button class="round pm" id="plus" aria-label="One more">+</button></div>
+    <input type="range" id="gr" min="0" max="100" value="0" aria-label="Bars to take">
+    <div class="vrule"><span><b>1</b> opener: wins</span><span>Total <b class="r">over 100</b>: greediest out, again</span><span>Most bars left: <b>wins</b></span></div>
+    <button class="btn solid gold-b" id="takeg">Take 0</button>
+  </div>
+</section>
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+</div></div>
+<noscript><p style="color:#fff;padding:24px;font-family:sans-serif">Dark Post needs JavaScript to run.</p></noscript>
+<script src="dict.js"></script>
+<script src="engine.js"></script>
+<script src="art.js"></script>
+<script src="players.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

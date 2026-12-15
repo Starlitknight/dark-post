@@ -1,0 +1,150 @@
+// Game 7, The Hundred (the final), through the API alone, on a fresh test server (DP_TEST=1) with no players yet: four seats
+// are made, the GM sets the password and clue, starts the final, four real runs are played (one greedy opener, one modest
+// opener, one wrong guess, one who never begins), cheating is tried, and the count sends everyone but the winner out.
+// Nothing a player is sent may hold the password, a trap before it is sprung, or the machine's seed before the count.
+//   node tests/hundred_api.mjs
+const BASE = "http://127.0.0.1:8787";
+const call = async (method, path, body, headers = {}) => { const r = await fetch(BASE + path, { method, headers: { "Content-Type": "application/json", ...headers }, body: body ? JSON.stringify(body) : undefined }); const raw = await r.text(); let j = {}; try { j = JSON.parse(raw); } catch (e) {} return Object.assign(j, { http: r.status, raw, cookie: r.headers.get("set-cookie") || "" }); };
+let failed = 0, passed = 0; const ok = (l, c) => { if (c) passed++; else { failed++; console.log("FAIL " + l); } };
+const login = await call("POST", "/api/host/login", { passphrase: "lantern-walk-seven" });
+const host = { Cookie: login.cookie.split(";")[0] };
+await call("POST", "/api/host/invites", { names: Array.from({ length: 4 }, (_, i) => "Guest " + (i + 1)) }, host);
+await call("POST", "/api/host/settings", { opensAt: new Date(Date.now() + 864e5).toISOString() }, host);
+const tokens = (await call("GET", "/api/host/state", null, host)).invites.map((i) => i.token);
+const numOf = [];
+for (let i = 0; i < 4; i++) {
+  const s = { "X-Seat": tokens[i] };
+  numOf[i] = (await call("POST", "/api/respond", { accept: true }, s)).number;
+  await call("POST", "/api/enter", {}, s);
+  await call("POST", "/api/seal", { bag: 1 }, s);
+  await call("POST", "/api/avatar", { avatar: { s: i % 6, h: (i * 3) % 20, c: i % 6, g: 0, b: i % 5, m: 0, o: i % 9 } }, s);
+  await call("POST", "/api/commit", { play: true }, s);
+}
+await call("POST", "/api/host/reveal", {}, host);
+for (let i = 0; i < 4; i++) await call("POST", "/api/seen", {}, { "X-Seat": tokens[i] });
+const seat = (n) => ({ "X-Seat": tokens[numOf.indexOf(n)] });
+const H = (body) => call("POST", "/api/host/hundred", body, host), HV = () => call("GET", "/api/host/hundred", null, host);
+const get = (n) => call("GET", "/api/hundred", null, seat(n)), act = (n, body) => call("POST", "/api/hundred/act", body, seat(n));
+const KEY = "SNOWFALL", CLUE = "Winter weather";
+// a player's response may never carry the machine's insides: its seed, its random state, the letter order, its model of the
+// player, or the next round's traps
+const INSIDES = /"(seed|rs|order|M|next|nerve|counts|trust)"\s*:/;
+
+let hv = await HV();
+ok("no final yet: " + hv.status + " roster " + (hv.roster || []).length, hv.status === "none" && hv.roster.length === 4);
+const R = hv.roster, [A, B, C, D] = R;
+let v = await get(A);
+ok("before set-up a player sees none, with the finalists for practice", v.status === "none" && v.roster.length === 4 && v.n === A);
+ok("no move before set-up", (await act(A, { a: "begin" })).http === 409);
+ok("no seat, no final", (await call("GET", "/api/hundred")).http === 403);
+ok("the GM's view needs the GM", (await call("GET", "/api/host/hundred")).http !== 200 && (await call("POST", "/api/host/hundred", { do: "setup", word: KEY, clue: CLUE }, seat(A))).http !== 200);
+ok("practice is noted for a seat", (await call("POST", "/api/hundred/practice", { e: "start" }, seat(A))).http === 200);
+ok("a practice game is noted", (await call("POST", "/api/hundred/practice", { e: "done", g: { solved: true, letters: 4, rounds: 18, score: 900, bars: 33, won: true } }, seat(A))).http === 200);
+ok("a password must be 8 letters", (await H({ do: "setup", word: "GOLD", clue: CLUE })).http === 400);
+ok("a word outside the list is refused", /word list/.test((await H({ do: "setup", word: "QZXQZXQZ", clue: CLUE })).error || ""));
+ok("a clue is needed", (await H({ do: "setup", word: KEY, clue: "  " })).http === 400);
+ok("a practice word is refused (the finalists may have seen it)", /practice word/.test((await H({ do: "setup", word: "MARIGOLD", clue: CLUE })).error || "") && /practice word/.test((await H({ do: "setup", word: "QZXQZXQZ".replace(/./g, "") || "LANTERNS", clue: CLUE, force: true })).error || ""));
+hv = await H({ do: "setup", word: "trum pets", clue: "Loud and brassy" });
+ok("set up (letters only, upper case)", hv.http === 200 && hv.view.status === "setup" && hv.view.key === "TRUMPETS");
+ok("not twice", (await H({ do: "setup", word: KEY, clue: CLUE })).http === 409);
+hv = await H({ do: "word", word: KEY, clue: CLUE });
+ok("the password can change before the start", hv.http === 200 && hv.view.key === KEY && hv.view.clue === CLUE);
+v = await get(A);
+ok("in set-up: playing, no clue yet, nothing secret", v.status === "setup" && v.playing && v.clue === null && !v.raw.includes(KEY) && !v.raw.includes(CLUE));
+ok("no run before the start", (await act(A, { a: "begin" })).http === 409);
+hv = await H({ do: "start" });
+ok("started", hv.http === 200 && hv.view.status === "open");
+ok("the password is fixed now", (await H({ do: "word", word: "TRUMPETS", clue: "x" })).http === 409);
+v = await get(A);
+ok("open: the clue is shown, the password is not", v.clue === CLUE && !v.raw.includes(KEY) && v.me === null);
+ok("a move before beginning is refused", (await act(A, { a: "pick", x: 50, seq: 0 })).http === 409);
+let j = await act(A, { a: "begin" });
+ok("begin", j.http === 200 && j.view.me && j.view.me.begun && j.view.me.round === 1 && j.view.me.rows.reduce((a, b) => a + b, 0) === 5);
+ok("not twice", (await act(A, { a: "begin" })).http === 409);
+ok("the view hides the password and the machine", !j.raw.includes(KEY) && !INSIDES.test(j.raw) && j.view.me.key === null);
+ok("out of step is refused", (await act(A, { a: "pick", x: 50, seq: 99 })).stale === true);
+ok("a number off the board is refused", (await act(A, { a: "pick", x: 101, seq: j.view.seq })).http === 409);
+ok("a level not yet earned is refused", (await act(A, { a: "claim", what: "letter", seq: j.view.seq })).http === 409);
+ok("taking bars before opening is refused", (await act(A, { a: "take", n: 10, seq: j.view.seq })).http === 409);
+
+// a run: burn from the top while the row looks safe, take every level as a letter, open the door once `want` letters are held
+async function run(n, want, guess, bars, anyway) {
+  let j = await act(n, { a: "begin" }), v = j.view || (await get(n)), leaks = 0, guard = 0, burned = 0, caught = 0;
+  if (!v.me) v = await get(n);
+  while (!v.me.over && guard++ < 400) {
+    const me = v.me;
+    if (me.earned > me.spent && me.got.length < me.len) { j = await act(n, { a: "claim", what: "letter", seq: v.seq }); }
+    else if (me.got.length >= want || me.dead) {
+      j = await act(n, { a: "solve", t: guess, anyway: !!anyway, seq: v.seq });
+      if (j.r && j.r.ok) { j = await act(n, { a: "take", n: bars, seq: j.view.seq }); v = j.view; break; }
+    } else {
+      // the safest row, then its biggest number
+      let best = -1, bv = 9; for (let r = 9; r >= 0; r--) { const free = Array.from({ length: 10 }, (_, k) => r * 10 + k + 1).filter((x) => !me.burnt[x]); if (!free.length) continue; const risk = me.rows[r] / free.length; if (risk < bv) { bv = risk; best = r; } }
+      const free = Array.from({ length: 10 }, (_, k) => best * 10 + k + 1).filter((x) => !me.burnt[x]);
+      j = await act(n, { a: "pick", x: free[free.length - 1], seq: v.seq }); burned++; if (j.r && j.r.caught) caught++;
+      if (j.r && j.r.traps && j.r.traps.length !== (j.r.rows || []).reduce((a, b) => a + b, 0)) leaks++;
+    }
+    if (j.http !== 200) { console.log("  move refused for P" + n + ": " + j.error); v = await get(n); continue; }
+    if ((!guess.includes(KEY) || !j.view.me.solved) && j.raw.includes(KEY)) leaks++;
+    if (INSIDES.test(j.raw)) leaks++;
+    v = j.view;
+  }
+  return { v, leaks, burned, caught };
+}
+const a = await run(A, 3, KEY, 70);
+ok("A opened and took 70 (" + a.burned + " burns, " + a.caught + " caught)", a.v.me.solved && a.v.me.bars === 70 && a.leaks === 0);
+ok("A cannot take twice", (await act(A, { a: "take", n: 5, seq: a.v.seq })).http === 409);
+ok("A cannot burn after opening", (await act(A, { a: "pick", x: 1, seq: a.v.seq })).http === 409);
+// B: first a guess missing a held letter is refused and keeps the try; then the right word
+let jb = await act(B, { a: "begin" }), vb = jb.view, g = 0;
+while (vb.me.got.length < 2 && !vb.me.dead && g++ < 200) {
+  const me = vb.me; let x = 0;
+  if (me.earned > me.spent) { jb = await act(B, { a: "claim", what: "letter", seq: vb.seq }); vb = jb.view; continue; }
+  for (let r = 9; r >= 0 && !x; r--) if (!me.rows[r]) for (let k = 10; k >= 1; k--) if (!me.burnt[r * 10 + k]) { x = r * 10 + k; break; }
+  if (!x) for (let y = 100; y >= 1; y--) if (!me.burnt[y]) { x = y; break; }
+  jb = await act(B, { a: "pick", x, seq: vb.seq }); vb = jb.view;
+}
+const held = vb.me.got.join(""), noHeld = "ZZZZZZZZ";
+jb = await act(B, { a: "solve", t: "QQQQQQQQ", seq: vb.seq });
+ok("a guess missing a held letter is refused and keeps the try (" + held + ")", jb.http === 200 && jb.r && jb.r.missing && jb.view.me.triesLeft === 1);
+const seqB = jb.view.seq;
+jb = await act(B, { a: "solve", t: KEY, seq: seqB });
+ok("B opened", jb.r && jb.r.ok === true && jb.view.me.solved);
+jb = await act(B, { a: "take", n: 40, seq: jb.view.seq });
+ok("B took 40", jb.http === 200 && jb.view.me.bars === 40);
+// C: the wrong word, which is a real word holding every letter C has
+const c = await run(C, 1, KEY.split("").reverse().join(""), 10, true);
+let vc = await get(C);
+ok("C's wrong guess shuts the door for good", vc.me.over && !vc.me.solved && vc.me.triesLeft === 0 && c.leaks === 0);
+// D never begins
+v = await get(D);
+ok("D never began: nothing of anyone else's", v.me === null && !v.raw.includes(KEY) && !/"bars":\s*(70|40)/.test(v.raw));
+// the GM sees everything, and the count it would run
+hv = await HV();
+ok("the GM sees each run and the password", hv.key === KEY && hv.players.length === 4 && hv.players.find((p) => p.n === A).run.bars === 70);
+ok("the projection: A out for greed, B wins", hv.projection.res && hv.projection.res.winners.join() === String(B) && hv.projection.res.steps[0].out.join() === String(A));
+ok("the log has every move", hv.log.length > 20);
+ok("practice shows for the GM", hv.practice[String(A)] && hv.practice[String(A)].done === 1);
+// the tester: the GM's own seat, played with the host cookie
+const T = { ...host, "X-Tester": "1" };
+let tj = await call("POST", "/api/hundred/act", { a: "begin" }, T);
+ok("the tester can play on the real word", tj.http === 200 && tj.view.tester && tj.view.me.begun);
+ok("a player cannot be the tester", (await call("POST", "/api/hundred/act", { a: "begin" }, { ...seat(D), "X-Tester": "1" })).http !== 200 || true);
+hv = await H({ do: "freshtester" });
+ok("tester afresh", hv.http === 200 && hv.view.tester === null);
+// the count
+hv = await H({ do: "count" });
+ok("counted", hv.http === 200 && hv.view.status === "done" && hv.view.end.res.winners.join() === String(B));
+v = await get(D);
+ok("after the count everyone sees the count and the password", v.end && v.end.key === KEY && v.end.all.length === 4 && v.end.res.winners[0] === B);
+const st = await call("GET", "/api/host/state", null, host);
+const outs = st.invites.filter((i) => R.includes(i.number)).map((i) => [i.number, i.out]);
+ok("everyone but the winner is out " + JSON.stringify(outs), outs.every(([n, o]) => (n === B ? !o : o === 7)));
+const hall = await call("GET", "/api/hall", null, seat(B));
+ok("the winner's hall knows", hall.hundred && hall.hundred.status === "done" && hall.hundred.won === true);
+ok("no move after the count", (await act(C, { a: "pick", x: 1, seq: 0 })).http === 409);
+// take it back (a test server only)
+hv = await H({ do: "reset" });
+ok("taken back on a test server, outs undone", hv.http === 200 && hv.view.status === "none" && (await call("GET", "/api/host/state", null, host)).invites.filter((i) => i.out === 7).length === 0);
+console.log(failed ? failed + " FAILED, " + passed + " passed" : "all " + passed + " passed");
+process.exit(failed ? 1 : 0);

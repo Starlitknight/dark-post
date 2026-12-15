@@ -513,8 +513,8 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-map td.on { background: #2a2210; color: #f3d98f; font-weight: 800; border-color: #6b5420; }
 
 /* ---- Blackout only: the console shows this game and one drawer of estate tools ---- */
-#console.bo-only > :not(.bar):not(#g5-panel):not(#g6-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
-#console.bo-only #g5-panel, #console.bo-only #g6-panel { margin-top: 18px; }
+#console.bo-only > :not(.bar):not(#g5-panel):not(#g6-panel):not(#g7-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
+#console.bo-only #g5-panel, #console.bo-only #g6-panel, #console.bo-only #g7-panel { margin-top: 18px; }
 .bo-more { margin-top: 26px; } .bo-more > summary { font-size: 14px; } .bo-more > .panel { margin-top: 14px; }
 .g5-steps { display: flex; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; flex-wrap: wrap; }
 .g5-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid #333; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
@@ -586,3 +586,8 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g6-logs { list-style: none; margin: 10px 0 0; padding: 0; max-height: 520px; overflow: auto; font-size: 13px; }
 .g6-log { padding: 5px 0; border-bottom: 1px solid #1f1f1f; color: #ccc; } .g6-log time { color: var(--muted); margin-right: 8px; font-size: 12px; } .g6-log b { color: #fff; margin-right: 4px; }
 .g6-log.woke { color: #ff8a7a; } .g6-log.near { color: var(--gold); } .g6-log.end { color: #8c8; font-weight: 700; }
+
+/* Game 7, The Hundred: a run's burns in order, red where Wick's trap caught them */
+.g7-burns { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
+.g7-b { min-width: 30px; padding: 4px 6px; border-radius: 6px; background: #1b1a17; color: #e8e2d0; font-size: 13px; font-weight: 700; text-align: center; }
+.g7-b.hit { background: #3a1512; color: #ff9a8a; box-shadow: inset 0 0 0 1px #7a2a22; }

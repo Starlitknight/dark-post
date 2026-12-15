@@ -11,6 +11,8 @@ import "../public/casino.js";
 import "../public/forger.js";
 import "../public/laser.js";
 import "../public/hoard/engine.js";
+import "../public/hundred/dict.js";
+import "../public/hundred/engine.js";
 import "./doors.js";
 import { ZONES } from "./zones.js";
 import * as TREASURY from "./treasury.js";
@@ -64,6 +66,11 @@ const PUB_BLOCKED = ["fuck", "shit", "cunt", "nigg", "faggot", "whore", "hitler"
 // Dragon Hoard's order of merit: finishers by fewest nights (then hearts, then gold), everyone else by gold
 const hdBetter = (a, b) => (a.done !== b.done ? (a.done ? -1 : 1) : a.done ? (a.nights || 0) - (b.nights || 0) || (b.hearts || 0) - (a.hearts || 0) || (b.total || 0) - (a.total || 0) : (b.total || 0) - (a.total || 0));
 const HD_GAME = 6, HD_PRIZES = [5, 3, 1], HD_OUT = 2;
+// Game 7, The Hundred, the final: the rules live in public/hundred/engine.js (globalThis.HX), shared with the player's page.
+// The GM's password and clue, every trap and the machine's seed stay here; a player is sent only their own view.
+const HU_GAME = 7;
+// the practice words (public/hundred/game.js): every player may have seen them, so the real password may not be one of them
+const HU_PRACTICE = new Set("MARIGOLD LANTERNS DIAMONDS TREASURE MIDNIGHT KEYSTONE BLACKOUT SAPPHIRE MOONBEAM FIREWORK GOLDFISH NOTEBOOK SUNLIGHT MOUNTAIN ELEPHANT CHAMPION UMBRELLA STARFISH SNOWBALL BIRTHDAY PAINTING DINOSAUR MAGNOLIA LAVENDER CINNAMON HORIZONS VELOCITY PASSPORT FOOTBALL SANDWICH WHISPERS CROSSBOW SKELETON HEADLINE KANGAROO MARATHON TERRACES PRISONER RAINDROP SEASHELL HAYSTACK BLUEBELL SPECTRUM TOMORROW CAMPFIRE".split(" "));
 const BO_DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 // the Blackout shop: what each item costs, and how many one player may buy
 const BO_SHOP = { beam: { price: 5, max: 2 }, mirror: { price: 10, max: 1 }, range: { price: 10, max: 2 } };
@@ -544,6 +551,9 @@ export class Game extends DurableObject {
       if (path === "/api/hoard/act" && method === "POST") return this.hoardAct(request);
       if (path === "/api/hoard/practice" && method === "POST") return this.hoardPracticeNote(request);
       if (path === "/api/hoard/best" && method === "GET") return this.hoardBest(request);
+      if (path === "/api/hundred" && method === "GET") return this.hundredGet(request);
+      if (path === "/api/hundred/act" && method === "POST") return this.hundredAct(request);
+      if (path === "/api/hundred/practice" && method === "POST") return this.hundredPracticeNote(request);
       if (path === "/api/heist" && method === "GET") return this.heistGet(request);
       if (path === "/api/heist/open" && method === "POST") return this.heistOpen(request);
       if (path === "/api/heist/stash" && method === "POST") return this.heistStash(request);
@@ -601,6 +611,8 @@ export class Game extends DurableObject {
         if (path === "/api/host/blackout" && method === "POST") return this.hostBlackout(request);
         if (path === "/api/host/hoard" && method === "GET") return json(this.hostHoardView());
         if (path === "/api/host/hoard" && method === "POST") return this.hostHoard(request);
+        if (path === "/api/host/hundred" && method === "GET") return json(this.hostHundredView());
+        if (path === "/api/host/hundred" && method === "POST") return this.hostHundred(request);
         if (path === "/api/host/pub" && (method === "GET" || method === "POST")) return this.hostPub(request, method);
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
@@ -904,6 +916,8 @@ export class Game extends DurableObject {
       blackout: this.blackoutBrief(inv),
       // Game 6, Dragon Hoard: whether it is on, and how far this player has come (nobody else's run)
       hoard: this.hoardBrief(inv),
+      // Game 7, The Hundred: whether it is on, and how far this player has come (nobody else's run, never the password)
+      hundred: this.hundredBrief(inv),
       // this player's team's group chat: how many unread, and its last line
       teamChat,
       // the two leaderboards, on the wall of the puzzle room and of the betting room
@@ -5254,6 +5268,203 @@ export class Game extends DurableObject {
     if (g) this.hoardSave(g);
     this.broadcast({ t: "news" });
     return json({ ok: true, view: this.hostHoardView() });
+  }
+  // ---------- Game 7, The Hundred: the final. One run each against Wick, on the server; the count decides the winner ----------
+  // g = { status: setup|open|done, roster, key, clue, players: { n|"T": { S, seq, at, began, line } }, log, end }
+  // Every move is checked and made here. A player is sent their own view only: never the password, a trap before it is
+  // sprung, or the machine's seed. Once counted, everyone sees every opener's bars and the password.
+  hundred() {
+    let g = null;
+    try { g = JSON.parse(this.get("hundred", "null")); } catch (e) {}
+    return g && typeof g === "object" && g.status ? g : null;
+  }
+  hundredSave(g) { this.set("hundred", JSON.stringify(g)); }
+  hundredLog(g, n, kind, text) { g.log = g.log || []; g.log.push({ at: Date.now(), n, k: kind, t: text }); if (g.log.length > 4000) g.log.splice(0, g.log.length - 4000); }
+  hundredRand() { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; }
+  hundredIn(g, inv) { return !!inv && (inv.tester || g.roster.includes(inv.number)); }
+  hundredKey(inv) { return inv.tester ? "T" : String(inv.number); }
+  // what a player may see of their own run: HX.view (row counts, past traps, letters held), the round notes the page's
+  // machine talks about, and nothing that would let a page work out a trap before it is sprung or the password before the count
+  hundredMine(p, g) {
+    const HX = globalThis.HX, S = p.S, v = HX.view(S);
+    v.key = g.status === "done" ? S.key : null;
+    v.hist = S.hist.map((e) => ({ round: e.round, x: e.x, traps: e.traps.slice(), caught: e.caught, gain: e.gain, inRow: e.inRow, free: e.free }));
+    v.bars = S.bars; v.lineSeed = p.line; v.begun = true;
+    return v;
+  }
+  hundredView(inv, g) {
+    if (!g) return { status: "none", n: inv.number, roster: this.blackoutRoster(), out: !!inv.out };
+    const playing = this.hundredIn(g, inv), p = playing ? g.players[this.hundredKey(inv)] : null;
+    const v = { status: g.status, playing, n: inv.number, roster: g.roster.slice(), out: !!inv.out, seq: p ? p.seq : 0, me: p ? this.hundredMine(p, g) : null, clue: g.status === "setup" ? null : g.clue };
+    if (inv.tester) v.tester = true;
+    if (g.status === "done" && g.end) v.end = { at: g.end.at, key: g.key, all: g.end.all, res: g.end.res };
+    return v;
+  }
+  hundredGet(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    return json(this.hundredView(inv, this.hundred()));
+  }
+  async hundredAct(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = (await readJson(request)) || {}, g = this.hundred(), HX = globalThis.HX;
+    if (!g) return json({ error: "The Hundred has not been set up." }, 409);
+    if (!this.hundredIn(g, inv)) return json({ error: "You are not in the final. You can still practise against the bots." }, 403);
+    const back = (error, extra) => json(Object.assign({ error, view: this.hundredView(inv, g) }, extra || {}), 409);
+    if (g.status !== "open") return back(g.status === "done" ? "The final has been counted." : "The final has not begun yet.");
+    const k = this.hundredKey(inv), who = inv.tester ? "T" : inv.number, a = String(body.a || "");
+    let p = g.players[k];
+    if (a === "begin") {
+      if (p) return back("Your run has already begun.");
+      // the order the password's letters are dealt in, and the machine's seed, are rolled here, once, for this player
+      const S = HX.start(g.key, () => this.hundredRand(), g.clue);
+      p = g.players[k] = { S, seq: 1, at: Date.now(), began: Date.now(), line: 1 + Math.floor(this.hundredRand() * 9e8) };
+      this.hundredLog(g, who, "begin", "began the real run.");
+      this.hundredSave(g); this.broadcast({ t: "news" });
+      return json({ ok: true, r: true, view: this.hundredView(inv, g) });
+    }
+    if (!p) return back("Begin your run first.");
+    if (body.seq !== p.seq) return back("That was out of step. Here is where your run is.", { stale: true });
+    const S = p.S;
+    let r = null;
+    if (a === "pick") {
+      const x = Number(body.x);
+      const ev = Number.isInteger(x) ? HX.pick(S, x) : null;
+      if (!ev) return back("That number cannot be burned.");
+      r = { round: ev.round, x: ev.x, traps: ev.traps.slice(), rows: ev.rows, caught: ev.caught, gain: ev.gain, inRow: ev.inRow, free: ev.free, vault: ev.vault, cp: ev.cp, lives: ev.lives, score: ev.score, over: ev.over };
+      this.hundredLog(g, who, ev.caught ? "trap" : "safe", "round " + ev.round + ": " + (ev.caught ? "CAUGHT on " + ev.x + " (" + ev.inRow + " of " + ev.free + " in the row). " + S.lives + " hearts left." : "burned " + ev.x + " (" + ev.inRow + " of " + ev.free + " in the row). Banked " + S.score + ".") + (ev.cp ? " Reached level " + S.earned + "." : "") + (S.dead ? " OUT OF HEARTS." : ""));
+    } else if (a === "claim") {
+      const what = String(body.what || "");
+      if (!HX.claim(S, what)) return back("That cannot be taken now.");
+      r = true;
+      this.hundredLog(g, who, "level", what === "letter" ? "took a letter: " + S.got[S.got.length - 1] + " (holds " + S.got.join("") + ")." : "placed " + what.slice(6) + " as letter " + (S.lastPlaced + 1) + ".");
+    } else if (a === "solve") {
+      const t = String(body.t || "").slice(0, 40);
+      const res = HX.solve(S, t, !!body.anyway);
+      if (!res) return back("That does not fit the door.");
+      if (res.missing) r = { missing: res.missing };
+      else if (res.misplaced) r = { misplaced: true };
+      else if (res.notWord) r = { notWord: true };
+      else {
+        r = { ok: !!res.ok, left: res.left, over: !!res.over };
+        this.hundredLog(g, who, res.ok ? "open" : "wrong", (res.ok ? "OPENED the vault with " : "tried ") + HX.norm(t) + (res.ok ? " after " + S.hist.length + " rounds." : ". The door stays shut."));
+      }
+      // a refused guess (a letter left out, a slip, an unknown word) costs nothing and changes nothing
+      if (!("ok" in r)) return json({ ok: true, r, view: this.hundredView(inv, g) });
+    } else if (a === "take") {
+      const n = Number(body.n);
+      if (!HX.take(S, n)) return back("Take a whole number of bars from 0 to 100, once.");
+      r = true;
+      this.hundredLog(g, who, "take", "TOOK " + n + " bars.");
+    } else return back("Unknown move.");
+    p.seq++; p.at = Date.now();
+    this.hundredSave(g);
+    return json({ ok: true, r, view: this.hundredView(inv, g) });
+  }
+  hundredPractice() { try { return JSON.parse(this.get("hu_practice", "{}")) || {}; } catch (e) { return {}; } }
+  async hundredPracticeNote(request) {
+    const inv = this.blackoutWho(request);
+    if (!inv) return json({ error: "You are not in the hall yet." }, 403);
+    const body = (await readJson(request)) || {}, all = this.hundredPractice(), k = this.hundredKey(inv);
+    const r = all[k] || (all[k] = { starts: 0, done: 0, games: [], at: 0 });
+    const num = (x, a, b) => (typeof x === "number" && isFinite(x) && x >= a && x <= b ? Math.round(x) : null);
+    if (body.e === "start") r.starts = Math.min(99999, r.starts + 1);
+    else if (body.e === "done") {
+      const q = body.g || {};
+      r.games.push({ at: Date.now(), solved: q.solved === true, letters: num(q.letters, 0, 8), rounds: num(q.rounds, 0, 100), score: num(q.score, 0, 5050), bars: num(q.bars, 0, 100), won: q.won === true });
+      r.done += 1; if (r.games.length > 40) r.games.splice(0, r.games.length - 40);
+    } else return json({ error: "Start or done." }, 400);
+    r.at = Date.now();
+    this.set("hu_practice", JSON.stringify(all));
+    return json({ ok: true });
+  }
+  hundredBrief(inv) {
+    const g = this.hundred();
+    if (!g) return null;
+    const p = g.players[this.hundredKey(inv)], S = p && p.S;
+    const b = { name: "The Hundred", game: HU_GAME, status: g.status, playing: this.hundredIn(g, inv) };
+    if (S) { b.begun = true; b.round = S.round; b.over = !!S.over && !(S.solved && S.bars == null); b.opened = !!S.solved; }
+    if (g.status === "done" && g.end) { b.winners = g.end.res ? g.end.res.winners : []; b.tie = !!(g.end.res && g.end.res.tie); b.won = b.winners.includes(inv.number) && !b.tie; }
+    return b;
+  }
+  // the count: every finalist who opened the vault and took bars, by the rules in HX.resolve
+  hundredCount(g) {
+    const HX = globalThis.HX;
+    const all = g.roster.map((n) => { const p = g.players[String(n)], S = p && p.S, open = !!(S && S.solved && S.bars != null); return { id: n, open, bars: open ? S.bars : 0, at: open ? S.openAt : null }; });
+    const openers = all.filter((o) => o.open).map((o) => ({ id: o.id, bars: o.bars, at: o.at }));
+    return { all, res: openers.length ? HX.resolve(openers) : null };
+  }
+  hundredWordCheck(word, clue, force) {
+    const HX = globalThis.HX, w = HX.norm(word), c = String(clue || "").replace(/\s+/g, " ").trim();
+    if (w.length !== 8) return { error: "The password must be 8 letters, A to Z." };
+    if (HU_PRACTICE.has(w)) return { error: w + " is a practice word, so the finalists may have seen it already. Pick another." };
+    if (!force && !HX.isWord(w)) return { error: w + " is not in the word list. Pick another, or save it anyway.", unknown: true };
+    if (!c) return { error: "Write the clue." };
+    if (c.length > 60) return { error: "Keep the clue under 60 characters." };
+    return { w, c };
+  }
+  hostHundredView() {
+    const g = this.hundred(), HX = globalThis.HX;
+    const ts = this.blackoutTesterInvite(), seat = ts ? { code: ts.code, avatar: !!ts.avatar, entered: !!ts.entered_at, number: ts.number } : null;
+    const base = { game: HU_GAME, lives: HX.LIVES, tries: HX.TRIES, practice: this.hundredPractice(), testerSeat: seat };
+    if (!g) return Object.assign(base, { status: "none", roster: this.blackoutRoster() });
+    const online = new Set(this.onlineNumbers());
+    const run = (p) => { if (!p) return null; const S = p.S; return { began: p.began, at: p.at, round: S.round, rounds: S.hist.length, lives: S.lives, score: S.score, earned: S.earned, spent: S.spent, got: S.got.join(""), placed: S.placed.map((c) => c || "·").join(""), dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, guesses: S.guesses.map((x) => x.g), bars: S.bars, over: S.over, hist: S.hist.map((e) => [e.x, e.caught ? 1 : 0, e.inRow, e.free]) }; };
+    return Object.assign(base, {
+      status: g.status, roster: g.roster, key: g.key, clue: g.clue, startedAt: g.startedAt || 0, end: g.end || null, log: g.log || [],
+      players: g.roster.map((n) => ({ n, online: online.has(n), run: run(g.players[String(n)]) })),
+      tester: run(g.players.T),
+      projection: g.status === "open" ? this.hundredCount(g) : null,
+    });
+  }
+  async hostHundred(request) {
+    const body = (await readJson(request)) || {}, what = String(body.do || "");
+    let g = this.hundred();
+    if (what === "setup") {
+      if (g) return json({ error: "The Hundred is already set up." }, 409);
+      const ck = this.hundredWordCheck(body.word, body.clue, !!body.force);
+      if (ck.error) return json(ck, 400);
+      const roster = this.blackoutRoster();
+      if (roster.length < 1) return json({ error: "Nobody is left in the game to play the final." }, 409);
+      g = { status: "setup", roster, key: ck.w, clue: ck.c, players: {}, log: [], createdAt: Date.now() };
+      this.hundredLog(g, 0, "gm", "set up The Hundred for " + roster.map((n) => "P" + n).join(", ") + ". Password " + ck.w + ", clue: " + ck.c + ".");
+    } else if (what === "word") {
+      if (!g || g.status !== "setup") return json({ error: g ? "The password is fixed once the final has begun." : "Set it up first." }, 409);
+      const ck = this.hundredWordCheck(body.word, body.clue, !!body.force);
+      if (ck.error) return json(ck, 400);
+      // the tester may have played a run on the old word: it starts afresh
+      if (g.key !== ck.w || g.clue !== ck.c) delete g.players.T;
+      g.key = ck.w; g.clue = ck.c;
+      this.hundredLog(g, 0, "gm", "changed the password to " + ck.w + ", clue: " + ck.c + ".");
+    } else if (what === "start") {
+      if (!g || g.status !== "setup") return json({ error: g ? "The Hundred has already begun." : "Set it up first." }, 409);
+      g.status = "open"; g.startedAt = Date.now();
+      this.hundredLog(g, 0, "gm", "started the final.");
+    } else if (what === "count") {
+      if (!g || g.status !== "open") return json({ error: g ? (g.status === "done" ? "The final has been counted." : "The final has not begun.") : "The Hundred has not been set up." }, 409);
+      const c = this.hundredCount(g), res = c.res, win = res ? res.winners : [];
+      g.end = { at: Date.now(), all: c.all, res };
+      g.status = "done";
+      this.hundredLog(g, 0, "gm", "ran the count. " + c.all.map((o) => "P" + o.id + (o.open ? " " + o.bars + " bars (" + o.at + " rounds)" : " shut")).join(" · ") + ". " + (!res ? "Nobody opened the vault." : res.tie ? "TIE between " + win.map((n) => "P" + n).join(" and ") + ": a tiebreaker." : win.length ? "P" + win[0] + " WINS DARK POST." : "Nobody survived the count."));
+      // everyone who is not a winner goes out here; on a tie the tied players stay in for the tiebreaker
+      for (const n of g.roster) if (!win.includes(n)) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted' AND out = 0`, HU_GAME, n);
+    } else if (what === "freshtester") {
+      if (!g) return json({ error: "The Hundred has not been set up." }, 409);
+      delete g.players.T;
+      this.hundredLog(g, "T", "gm", "started the tester afresh.");
+    } else if (what === "reset") {
+      if (!g) return json({ error: "The Hundred has not been set up." }, 409);
+      const test = this.env.DP_TEST === "1", played = g.roster.some((n) => !!g.players[String(n)]);
+      if (!test && (g.status === "done" || played)) return json({ error: "Finalists have played. The Hundred cannot be taken back now." }, 409);
+      if (g.status === "done") this.sql.exec(`UPDATE invites SET out = 0 WHERE out = ?`, HU_GAME);
+      this.sql.exec(`DELETE FROM settings WHERE key = 'hundred'`);
+      this.broadcast({ t: "news" });
+      return json({ ok: true, view: this.hostHundredView() });
+    } else return json({ error: "Unknown step." }, 400);
+    if (g) this.hundredSave(g);
+    this.broadcast({ t: "news" });
+    return json({ ok: true, view: this.hostHundredView() });
   }
   blackoutRoster() { return this.sql.exec(`SELECT number FROM invites WHERE status = 'accepted' AND tester = 0 AND number IS NOT NULL AND out = 0 ORDER BY number`).toArray().map((r) => r.number); }
   hostBlackoutView() {

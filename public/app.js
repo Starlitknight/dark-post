@@ -1877,6 +1877,7 @@
     }
     if (id === "arena") {
       // Game 4, Ten Doors: played on its own page; the attendant says where it stands and sends the player there
+      if (hundredOn() || hundredSoon()) return hundredLine();
       if (hoardOn() || hoardSoon()) return hoardLine();
       if (blackoutOn()) { var bstep = blackoutStep(); return hall.blackout.status === "done" ? { text: bstep.line, act: ["blackoutGo", bstep.cta] } : { text: bstep.line, act: ["blackoutGo", bstep.cta], act2: ["blackoutPractice", "Practise vs bots"] }; }
       if (blackoutSoon()) return { text: "Game 5 is Blackout: hide on a dark map and find the others with beams and mirrors. It begins when the GameMaster starts it. Practise it now against seven bots; nothing counts.", act: ["blackoutPractice", "Practise against bots"], act2: doorsFilmOk() ? ["doorsFilm", "Watch the Ten Doors count"] : null };
@@ -2361,6 +2362,8 @@
       if (bk.status === "open") out.push({ key: "blackout:on", title: "Game 5, Blackout, is on", sub: bk.left ? "You have " + plural(bk.left, "beam", "beams") + " left." : "Check your guesses before the count.", act: "blackoutGo", go: "Play" });
       else out.push({ key: "blackout:done", title: "Blackout is over", sub: bk.out ? "See the count." : bk.keep ? "You keep " + plural(bk.keep, "coin", "coins") + ". See the count." : "See the count.", act: "blackoutGo", go: "See" });
     }
+    if (hall.hundred && hall.hundred.status === "open" && hall.hundred.playing && !hall.hundred.over) out.push({ key: "hundred:on", title: "The final is on", sub: hall.hundred.begun ? "Your run is waiting at round " + hall.hundred.round + "." : "One run against Wick. No restarts.", act: "hundredGo", go: "Play" });
+    if (hall.hundred && hall.hundred.status === "done") out.push({ key: "hundred:done", title: "The final is counted", sub: hall.hundred.won ? "You win Dark Post." : "See the count.", act: "hundredGo", go: "See" });
     if (hall.hoard && hall.hoard.status === "done" && hoardFilmOk()) {
       var hd = hall.hoard;
       out.push({ key: "hoard:done", title: "Dragon Hoard is over", sub: hd.playing ? (hd.out ? "Watch the count." : hd.keep ? "You keep " + plural(hd.keep, "coin", "coins") + ". Watch the count." : "Watch the count.") : "Watch the count.", act: "hoardGo", go: "Watch" });
@@ -2638,6 +2641,8 @@
       '<div class="menu-head"><h2 id="menu-heading">Menu</h2>' + walletMarkup() +
       '<button type="button" class="menu-close" data-act="menuClose" aria-label="Close menu">×</button></div>' +
       // the game behind us: once the Labyrinth is over it is that result, not Game 1's, and The Heist is next
+      (hundredOn() && (hall.hundred.playing || hall.hundred.status === "done") ? '<button type="button" class="menu-night" data-act="hundredGo"><span><i>' + (hall.hundred.status === "done" ? "Counted" : "The final · being played now") + "</i><b>Game 7 · The Hundred</b></span><small>" + esc(hundredStep().cta) + "</small></button>" : "") +
+      (hundredOn() || hundredSoon() ? '<button type="button" class="menu-night" data-act="hundredPractice"><span><i>' + (hall && hall.out ? "For fun · nothing counts" : "Practice · nothing counts") + "</i><b>The Hundred against bots</b></span><small>" + (hall && hall.out ? "Play" : "Try it") + "</small></button>" : "") +
       (hoardOn() && (hall.hoard.playing || (hall.hoard.status === "done" && hoardFilmOk())) ? '<button type="button" class="menu-night" data-act="hoardGo"><span><i>' + (hall.hoard.status === "done" ? "Finished" : "Being played now") + "</i><b>Game 6 · Dragon Hoard</b></span><small>" + esc(hoardStep().cta) + "</small></button>" : "") +
       '<button type="button" class="menu-night" data-act="hoardPractice"><span><i>' + (hall && hall.out ? "For fun · nothing counts" : "Practice · nothing counts") + "</i><b>Dragon Hoard against bots</b></span><small>" + (hall && hall.out ? "Play" : "Try it") + "</small></button>" +
       (hall.blackout && hall.blackout.status === "done" ? "" : '<button type="button" class="menu-night" data-act="blackoutPractice"><span><i>Practice · nothing counts</i><b>Blackout against bots</b></span><small>Try it</small></button>') +
@@ -3396,6 +3401,25 @@
   function blackoutArena() { return !!(hall && (hall.blackout || (hall.doors && hall.doors.status === "done"))); }
   function blackoutShopOn() { return !!(hall && hall.blackout && hall.blackout.playing && (hall.blackout.status === "setup" || hall.blackout.status === "open")); }
   function blackoutShopGo() { location.href = "/blackout.html?shop=1"; }
+  // ---------- Game 7, The Hundred, the final: played on its own page; practice against bots is open to everyone ----------
+  function hundredOn() { return !!(hall && hall.hundred && (hall.hundred.status === "open" || hall.hundred.status === "done")); }
+  function hundredSoon() { return !!(hall && !hundredOn() && (hall.hundred ? hall.hundred.status === "setup" : hall.hoard && hall.hoard.status === "done")); }
+  function hundredStep() {
+    var h = hall.hundred;
+    if (h.status === "done") return { line: h.won ? "The final is counted. You win Dark Post." : h.tie ? "The final is counted, and it is a tie. The GameMaster runs a tiebreaker." : "The final is counted. See who won.", cta: "See the count" };
+    if (!h.playing) return hall.out ? { line: "The final, The Hundred, is being played. You are out of the game, but you can play it for fun against bots. Nothing counts.", cta: "Play for fun" } : { line: "The final, The Hundred, is being played. You can practise it against bots; nothing counts.", cta: "Practise" };
+    if (h.over) return { line: "Your run in the final is over. The count comes when all four have played; the GameMaster runs it.", cta: "See your run" };
+    if (h.begun) return { line: "The final: your run is waiting at round " + h.round + ". Go back in when you are ready.", cta: "Continue your run" };
+    return { line: "The final is open. The Hundred: burn numbers, beat Wick's traps, win the letters of his password, and open his vault of 100 gold bars. One run, no restarts.", cta: "Play the final" };
+  }
+  function hundredLine() {
+    if (hundredSoon() && hall.out) return { text: "The final is The Hundred. You are out of the game, but you can play it for fun against bots. Nothing counts.", act: ["hundredPractice", "Play for fun"] };
+    if (hundredSoon()) return { text: "The final is The Hundred: burn numbers, beat Wick's traps, win the letters of his password and open his vault of 100 gold bars. It begins when the GameMaster starts it. Practise it now against bots; nothing counts.", act: ["hundredPractice", "Practise against bots"] };
+    var s = hundredStep();
+    return hall.hundred.playing || hall.hundred.status === "done" ? { text: s.line, act: ["hundredGo", s.cta], act2: ["hundredPractice", hall.out ? "Play for fun" : "Practise vs bots"] } : { text: s.line, act: ["hundredPractice", s.cta] };
+  }
+  function hundredOpen(practice) { location.href = "/hundred/" + (practice ? "?practice=1" : ""); }
+
   // ---------- Game 6, Dragon Hoard: played on its own page; practice against bots is open to everyone ----------
   function hoardOn() { return !!(hall && hall.hoard && (hall.hoard.status === "open" || hall.hoard.status === "done")); }
   function hoardSoon() { return !!(hall && !hoardOn() && (hall.hoard ? hall.hoard.status === "setup" : hall.blackout && hall.blackout.status === "done")); }
@@ -6268,6 +6292,8 @@
     else if (name === "doorsFilm") doorsFilm(true);
     else if (name === "blackoutGo") blackoutGo();
     else if (name === "blackoutPractice") location.href = "/blackout.html?practice=1";
+    else if (name === "hundredGo") hundredOpen(false);
+    else if (name === "hundredPractice") hundredOpen(true);
     else if (name === "hoardGo") hoardGo();
     else if (name === "hoardPractice") hoardOpen(true);
     else if (name === "heistWalk") heistWalk();
