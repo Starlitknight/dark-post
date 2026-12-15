@@ -1,5 +1,14 @@
 # Dark Post
 
+## Wick lies, and 229 practice words, 15 Dec 2026
+
+- **The clue comes with a lie.** Buying the clue now turns over two: the GM's true clue and Wick's lie, in an order rolled once per run (`HX.start(key, rnd, clue, decoy)`; `HX.view` sends `clues`, never which is true). With few letters the clue is about half as useful; with more, the letters give the lie away. It still costs the level.
+- **The GM writes the lie.** Set-up, changing the word and the tester's password each take Wick's lie (required, under 60 characters, not the clue itself). The final will not start without one, nor while its password is a practice word. The console shows the lie, the order each finalist saw, and which was true, and suggests a lie whose category holds a word sharing letters with the password.
+- **229 practice words.** Up from 45, so nobody can learn the pool, each with a broad true clue. A practice lie is another practice word's category from a different family (so it is never secretly true), picked among the words sharing the most letters with the answer. The server refuses all 229 as the real password.
+- **The page.** The clue card, the board's clue line ("One lies") and the door show both; Wick says so when it turns over; the rules sheet says so. Stand-ins open less often with a lie beside the clue (an estimate).
+- **The manual.** The password page: "Spot the lie. One try.", with both clues. The levels page: the clue comes with Wick's lie.
+- **Tests.** `tests/hundred_api.mjs`: the lie is required, sent to nobody before the clue is bought, sent with it, never marked, and seen by the GM (76 checks).
+
 ## The clue costs a level, 15 Dec 2026
 
 - **A third choice at each level.** A level now buys a letter, a letter's place, or the clue (`claim(S, "clue")`, once). The clue is hidden until it is bought: `HX.view` sends it only then, with `hasClue` and `canClue`; the server no longer sends the clue in a player's view at all. Taking it costs the level, so one letter fewer.

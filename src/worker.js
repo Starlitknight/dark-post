@@ -70,7 +70,7 @@ const HD_GAME = 6, HD_PRIZES = [5, 3, 1], HD_OUT = 2;
 // The GM's password and clue, every trap and the machine's seed stay here; a player is sent only their own view.
 const HU_GAME = 7;
 // the practice words (public/hundred/game.js): every player may have seen them, so the real password may not be one of them
-const HU_PRACTICE = new Set("MARIGOLD LANTERNS DIAMONDS TREASURE MIDNIGHT KEYSTONE BLACKOUT SAPPHIRE MOONBEAM FIREWORK GOLDFISH NOTEBOOK SUNLIGHT MOUNTAIN ELEPHANT CHAMPION UMBRELLA STARFISH SNOWBALL BIRTHDAY PAINTING DINOSAUR MAGNOLIA LAVENDER CINNAMON HORIZONS VELOCITY PASSPORT FOOTBALL SANDWICH WHISPERS CROSSBOW SKELETON HEADLINE KANGAROO MARATHON TERRACES PRISONER RAINDROP SEASHELL HAYSTACK BLUEBELL SPECTRUM TOMORROW CAMPFIRE".split(" "));
+const HU_PRACTICE = new Set("MARIGOLD LANTERNS DIAMONDS TREASURE MIDNIGHT KEYSTONE BLACKOUT SAPPHIRE MOONBEAM FIREWORK GOLDFISH NOTEBOOK SUNLIGHT MOUNTAIN ELEPHANT CHAMPION UMBRELLA STARFISH SNOWBALL BIRTHDAY PAINTING DINOSAUR MAGNOLIA LAVENDER CINNAMON HORIZONS VELOCITY PASSPORT FOOTBALL SANDWICH WHISPERS CROSSBOW SKELETON HEADLINE KANGAROO MARATHON TERRACES PRISONER RAINDROP SEASHELL HAYSTACK BLUEBELL SPECTRUM TOMORROW CAMPFIRE ANTELOPE FLAMINGO SQUIRREL HEDGEHOG MONGOOSE REINDEER SEAHORSE MOSQUITO SCORPION TORTOISE PORPOISE BULLFROG STINGRAY BLUEBIRD PARAKEET STARLING WEREWOLF CHIPMUNK PLATYPUS DAFFODIL HYACINTH SYCAMORE HAWTHORN ROSEMARY TURMERIC MUSHROOM BROCCOLI CUCUMBER MEATBALL DOUGHNUT OMELETTE DUMPLING MEATLOAF LEMONADE ESPRESSO HONEYDEW TORTILLA MACARONI CARDAMOM GERANIUM HIBISCUS SNOWDROP SHAMROCK WETLANDS HILLSIDE FARMLAND WOODLAND VINEYARD HOSPITAL FORTRESS WINDMILL BUNGALOW BATHROOM BASEMENT DOORBELL CORRIDOR CUPBOARD BOOKCASE WARDROBE MATTRESS BARRACKS PHARMACY BOOKSHOP AQUARIUM BACKYARD SCISSORS TEASPOON ENVELOPE BACKPACK SUITCASE SLIPPERS SNEAKERS RAINCOAT OVERALLS MAGAZINE TEXTBOOK SHOELACE LIPSTICK CALENDAR TWEEZERS CHAINSAW CATAPULT CONFETTI BALLOONS POSTCARD LUNCHBOX BOOKMARK SWIMSUIT NECKLACE BRACELET EARRINGS AMETHYST PLATINUM TITANIUM CONCRETE CHARCOAL BLIZZARD SUNSHINE ASTEROID WILDFIRE DOWNPOUR RAINFALL TWILIGHT DAYBREAK FEBRUARY NOVEMBER THURSDAY FESTIVAL CARNIVAL VACATION LIFETIME CEREMONY BASEBALL SWIMMING HANDBALL LACROSSE SOFTBALL CHECKERS DOMINOES CHARADES CLARINET BAGPIPES MANDOLIN TROMBONE SYMPHONY PORTRAIT MUSICIAN MAGICIAN STRANGER TEENAGER GARDENER ENGINEER MECHANIC REPORTER CHILDREN DAUGHTER GRANDSON PRINCESS SPRINTER SORCERER DIPLOMAT INVENTOR COMEDIAN SHOULDER FOREHEAD BACKBONE KINDNESS PATIENCE STRENGTH JEALOUSY PLEASURE SYMPATHY SURPRISE LAUGHTER APPLAUSE FOOTSTEP BIRDSONG TRIANGLE CYLINDER PENTAGON FRACTION EQUATION GEOMETRY DIAMETER ADDITION THOUSAND FOURTEEN EIGHTEEN MOMENTUM FRICTION PRESSURE ELECTRON COMPUTER KEYBOARD INTERNET SOFTWARE DATABASE HARDWARE ELEVATOR AIRPLANE CARRIAGE MONORAIL SAILBOAT TRICYCLE".split(" ")); // every practice word, so none can be the real password
 const BO_DIRS = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 // the Blackout shop: what each item costs, and how many one player may buy
 const BO_SHOP = { beam: { price: 5, max: 2 }, mirror: { price: 10, max: 1 }, range: { price: 10, max: 2 } };
@@ -5271,7 +5271,8 @@ export class Game extends DurableObject {
     return json({ ok: true, view: this.hostHoardView() });
   }
   // ---------- Game 7, The Hundred: the final. One run each against Wick, on the server; the count decides the winner ----------
-  // g = { status: setup|open|done, roster, key, clue, players: { n|"T": { S, seq, at, began, line } }, log, end }
+  // g = { status: setup|open|done, roster, key, clue, decoy, players: { n|"T": { S, seq, at, began, line } }, log, end }
+  // decoy: Wick's lie. A player who buys the clue is shown it beside the true clue, in an order rolled for their run.
   // Every move is checked and made here. A player is sent their own view only: never the password, a trap before it is
   // sprung, or the machine's seed. Once counted, everyone sees every opener's bars and the password.
   hundred() {
@@ -5288,8 +5289,9 @@ export class Game extends DurableObject {
     try { t = JSON.parse(this.get("hu_tester", "null")); } catch (e) {}
     if (!t || typeof t !== "object" || !t.players) {
       const g = this.hundred();
-      t = { sandbox: true, status: "open", key: g ? g.key : "SNOWFALL", clue: g ? g.clue : "Winter weather", players: {}, log: [], seen: {}, roster: [] };
+      t = { sandbox: true, status: "open", key: g ? g.key : "SNOWFALL", clue: g ? g.clue : "Winter weather", decoy: g && g.decoy ? g.decoy : "A sport", players: {}, log: [], seen: {}, roster: [] };
     }
+    if (!t.decoy) { const g = this.hundred(); t.decoy = g && g.decoy && g.key === t.key ? g.decoy : "A sport"; }
     t.sandbox = true; t.status = "open"; t.roster = (this.hundred() || {}).roster || this.blackoutRoster();
     return t;
   }
@@ -5347,7 +5349,7 @@ export class Game extends DurableObject {
     if (a === "begin") {
       if (p) return back("Your run has already begun.");
       // the order the password's letters are dealt in, and the machine's seed, are rolled here, once, for this player
-      const S = HX.start(g.key, () => this.hundredRand(), g.clue);
+      const S = HX.start(g.key, () => this.hundredRand(), g.clue, g.decoy);
       p = g.players[k] = { S, seq: 1, at: Date.now(), began: Date.now(), line: 1 + Math.floor(this.hundredRand() * 9e8), tm: [], lv: [], no: [], doorAt: 0, takeAt: 0 };
       this.hundredLog(g, who, "begin", "began the real run.");
       this.hundredSave(g); this.broadcast({ t: "news" });
@@ -5415,7 +5417,7 @@ export class Game extends DurableObject {
     const id = String(q.id || "");
     if (!/^[a-z0-9]{4,16}$/i.test(id)) return null;
     return {
-      id, t0: t(q.t0) || Date.now(), word: word(q.word, 8), clue: String(q.clue || "").slice(0, 60), end: q.end === true,
+      id, t0: t(q.t0) || Date.now(), word: word(q.word, 8), clue: String(q.clue || "").slice(0, 60), decoy: String(q.decoy || "").slice(0, 60), end: q.end === true,
       hist: arr(q.hist, 100).filter(Array.isArray).map((e) => [num(e[0], 1, 100), e[1] ? 1 : 0, num(e[2], 0, 10), num(e[3], 0, 10), num(e[4], 0, 100), arr(e[5], 100).map((x) => num(x, 1, 100)).filter((x) => x != null), num(e[6], 0, 100000), t(e[7])]),
       lv: arr(q.lv, 20).filter(Array.isArray).map((e) => [t(e[0]), num(e[1], 0, 101), e[2] === "P" ? "P" : e[2] === "C" ? "C" : "L", word(e[3], 1), num(e[4], 0, 7)]),
       no: arr(q.no, 30).filter(Array.isArray).map((e) => [t(e[0]), word(e[1], 12), String(e[2] || "").slice(0, 40)]),
@@ -5481,14 +5483,17 @@ export class Game extends DurableObject {
     const openers = all.filter((o) => o.open).map((o) => ({ id: o.id, bars: o.bars, at: o.at }));
     return { all, res: openers.length ? HX.resolve(openers) : null };
   }
-  hundredWordCheck(word, clue, force, test) {
-    const HX = globalThis.HX, w = HX.norm(word), c = String(clue || "").replace(/\s+/g, " ").trim();
+  hundredWordCheck(word, clue, force, test, decoy) {
+    const HX = globalThis.HX, w = HX.norm(word), c = String(clue || "").replace(/\s+/g, " ").trim(), d = String(decoy || "").replace(/\s+/g, " ").trim();
     if (w.length !== 8) return { error: "The password must be 8 letters, A to Z." };
     if (!test && HU_PRACTICE.has(w)) return { error: w + " is a practice word, so the finalists may have seen it already. Pick another." };
     if (!force && !HX.isWord(w)) return { error: w + " is not in the word list. Pick another, or save it anyway.", unknown: true };
     if (!c) return { error: "Write the clue." };
     if (c.length > 60) return { error: "Keep the clue under 60 characters." };
-    return { w, c };
+    if (!d) return { error: "Write Wick's lie: a false clue, shown beside the true one." };
+    if (d.length > 60) return { error: "Keep Wick's lie under 60 characters." };
+    if (d.toLowerCase() === c.toLowerCase()) return { error: "Wick's lie must differ from the true clue." };
+    return { w, c, d };
   }
   hostHundredView() {
     const g = this.hundred(), HX = globalThis.HX;
@@ -5499,7 +5504,7 @@ export class Game extends DurableObject {
       return { began: p.began, at: p.at, round: S.round, rounds: S.hist.length, lives: S.lives, score: S.score, earned: S.earned, spent: S.spent,
         cpPrev: S.earned ? HX.cpAt(S.earned) : 0, cpNext: HX.cpAt(S.earned + 1), got: S.got.join(""), placed: S.placed.map((c) => c || "·").join(""),
         // the order the password's letters are dealt in: what this player would get next
-        deal: S.order.map((i) => S.key[i]).join(""), clueOn: !!S.clueOn, clueAt: S.clueAt == null ? null : S.clueAt, dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, tries: S.tries,
+        deal: S.order.map((i) => S.key[i]).join(""), clueOn: !!S.clueOn, clues: HX.cluesOf(S), lie: !!S.decoy, clueAt: S.clueAt == null ? null : S.clueAt, dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, tries: S.tries,
         guesses: S.guesses.map((x) => x.g), bars: S.bars, over: S.over, vault: S.vault,
         // every burn: number, caught, traps in its row, numbers left in the row, banked, all of that round's traps, Wick's nerve, when
         hist: S.hist.map((e, i) => [e.x, e.caught ? 1 : 0, e.inRow, e.free, e.gain, e.traps.slice(), e.nerve == null ? null : e.nerve, tm[i] || null]),
@@ -5509,11 +5514,11 @@ export class Game extends DurableObject {
     };
     const tb = this.hundredTesterBox();
     const base = { game: HU_GAME, lives: HX.LIVES, tries: HX.TRIES, levels: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => HX.cpAt(k)), practice: this.hundredPracticeAll(), testerSeat: seat,
-      tester: run(tb.players.T), testerSeen: (tb.seen || {}).T || null, testerKey: tb.key, testerClue: tb.clue, testerLog: (tb.log || []).slice(-300) };
+      tester: run(tb.players.T), testerSeen: (tb.seen || {}).T || null, testerKey: tb.key, testerClue: tb.clue, testerDecoy: tb.decoy || "", testerLog: (tb.log || []).slice(-300) };
     if (!g) return Object.assign(base, { status: "none", roster: this.blackoutRoster() });
     const online = new Set(this.onlineNumbers());
     return Object.assign(base, {
-      status: g.status, roster: g.roster, key: g.key, clue: g.clue, startedAt: g.startedAt || 0, end: g.end || null, log: g.log || [],
+      status: g.status, roster: g.roster, key: g.key, clue: g.clue, decoy: g.decoy || "", keyPractice: HU_PRACTICE.has(g.key), startedAt: g.startedAt || 0, end: g.end || null, log: g.log || [],
       players: g.roster.map((n) => ({ n, online: online.has(n), run: run(g.players[String(n)]), seen: (g.seen || {})[String(n)] || null })),
       projection: g.status === "open" ? this.hundredCount(g) : null,
     });
@@ -5523,20 +5528,22 @@ export class Game extends DurableObject {
     let g = this.hundred();
     if (what === "setup") {
       if (g) return json({ error: "The Hundred is already set up." }, 409);
-      const ck = this.hundredWordCheck(body.word, body.clue, !!body.force);
+      const ck = this.hundredWordCheck(body.word, body.clue, !!body.force, false, body.decoy);
       if (ck.error) return json(ck, 400);
       const roster = this.blackoutRoster();
       if (roster.length < 1) return json({ error: "Nobody is left in the game to play the final." }, 409);
-      g = { status: "setup", roster, key: ck.w, clue: ck.c, players: {}, log: [], createdAt: Date.now() };
-      this.hundredLog(g, 0, "gm", "set up The Hundred for " + roster.map((n) => "P" + n).join(", ") + ". Password " + ck.w + ", clue: " + ck.c + ".");
+      g = { status: "setup", roster, key: ck.w, clue: ck.c, decoy: ck.d, players: {}, log: [], createdAt: Date.now() };
+      this.hundredLog(g, 0, "gm", "set up The Hundred for " + roster.map((n) => "P" + n).join(", ") + ". Password " + ck.w + ", clue: " + ck.c + ", Wick's lie: " + ck.d + ".");
     } else if (what === "word") {
       if (!g || g.status !== "setup") return json({ error: g ? "The password is fixed once the final has begun." : "Set it up first." }, 409);
-      const ck = this.hundredWordCheck(body.word, body.clue, !!body.force);
+      const ck = this.hundredWordCheck(body.word, body.clue, !!body.force, false, body.decoy);
       if (ck.error) return json(ck, 400);
-      g.key = ck.w; g.clue = ck.c;
-      this.hundredLog(g, 0, "gm", "changed the password to " + ck.w + ", clue: " + ck.c + ".");
+      g.key = ck.w; g.clue = ck.c; g.decoy = ck.d;
+      this.hundredLog(g, 0, "gm", "changed the password to " + ck.w + ", clue: " + ck.c + ", Wick's lie: " + ck.d + ".");
     } else if (what === "start") {
       if (!g || g.status !== "setup") return json({ error: g ? "The Hundred has already begun." : "Set it up first." }, 409);
+      if (HU_PRACTICE.has(g.key)) return json({ error: g.key + " is now one of the practice words. Change the password first." }, 409);
+      if (!g.decoy) return json({ error: "Write Wick's lie first: a false clue, shown beside the true one." }, 409);
       g.status = "open"; g.startedAt = Date.now();
       this.hundredLog(g, 0, "gm", "started the final.");
     } else if (what === "count") {
@@ -5550,10 +5557,10 @@ export class Game extends DurableObject {
     } else if (what === "freshtester" || what === "testerword") {
       const t = this.hundredTesterBox();
       if (what === "testerword") {
-        const ck = this.hundredWordCheck(body.word, body.clue, !!body.force, true);
+        const ck = this.hundredWordCheck(body.word, body.clue, !!body.force, true, body.decoy);
         if (ck.error) return json(ck, 400);
-        t.key = ck.w; t.clue = ck.c;
-        this.hundredLog(t, 0, "gm", "set the test password to " + ck.w + ", clue: " + ck.c + ".");
+        t.key = ck.w; t.clue = ck.c; t.decoy = ck.d;
+        this.hundredLog(t, 0, "gm", "set the test password to " + ck.w + ", clue: " + ck.c + ", Wick's lie: " + ck.d + ".");
       }
       delete t.players.T;
       this.hundredLog(t, "T", "gm", "started the tester afresh.");
