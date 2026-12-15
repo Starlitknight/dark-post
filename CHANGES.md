@@ -1,5 +1,9 @@
 # Dark Post
 
+## 500 practice words, 15 Dec 2026
+
+- **The practice pool grows from 229 to 500 words**, all 8 letters and all in the word list, each with a broad true clue and a family so Wick's practice lie is never secretly true (SKELETON is now also a sport). New clue kinds: a dance, a toy, music, gives light. The server refuses all 500 as the real password.
+
 ## Wick lies, and 229 practice words, 15 Dec 2026
 
 - **The clue comes with a lie.** Buying the clue now turns over two: the GM's true clue and Wick's lie, in an order rolled once per run (`HX.start(key, rnd, clue, decoy)`; `HX.view` sends `clues`, never which is true). With few letters the clue is about half as useful; with more, the letters give the lie away. It still costs the level.
