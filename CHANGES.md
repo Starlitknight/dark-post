@@ -1,5 +1,11 @@
 # Dark Post
 
+## The tester plays on its own, and the console on a wide screen, 15 Dec 2026
+
+- **The tester's sandbox.** The GM's tester no longer needs the final set up or started. It plays a final of its own (`hu_tester`): always open, on a test password and clue the GM sets in the Tester tab (the final's, until then; a practice word is allowed), never in the final's players, projection or count. Saving a new test password starts the test run afresh. Its own log shows in the Tester tab. The page calls it a test run.
+- **The console on a wide screen.** The final's console uses the width: the next step beside the key numbers (with "if counted now" as the sixth number), the tabs pinned while scrolling, the four finalists in a row of cards with big boards, a run's two charts side by side. The phone layout is unchanged.
+- **Tests.** `tests/hundred_api.mjs`: the tester's sandbox before any final, on a test password, and kept out of the final (67 checks).
+
 ## The final's console, the arena's set, films that stay retired, 15 Dec 2026
 
 - **The console follows the final alone.** Games 1 to 6 are hidden and no longer polled; only the Game 7 panel and the estate tools drawer show. The tester seat can be made from the Game 7 panel.

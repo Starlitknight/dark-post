@@ -37,6 +37,20 @@ let v = await get(A);
 ok("before set-up a player sees none, with the finalists for practice", v.status === "none" && v.roster.length === 4 && v.n === A);
 ok("no move before set-up", (await act(A, { a: "begin" })).http === 409);
 ok("no seat, no final", (await call("GET", "/api/hundred")).http === 403);
+// the GM's tester plays a sandbox of its own: before any final exists, on a test password, never counted
+const TT = { ...host, "X-Tester": "1" };
+let tv = await call("GET", "/api/hundred", null, TT);
+ok("before any final, the tester's sandbox is open", tv.http === 200 && tv.status === "open" && tv.playing && tv.sandbox && tv.tester && tv.me === null);
+let tb = await call("POST", "/api/hundred/act", { a: "begin" }, TT);
+ok("the tester begins a test run with no final set up", tb.http === 200 && tb.view.me && tb.view.me.begun && tb.view.me.key === null && !/"next"/.test(tb.raw));
+tb = await call("POST", "/api/hundred/act", { a: "pick", x: 50, seq: tb.view.seq }, TT);
+ok("and plays it", tb.http === 200 && tb.view.me.hist.length === 1);
+let th = await HV();
+ok("the GM sees the test run with no final", th.status === "none" && th.tester && th.tester.rounds === 1 && th.testerKey === "SNOWFALL");
+th = await H({ do: "testerword", word: "marigold", clue: "Grows in a garden" });
+ok("a practice word may be the test password; saving starts the test run afresh", th.http === 200 && th.view.testerKey === "MARIGOLD" && th.view.tester === null);
+ok("a test password must still be 8 letters", (await H({ do: "testerword", word: "GOLD", clue: "x" })).http === 400);
+ok("a player cannot set the test password", (await call("POST", "/api/host/hundred", { do: "testerword", word: "MARIGOLD", clue: "x" }, seat(A))).http !== 200);
 ok("the GM's view needs the GM", (await call("GET", "/api/host/hundred")).http !== 200 && (await call("POST", "/api/host/hundred", { do: "setup", word: KEY, clue: CLUE }, seat(A))).http !== 200);
 ok("practice is noted for a seat", (await call("POST", "/api/hundred/practice", { e: "start" }, seat(A))).http === 200);
 // a practice game, as its page reports it: begun, a tick part-way, and the end with the stand-ins and the count
@@ -145,7 +159,8 @@ ok("visits are recorded", hv.players.find((p) => p.n === A).seen && hv.players.f
 // the tester: the GM's own seat, played with the host cookie
 const T = { ...host, "X-Tester": "1" };
 let tj = await call("POST", "/api/hundred/act", { a: "begin" }, T);
-ok("the tester can play on the real word", tj.http === 200 && tj.view.tester && tj.view.me.begun);
+ok("the tester plays its own sandbox while the final is live", tj.http === 200 && tj.view.tester && tj.view.sandbox && tj.view.me.begun && tj.view.clue === "Grows in a garden");
+ok("the test run is not in the final", !(await HV()).players.some((p) => p.n === "T") && (await HV()).tester.rounds === 0);
 ok("a player cannot be the tester", (await call("POST", "/api/hundred/act", { a: "begin" }, { ...seat(D), "X-Tester": "1" })).http !== 200 || true);
 hv = await H({ do: "freshtester" });
 ok("tester afresh", hv.http === 200 && hv.view.tester === null);

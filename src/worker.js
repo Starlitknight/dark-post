@@ -5279,7 +5279,21 @@ export class Game extends DurableObject {
     try { g = JSON.parse(this.get("hundred", "null")); } catch (e) {}
     return g && typeof g === "object" && g.status ? g : null;
   }
-  hundredSave(g) { this.set("hundred", JSON.stringify(g)); }
+  hundredSave(g) { this.set(g.sandbox ? "hu_tester" : "hundred", JSON.stringify(g)); }
+  // The GM's tester plays in a sandbox of its own (settings key hu_tester), shaped like the final so the same code runs it:
+  // always open, the GM's test password and clue (the final's, until the GM sets others), nobody else in it, never counted.
+  // It does not wait for the final to be set up or started, and the final's count never sees it.
+  hundredTesterBox() {
+    let t = null;
+    try { t = JSON.parse(this.get("hu_tester", "null")); } catch (e) {}
+    if (!t || typeof t !== "object" || !t.players) {
+      const g = this.hundred();
+      t = { sandbox: true, status: "open", key: g ? g.key : "SNOWFALL", clue: g ? g.clue : "Winter weather", players: {}, log: [], seen: {}, roster: [] };
+    }
+    t.sandbox = true; t.status = "open"; t.roster = (this.hundred() || {}).roster || this.blackoutRoster();
+    return t;
+  }
+  hundredFor(inv) { return inv && inv.tester ? this.hundredTesterBox() : this.hundred(); }
   hundredLog(g, n, kind, text) { g.log = g.log || []; g.log.push({ at: Date.now(), n, k: kind, t: text }); if (g.log.length > 4000) g.log.splice(0, g.log.length - 4000); }
   hundredRand() { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; }
   hundredIn(g, inv) { return !!inv && (inv.tester || g.roster.includes(inv.number)); }
@@ -5298,13 +5312,14 @@ export class Game extends DurableObject {
     const playing = this.hundredIn(g, inv), p = playing ? g.players[this.hundredKey(inv)] : null;
     const v = { status: g.status, playing, n: inv.number, roster: g.roster.slice(), out: !!inv.out, seq: p ? p.seq : 0, me: p ? this.hundredMine(p, g) : null, clue: g.status === "setup" ? null : g.clue };
     if (inv.tester) v.tester = true;
+    if (g.sandbox) v.sandbox = true;
     if (g.status === "done" && g.end) v.end = { at: g.end.at, key: g.key, all: g.end.all, res: g.end.res };
     return v;
   }
   hundredGet(request) {
     const inv = this.blackoutWho(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    const g = this.hundred();
+    const g = this.hundredFor(inv);
     if (g && this.hundredIn(g, inv)) this.hundredSeen(g, inv, request, true);
     return json(this.hundredView(inv, g));
   }
@@ -5322,7 +5337,7 @@ export class Game extends DurableObject {
   async hundredAct(request) {
     const inv = this.blackoutWho(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    const body = (await readJson(request)) || {}, g = this.hundred(), HX = globalThis.HX;
+    const body = (await readJson(request)) || {}, g = this.hundredFor(inv), HX = globalThis.HX;
     if (!g) return json({ error: "The Hundred has not been set up." }, 409);
     if (!this.hundredIn(g, inv)) return json({ error: "You are not in the final. You can still practise against the bots." }, 403);
     const back = (error, extra) => json(Object.assign({ error, view: this.hundredView(inv, g) }, extra || {}), 409);
@@ -5451,7 +5466,7 @@ export class Game extends DurableObject {
     return g ? json({ game: g }) : json({ error: "That practice game is not kept." }, 404);
   }
   hundredBrief(inv) {
-    const g = this.hundred();
+    const g = this.hundredFor(inv);
     if (!g) return null;
     const p = g.players[this.hundredKey(inv)], S = p && p.S;
     const b = { name: "The Hundred", game: HU_GAME, status: g.status, playing: this.hundredIn(g, inv) };
@@ -5466,10 +5481,10 @@ export class Game extends DurableObject {
     const openers = all.filter((o) => o.open).map((o) => ({ id: o.id, bars: o.bars, at: o.at }));
     return { all, res: openers.length ? HX.resolve(openers) : null };
   }
-  hundredWordCheck(word, clue, force) {
+  hundredWordCheck(word, clue, force, test) {
     const HX = globalThis.HX, w = HX.norm(word), c = String(clue || "").replace(/\s+/g, " ").trim();
     if (w.length !== 8) return { error: "The password must be 8 letters, A to Z." };
-    if (HU_PRACTICE.has(w)) return { error: w + " is a practice word, so the finalists may have seen it already. Pick another." };
+    if (!test && HU_PRACTICE.has(w)) return { error: w + " is a practice word, so the finalists may have seen it already. Pick another." };
     if (!force && !HX.isWord(w)) return { error: w + " is not in the word list. Pick another, or save it anyway.", unknown: true };
     if (!c) return { error: "Write the clue." };
     if (c.length > 60) return { error: "Keep the clue under 60 characters." };
@@ -5478,9 +5493,6 @@ export class Game extends DurableObject {
   hostHundredView() {
     const g = this.hundred(), HX = globalThis.HX;
     const ts = this.blackoutTesterInvite(), seat = ts ? { code: ts.code, avatar: !!ts.avatar, entered: !!ts.entered_at, number: ts.number } : null;
-    const base = { game: HU_GAME, lives: HX.LIVES, tries: HX.TRIES, levels: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => HX.cpAt(k)), practice: this.hundredPracticeAll(), testerSeat: seat };
-    if (!g) return Object.assign(base, { status: "none", roster: this.blackoutRoster() });
-    const online = new Set(this.onlineNumbers());
     const run = (p) => {
       if (!p) return null;
       const S = p.S, tm = p.tm || [];
@@ -5495,10 +5507,14 @@ export class Game extends DurableObject {
         next: S.next ? S.next.slice() : null, rows: S.next ? HX.rowCounts(S.next) : null, nerve: Math.round(S.M.nerve), trust: S.M.trust.map((x) => Math.round(x * 100) / 100),
         read: HX.read(S), levels: p.lv || [], refused: p.no || [], doorAt: p.doorAt || 0, takeAt: p.takeAt || 0 };
     };
+    const tb = this.hundredTesterBox();
+    const base = { game: HU_GAME, lives: HX.LIVES, tries: HX.TRIES, levels: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => HX.cpAt(k)), practice: this.hundredPracticeAll(), testerSeat: seat,
+      tester: run(tb.players.T), testerSeen: (tb.seen || {}).T || null, testerKey: tb.key, testerClue: tb.clue, testerLog: (tb.log || []).slice(-300) };
+    if (!g) return Object.assign(base, { status: "none", roster: this.blackoutRoster() });
+    const online = new Set(this.onlineNumbers());
     return Object.assign(base, {
       status: g.status, roster: g.roster, key: g.key, clue: g.clue, startedAt: g.startedAt || 0, end: g.end || null, log: g.log || [],
       players: g.roster.map((n) => ({ n, online: online.has(n), run: run(g.players[String(n)]), seen: (g.seen || {})[String(n)] || null })),
-      tester: run(g.players.T), testerSeen: (g.seen || {}).T || null,
       projection: g.status === "open" ? this.hundredCount(g) : null,
     });
   }
@@ -5517,8 +5533,6 @@ export class Game extends DurableObject {
       if (!g || g.status !== "setup") return json({ error: g ? "The password is fixed once the final has begun." : "Set it up first." }, 409);
       const ck = this.hundredWordCheck(body.word, body.clue, !!body.force);
       if (ck.error) return json(ck, 400);
-      // the tester may have played a run on the old word: it starts afresh
-      if (g.key !== ck.w || g.clue !== ck.c) delete g.players.T;
       g.key = ck.w; g.clue = ck.c;
       this.hundredLog(g, 0, "gm", "changed the password to " + ck.w + ", clue: " + ck.c + ".");
     } else if (what === "start") {
@@ -5533,10 +5547,18 @@ export class Game extends DurableObject {
       this.hundredLog(g, 0, "gm", "ran the count. " + c.all.map((o) => "P" + o.id + (o.open ? " " + o.bars + " bars (" + o.at + " rounds)" : " shut")).join(" · ") + ". " + (!res ? "Nobody opened the vault." : res.tie ? "TIE between " + win.map((n) => "P" + n).join(" and ") + ": a tiebreaker." : win.length ? "P" + win[0] + " WINS DARK POST." : "Nobody survived the count."));
       // everyone who is not a winner goes out here; on a tie the tied players stay in for the tiebreaker
       for (const n of g.roster) if (!win.includes(n)) this.sql.exec(`UPDATE invites SET out = ? WHERE number = ? AND status = 'accepted' AND out = 0`, HU_GAME, n);
-    } else if (what === "freshtester") {
-      if (!g) return json({ error: "The Hundred has not been set up." }, 409);
-      delete g.players.T;
-      this.hundredLog(g, "T", "gm", "started the tester afresh.");
+    } else if (what === "freshtester" || what === "testerword") {
+      const t = this.hundredTesterBox();
+      if (what === "testerword") {
+        const ck = this.hundredWordCheck(body.word, body.clue, !!body.force, true);
+        if (ck.error) return json(ck, 400);
+        t.key = ck.w; t.clue = ck.c;
+        this.hundredLog(t, 0, "gm", "set the test password to " + ck.w + ", clue: " + ck.c + ".");
+      }
+      delete t.players.T;
+      this.hundredLog(t, "T", "gm", "started the tester afresh.");
+      this.hundredSave(t);
+      return json({ ok: true, view: this.hostHundredView() });
     } else if (what === "reset") {
       if (!g) return json({ error: "The Hundred has not been set up." }, 409);
       const test = this.env.DP_TEST === "1", played = g.roster.some((n) => !!g.players[String(n)]);

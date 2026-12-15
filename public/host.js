@@ -1488,7 +1488,7 @@
   // how risky each burn was (traps in its row over numbers left in it); red where it was a trap
   function g7RiskChart(R) {
     var H = R.hist || []; if (!H.length) return "";
-    var W = 560, Hh = 110, L = 40, B = 18, bw = (W - L - 10) / H.length;
+    var W = 560, Hh = 170, L = 40, B = 18, bw = (W - L - 10) / H.length;
     var o = '<svg class="g7-chart" viewBox="0 0 ' + W + " " + Hh + '" role="img" aria-label="Risk taken each round">';
     [0.25, 0.5].forEach(function (v) { var y = Hh - B - v * (Hh - B - 8); o += '<line class="lv" x1="' + L + '" x2="' + (W - 10) + '" y1="' + y + '" y2="' + y + '"/><text class="lvt" x="' + (L - 4) + '" y="' + (y + 4) + '">' + v * 100 + "%</text>"; });
     H.forEach(function (e, i) { var f = e[3] ? e[2] / e[3] : 0, h = Math.max(1.5, f * (Hh - B - 8)); o += '<rect class="rb' + (e[1] ? " hit" : "") + '" x="' + (L + i * bw + bw * 0.15).toFixed(1) + '" y="' + (Hh - B - h).toFixed(1) + '" width="' + Math.max(1, bw * 0.7).toFixed(1) + '" height="' + h.toFixed(1) + '"><title>Round ' + (i + 1) + ": " + e[0] + ", " + e[2] + " traps among " + e[3] + (e[1] ? ", caught" : "") + "</title></rect>"; });
@@ -1532,7 +1532,7 @@
     return '<div class="g7-run"><div class="g7-run-l"><h3>' + esc(label) + "</h3>" + g7Board(R, true) +
       '<p class="g5-key g7-key"><i class="s"></i>burned, safe <i class="h"></i>caught' + (R.next ? ' <i class="t"></i>Wick\'s traps now' : "") + ' <i class="g"></i>last round\'s traps</p></div>' +
       '<div class="g7-run-r"><dl class="g5-facts">' + facts.map(function (f) { return "<dt>" + f[0] + "</dt><dd>" + f[1] + "</dd>"; }).join("") + "</dl></div></div>" +
-      (H.length ? "<h4>The bank, round by round</h4>" + g7BankChart(R) + "<h4>Risk taken each round</h4>" + g7RiskChart(R) : "") + read +
+      (H.length ? '<div class="g7-charts"><div><h4>The bank, round by round</h4>' + g7BankChart(R) + '</div><div><h4>Risk taken each round</h4>' + g7RiskChart(R) + "</div></div>" : "") + read +
       (opts.extra || "") + "<h4>Every move</h4>" + g7Timeline(R);
   }
   // the count: every finalist, who opened and took what, and what follows
@@ -1624,8 +1624,9 @@
       "<div><b>" + runs.filter(function (R) { return R.over && !(R.solved && R.bars == null); }).length + "</b><small>finished · " + runs.filter(function (R) { return !R.over || (R.solved && R.bars == null); }).length + " playing now</small></div>" +
       "<div><b>" + runs.filter(function (R) { return R.solved; }).length + "</b><small>opened the vault · " + runs.reduce(function (a, R) { return a + (R.bars || 0); }, 0) + " bars taken</small></div>" +
       "<div><b>" + nowOn + "</b><small>finalists online now</small></div>" +
-      "<div><b>" + practiceN + "</b><small>practice games · " + practiceToday + " in the last day</small></div></div>" +
-      (st === "open" || st === "done" ? '<p class="g7-proj">' + (st === "done" ? "Result: " : "If counted now: ") + (!res ? "nobody has opened the vault." : res.solo ? "P" + res.winners[0] + " (the only opener) wins." : !res.winners.length ? "nobody survives." : res.tie ? "a tie between " + res.winners.map(function (n) { return "P" + n; }).join(" and ") + "." : "<b>P" + res.winners[0] + " wins</b>" + (res.steps && res.steps.length ? ", after " + res.steps.map(function (s) { return s.out.map(function (n) { return "P" + n; }).join(" and "); }).join(", then ") + " go out for greed" : "") + ".") + "</p>" : "");
+      "<div><b>" + practiceN + "</b><small>practice games · " + practiceToday + " in the last day</small></div>" +
+      // the sixth tile: what the count would do now, or what it did
+      '<div class="g7-ptile"><b>' + (st === "open" || st === "done" ? (!res ? "Nobody" : res.tie ? "Tie" : res.winners.length ? "P" + res.winners[0] : "Nobody") : "–") + "</b><small>" + (st === "done" ? "won the final" : st === "open" ? (!res ? "has opened the vault yet" : res.solo ? "wins if counted now (the only opener)" : res.tie ? "if counted now: " + res.winners.map(function (n) { return "P" + n; }).join(" and ") : res.winners.length ? "wins if counted now" + (res.steps && res.steps.length ? " (" + res.steps.map(function (s) { return s.out.map(function (n) { return "P" + n; }).join(" and "); }).join(", then ") + " out for greed)" : "") : "survives if counted now") : "the count, once the final is live") + "</small></div></div>";
     var tabs = [["overview", "Overview"], ["runs", "Runs"], ["count", st === "done" ? "The count" : "Count now"], ["practice", "Practice · " + practiceN], ["log", "Log · " + (v.log || []).length], ["tester", "Tester"]];
     if (st === "none") tabs = [["practice", "Practice · " + practiceN], ["tester", "Tester"]];
     if (!g7UI.tab || !tabs.some(function (t) { return t[0] === g7UI.tab; })) g7UI.tab = tabs[0][0];
@@ -1642,12 +1643,15 @@
     else if (g7UI.tab === "log") body = g7Log(v);
     else if (g7UI.tab === "practice") body = g7Prac(v);
     else if (g7UI.tab === "tester") {
-      var TS = v.testerSeat;
-      body = '<div class="g5-next g5-tester"><p><b>Your own player seat.</b> ' + (TS ? "Play the final exactly as a finalist does, on the server, with the real password, left out of the count. Your practice games show in the Practice tab as the Tester. " + (st === "setup" ? "The real run opens when you start the final." : st === "none" ? "The real run opens once the final is set up and started." : "") : "Make your seat first: a real seat (number 99) left out of every list the players see.") + "</p>" +
-        '<div class="row">' + (TS ? '<a class="btn" href="/hundred/?tester=1" target="_blank" rel="noopener">Open the tester\'s game</a> ' + (st !== "none" ? '<button type="button" class="btn ghost" data-g7="freshtester">Start the tester afresh</button>' : "") + ' <span class="g3-small">Its word: <b class="g5-word">' + esc(TS.code) + "</b></span>" : '<button type="button" class="btn" data-g7="testerseat">Make my player seat</button>') + "</div></div>" +
-        (st !== "none" ? g7RunDetail(v.tester, "Tester", { seen: v.testerSeen || null, empty: "The tester has not begun a run." }) : "");
+      var TS = v.testerSeat, tl = (v.testerLog || []).slice().reverse();
+      body = '<div class="g5-next g5-tester"><p><b>Your test run.</b> ' + (TS ? "Play The Hundred exactly as a finalist does, on the server, whenever you like: it does not wait for the final to be set up or started, and it is never counted. It uses its own test password, below (it may be a practice word). Saving a new one starts your test run afresh." : "Make your seat first: a real seat (number 99) left out of every list the players see.") + "</p>" +
+        (TS ? '<div class="row g7-form"><input id="g7-tword" maxlength="8" placeholder="TEST PASSWORD" value="' + esc(v.testerKey || "") + '" autocomplete="off" autocapitalize="characters"> <input id="g7-tclue" maxlength="60" placeholder="Its clue" value="' + esc(v.testerClue || "") + '" autocomplete="off"> <button type="button" class="btn ghost" data-g7="testerword">Save and start afresh</button></div>' +
+          '<div class="row"><a class="btn" href="/hundred/?tester=1" target="_blank" rel="noopener">Open my test run</a> <button type="button" class="btn ghost" data-g7="freshtester">Start afresh</button> <span class="g3-small">Seat word: <b class="g5-word">' + esc(TS.code) + "</b></span></div>"
+          : '<div class="row"><button type="button" class="btn" data-g7="testerseat">Make my player seat</button></div>') + "</div>" +
+        g7RunDetail(v.tester, "Tester · " + (v.testerKey || ""), { seen: v.testerSeen || null, empty: "No test run yet. Open it to begin." }) +
+        (tl.length ? '<h4>The test run\'s log</h4><ul class="g6-logs">' + tl.map(function (x) { return '<li class="g6-log g7-l ' + esc(x.k) + '"><time>' + esc(htime(x.at)) + "</time><b>" + esc(g7Who(x.n)) + "</b> " + esc(x.t) + "</li>"; }).join("") + "</ul>" : "");
     }
-    var html = stepper + next + kpis + tabbar + '<div class="g5-body">' + body + "</div>" +
+    var html = '<div class="g7-top"><div class="g7-top-l">' + stepper + next + '</div><div class="g7-top-r">' + kpis + "</div></div>" + '<div class="g7-tabbar">' + tabbar + "</div>" + '<div class="g5-body">' + body + "</div>" +
       (st !== "none" && st !== "done" ? '<details class="g3-pr g5-danger" data-k="g7danger"><summary>Take it all back</summary><p class="g3-small">Deletes the final. Only possible before any finalist has begun a run.</p><button type="button" class="btn ghost" data-g7="reset">Take the final back</button></details>' : "");
     if (force || html !== drawG7.last) { drawG7.last = html; setKeepingOpen(box, html); }
     box.onclick = g7Click;
@@ -1676,7 +1680,8 @@
       return g7Do({ do: "count" }, "Counted.");
     }
     if (what === "testerseat") return api("POST", "/api/host/blackout", { do: "testerseat" }).then(function () { toast("Your seat is made."); g7Load(); }).catch(function (err) { toast(err.message); });
-    if (what === "freshtester") { if (!window.confirm("Start the tester afresh?")) return; return g7Do({ do: "freshtester" }, "The tester starts afresh."); }
+    if (what === "freshtester") { if (!window.confirm("Start your test run afresh?")) return; return g7Do({ do: "freshtester" }, "Your test run starts afresh."); }
+    if (what === "testerword") { var tw = ($("g7-tword") ? $("g7-tword").value : "").toUpperCase().replace(/[^A-Z]/g, ""), tc = $("g7-tclue") ? $("g7-tclue").value.trim() : ""; return g7Do({ do: "testerword", word: tw, clue: tc }, "Test password saved. Your test run starts afresh."); }
     if (what === "reset") { if (!window.confirm("Take the final back? It is deleted.")) return; return g7Do({ do: "reset" }, "Taken back."); }
   }
   // ----- Game 6: Dragon Hoard. Every player's real run grab by grab, with the dragon's true chance of waking at every

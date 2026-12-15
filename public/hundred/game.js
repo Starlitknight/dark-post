@@ -396,9 +396,9 @@
     if (v && v.playing) {
       if (v.status === "setup") sub = "The final begins soon. Practise against the bots until the GameMaster starts it.";
       else if (v.status === "done") { label = "See the count"; sub = "The final has been counted."; }
-      else if (me1 && me1.over && !(me1.solved && me1.bars == null)) { label = "Your run"; sub = "Your run is over. The count comes when all four have played."; }
-      else if (me1) { label = "Continue your real run · round " + me1.round; sub = "This one counts. One run, no restarts."; }
-      else { label = "Play your real run"; sub = "This one counts. One run, no restarts."; }
+      else if (me1 && me1.over && !(me1.solved && me1.bars == null)) { label = v.sandbox ? "Your test run" : "Your run"; sub = v.sandbox ? "Your test run is over. Start afresh from the GM console." : "Your run is over. The count comes when all four have played."; }
+      else if (me1) { label = (v.sandbox ? "Continue your test run · round " : "Continue your real run · round ") + me1.round; sub = v.sandbox ? "Your own test run, on the test password. Never counted." : "This one counts. One run, no restarts."; }
+      else { label = v.sandbox ? "Play your test run" : "Play your real run"; sub = v.sandbox ? "Your own test run, on the test password. Never counted." : "This one counts. One run, no restarts."; }
     } else if (v && v.status === "done") { label = "See the count"; sub = "The final has been counted."; }
     box.innerHTML = (label ? '<button class="btn solid" id="realb">' + label + "</button>" : "") + (sub ? '<p class="realsub">' + sub + "</p>" : "");
     $("go").textContent = v && !v.playing && v.out ? "Play for fun" : "Practice vs bots";
@@ -432,7 +432,7 @@
     }
     var m = RV || {}, opened = m.solved && m.bars != null;
     sheet('<p class="kick">Your run is over</p><div class="vh">' + VA.vault(!opened, opened ? 100 : 0) + '</div><h3 class="vd">' + (opened ? "You opened the vault and took " + m.bars + (m.bars === 1 ? " bar." : " bars.") : "The vault stayed shut.") + '</h3>' +
-      '<p class="vds">' + (m.hist ? m.hist.length : 0) + ' rounds · ' + (m.got ? m.got.length : 0) + ' letters · ' + (m.score || 0).toLocaleString("en-US") + ' banked</p><p class="realsub">The count comes when all four have played. The GameMaster runs it, and everyone sees it here.</p>' +
+      '<p class="vds">' + (m.hist ? m.hist.length : 0) + ' rounds · ' + (m.got ? m.got.length : 0) + ' letters · ' + (m.score || 0).toLocaleString("en-US") + ' banked</p><p class="realsub">' + (SV && SV.sandbox ? "This was your test run. Start afresh from the GM console's Tester tab." : "The count comes when all four have played. The GameMaster runs it, and everyone sees it here.") + '</p>' +
       '<div class="two"><button class="btn line" id="home">Home</button><button class="btn solid" id="again">Practice</button></div>');
     $("home").onclick = function () { closeSheet(); home(); }; $("again").onclick = function () { closeSheet(); start(); };
   }
