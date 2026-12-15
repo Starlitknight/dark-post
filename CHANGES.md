@@ -1,5 +1,9 @@
 # Dark Post
 
+## TREASURE leaves practice, 15 Dec 2026
+
+- **TREASURE is no longer a practice word**, so the GM can use it as the final's password; HEDGEROW (part of a landscape) takes its place, keeping the pool at 500.
+
 ## 500 practice words, 15 Dec 2026
 
 - **The practice pool grows from 229 to 500 words**, all 8 letters and all in the word list, each with a broad true clue and a family so Wick's practice lie is never secretly true (SKELETON is now also a sport). New clue kinds: a dance, a toy, music, gives light. The server refuses all 500 as the real password.
