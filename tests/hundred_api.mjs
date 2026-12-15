@@ -70,13 +70,13 @@ ok("not twice", (await H({ do: "setup", word: KEY, clue: CLUE })).http === 409);
 hv = await H({ do: "word", word: KEY, clue: CLUE });
 ok("the password can change before the start", hv.http === 200 && hv.view.key === KEY && hv.view.clue === CLUE);
 v = await get(A);
-ok("in set-up: playing, no clue yet, nothing secret", v.status === "setup" && v.playing && v.clue === null && !v.raw.includes(KEY) && !v.raw.includes(CLUE));
+ok("in set-up: playing, no clue yet, nothing secret", v.status === "setup" && v.playing && v.clue === undefined && !v.raw.includes(KEY) && !v.raw.includes(CLUE));
 ok("no run before the start", (await act(A, { a: "begin" })).http === 409);
 hv = await H({ do: "start" });
 ok("started", hv.http === 200 && hv.view.status === "open");
 ok("the password is fixed now", (await H({ do: "word", word: "TRUMPETS", clue: "x" })).http === 409);
 v = await get(A);
-ok("open: the clue is shown, the password is not", v.clue === CLUE && !v.raw.includes(KEY) && v.me === null);
+ok("open: neither the password nor the clue is sent before it is bought", v.clue === undefined && !v.raw.includes(CLUE) && !v.raw.includes(KEY) && v.me === null);
 ok("a move before beginning is refused", (await act(A, { a: "pick", x: 50, seq: 0 })).http === 409);
 let j = await act(A, { a: "begin" });
 ok("begin", j.http === 200 && j.view.me && j.view.me.begun && j.view.me.round === 1 && j.view.me.rows.reduce((a, b) => a + b, 0) === 5);
@@ -143,7 +143,20 @@ ok("D has not begun yet: nothing of anyone else's", v.me === null && !v.raw.incl
 hv = await HV();
 ok("the GM sees each run and the password", hv.key === KEY && hv.players.length === 4 && hv.players.find((p) => p.n === A).run.bars === 70);
 { const vt = await act(D, { a: "begin" }); const hd = (await HV()).players.find((p) => p.n === D).run;
-  ok("the GM sees Wick's traps for the round in play, the players never do", hd.next && hd.next.length === 5 && hd.rows.reduce((a, b) => a + b, 0) === 5 && !/"next"/.test(vt.raw) && !/"deal"/.test(vt.raw)); }
+  ok("the GM sees Wick's traps for the round in play, the players never do", hd.next && hd.next.length === 5 && hd.rows.reduce((a, b) => a + b, 0) === 5 && !/"next"/.test(vt.raw) && !/"deal"/.test(vt.raw));
+  // the clue costs a level: D burns until a level comes, and spends it on the clue
+  let jd = vt; ok("the clue is locked at first", jd.view.me.clue === null && jd.view.me.hasClue && jd.view.me.canClue && !jd.raw.includes(CLUE));
+  ok("no clue without a level", (await act(D, { a: "claim", what: "clue", seq: jd.view.seq })).http === 409);
+  const safest = (me) => { let best = 0, bv = 9; for (let r = 9; r >= 0; r--) { const f = []; for (let k = 1; k <= 10; k++) if (!me.burnt[r * 10 + k]) f.push(r * 10 + k); if (!f.length) continue; const q = me.rows[r] / f.length; if (q < bv) { bv = q; best = r; } } for (let k = 10; k >= 1; k--) if (!me.burnt[best * 10 + k]) return best * 10 + k; };
+  let gd = 0; while (jd.view.me.earned <= jd.view.me.spent && !jd.view.me.dead && gd++ < 60) jd = await act(D, { a: "pick", x: safest(jd.view.me), seq: jd.view.seq });
+  if (jd.view.me.earned > jd.view.me.spent) {
+    jd = await act(D, { a: "claim", what: "clue", seq: jd.view.seq });
+    ok("a level buys the clue, and it costs the level", jd.http === 200 && jd.view.me.clue === CLUE && !jd.view.me.canClue && jd.view.me.spent === jd.view.me.earned && jd.view.me.got.length === 0);
+    ok("the clue cannot be bought twice", (await act(D, { a: "claim", what: "clue", seq: jd.view.seq })).http === 409);
+    const hd2 = (await HV()).players.find((p) => p.n === D).run;
+    ok("the GM sees who took the clue, and when", hd2.clueOn === true && hd2.clueAt > 0 && hd2.levels.some((l) => l[2] === "C"));
+    ok("nobody else is sent the clue", !(await get(A)).raw.includes(CLUE) || (await get(A)).view === undefined);
+  } else ok("D reached a level to buy the clue (ran out of hearts first; rerun)", false); }
 ok("the projection: A out for greed, B wins", hv.projection.res && hv.projection.res.winners.join() === String(B) && hv.projection.res.steps[0].out.join() === String(A));
 ok("the log has every move", hv.log.length > 20);
 const pa = hv.practice[String(A)];
@@ -159,7 +172,7 @@ ok("visits are recorded", hv.players.find((p) => p.n === A).seen && hv.players.f
 // the tester: the GM's own seat, played with the host cookie
 const T = { ...host, "X-Tester": "1" };
 let tj = await call("POST", "/api/hundred/act", { a: "begin" }, T);
-ok("the tester plays its own sandbox while the final is live", tj.http === 200 && tj.view.tester && tj.view.sandbox && tj.view.me.begun && tj.view.clue === "Grows in a garden");
+ok("the tester plays its own sandbox while the final is live", tj.http === 200 && tj.view.tester && tj.view.sandbox && tj.view.me.begun && tj.view.me.clue === null && tj.view.me.hasClue && !tj.raw.includes("Grows in a garden"));
 ok("the test run is not in the final", !(await HV()).players.some((p) => p.n === "T") && (await HV()).tester.rounds === 0);
 ok("a player cannot be the tester", (await call("POST", "/api/hundred/act", { a: "begin" }, { ...seat(D), "X-Tester": "1" })).http !== 200 || true);
 hv = await H({ do: "freshtester" });

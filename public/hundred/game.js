@@ -33,7 +33,7 @@
       lives: S.lives, score: S.score, earned: S.earned, spent: S.spent, tries: S.tries, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, bars: S.bars, dead: S.dead, over: S.over, nerve: Math.round(S.M.nerve) }; }
   function tick() { if (!PR || REAL || PR.done) return; clearTimeout(PR.tt); PR.tt = setTimeout(function () { var g = prec(); if (g) report({ e: "tick", g: g }); }, 1800); }
   function note(a, extra, r) { if (!PR || REAL) return;
-    if (a === "claim") { var w = extra.what; PR.lv.push(w === "letter" ? [Date.now(), S.round, "L", S.got[S.got.length - 1]] : [Date.now(), S.round, "P", w.slice(6), S.lastPlaced]); }
+    if (a === "claim") { var w = extra.what; PR.lv.push(w === "letter" ? [Date.now(), S.round, "L", S.got[S.got.length - 1]] : w === "clue" ? [Date.now(), S.round, "C", ""] : [Date.now(), S.round, "P", w.slice(6), S.lastPlaced]); }
     if (a === "solve" && !r.bad && !("ok" in r)) PR.no.push([Date.now(), extra.t, r.missing ? "left out " + r.missing.join(", ") : r.misplaced ? "moved a placed letter" : "not in the word list"]);
     tick(); }
   window.addEventListener("pagehide", function () { if (!PR || REAL || PR.done) return; var g = prec(); if (!g) return; try { var body = JSON.stringify({ e: "tick", g: g }); if (!(navigator.sendBeacon && navigator.sendBeacon("/api/hundred/practice", body))) report({ e: "tick", g: g }); } catch (e) {} });
@@ -114,17 +114,18 @@
   var COIN = '<img class="coinimg" src="coin.webp" alt="">';
   function ico(k, cls) { return '<svg class="ic ' + (cls || "") + '" viewBox="0 0 24 24" aria-hidden="true">' + ICON[k] + "</svg>"; }
   function points() { return V ? V.earned - V.spent : 0; } // levels waiting to be spent
-  function choiceSheet(done) { // the fork. A level is one point: a new letter OR where one of yours goes. Never both.
-    var canL = V.got.length < V.len, canP = V.canPlace, pts = points(),
-      fin = function () { if (points() && !V.over && !V.solved && (V.got.length < V.len || V.canPlace)) choiceSheet(done); else if (done) done(); };
-    if (!canL && !canP) { if (done) done(); return; }
-    sheet('<div class="th"><span class="lvbig">' + V.earned + '</span><span class="ptbig has">' + COIN + "<b>" + pts + '</b></span></div><p class="chq">Choose one</p><div class="fork">' +
+  function choiceSheet(done) { // the fork. A level is one point: a new letter, where one of yours goes, or the clue. One of them.
+    var canL = V.got.length < V.len, canP = V.canPlace, canC = !!V.canClue, pts = points(),
+      fin = function () { if (points() && !V.over && !V.solved && (V.got.length < V.len || V.canPlace || V.canClue)) choiceSheet(done); else if (done) done(); };
+    if (!canL && !canP && !canC) { if (done) done(); return; }
+    sheet('<div class="th"><span class="lvbig">' + V.earned + '</span><span class="ptbig has">' + COIN + "<b>" + pts + '</b></span></div><p class="chq">Choose one</p><div class="fork three">' +
       '<button class="fk" id="chL"' + (canL ? "" : " disabled") + '><span class="fkpic"><span class="ftile">?</span></span><b>Letter</b><small>' + (canL ? "A new one" : "All " + V.len + " found") + "</small></button>" +
-      '<span class="or">or</span>' +
       '<button class="fk" id="chP"' + (canP ? "" : " disabled") + '><span class="fkpic"><span class="slotpic"><i></i><i></i><i class="on">?</i><i></i><i></i></span></span><b>Place</b><small>' + (canP ? "Where one goes" : V.got.length ? "All placed" : "Needs a letter") + "</small></button>" +
+      '<button class="fk" id="chC"' + (canC ? "" : " disabled") + '><span class="fkpic"><span class="cluepic">“ ”</span></span><b>Clue</b><small>' + (canC ? "A hint, once" : V.hasClue ? "Already yours" : "No clue") + "</small></button>" +
       '</div><button class="btn line" id="later">Later</button>');
     $("chL").onclick = function () { if (!canL) return; sfx2.pick(2); letterSheet(fin, function () { choiceSheet(done); }); };
     $("chP").onclick = function () { if (!canP) return; sfx2.pick(5); placeSheet(fin, function () { choiceSheet(done); }); };
+    $("chC").onclick = function () { if (!canC) return; sfx2.pick(7); clueSheet(fin, function () { choiceSheet(done); }); };
     $("later").onclick = function () { closeSheet(); if (done) done(); };
   }
   function slotsHTML(fresh) { return V.placed.map(function (c, i) { return '<span class="sl' + (c ? " on" : "") + (i === fresh ? " new" : "") + '">' + c + "</span>"; }).join(""); }
@@ -154,12 +155,21 @@
       $("lhint").textContent = "A letter in the word"; $("lback").hidden = true; mind(letterLine(), ""); render(); timers.push(setTimeout(function () { var tr = $("sheet").querySelector(".tray"); if (tr) tr.innerHTML = trayHTML(false); $("lnext").disabled = false; }, 650)); }); };
     $("lnext").onclick = function () { closeSheet(); timers.push(setTimeout(then, 250)); };
   }
+  function clueSheet(then, back) { // one face-down card; tap it and the GM's clue turns over. It costs the level, like a letter
+    var turned = false;
+    sheet('<p class="kick">Level ' + V.earned + '</p><div class="lflip"><button class="bigtile cluecard" id="bigc" aria-label="Turn over the clue"><span class="bk">“ ”</span><span class="fr"></span></button></div><p class="lhint" id="chint">Tap to turn over the clue</p><p class="anyorder">It costs this level: one letter fewer.</p><button class="btn solid" id="cnext" disabled>Continue</button><button class="btn line" id="cback">Back</button>');
+    $("cback").onclick = function () { if (!turned) back(); };
+    $("bigc").onclick = function () { if (turned) return; ask("claim", { what: "clue" }, function () { return HX.claim(S, "clue"); }, function () { if (turned) return; turned = true; V = view();
+      $("bigc").querySelector(".fr").textContent = V.clue || ""; $("bigc").classList.add("on"); sfx2.power(); tone("sine", 990, 990, 0.5, 0.05, 0.15); buzz(15);
+      $("chint").textContent = "The clue"; $("cback").hidden = true; mind("Fine. Here's your hint. Don't say I never gave you anything.", ""); render(); timers.push(setTimeout(function () { $("cnext").disabled = false; }, 650)); }); };
+    $("cnext").onclick = function () { closeSheet(); timers.push(setTimeout(then, 250)); };
+  }
   function nudge(id) { var el = $(id); el.classList.remove("no"); void el.offsetWidth; el.classList.add("no"); }
-  function usePower() { if (busy || !S || S.over) return; if (points() && (V.got.length < V.len || V.canPlace)) choiceSheet(null); else nudge("p_tree"); }
+  function usePower() { if (busy || !S || S.over) return; if (points() && (V.got.length < V.len || V.canPlace || V.canClue)) choiceSheet(null); else nudge("p_tree"); }
   function track() { var span = V.cpNext - V.cpPrev, into = Math.max(0, V.score - V.cpPrev), pts = points();
     $("fill").style.width = (Math.min(1, into / span) * 100).toFixed(2) + "%"; $("lvl2").textContent = V.earned;
     var tr = trayHTML(false), tp = "", q; if ($("pw")._h !== tr) { var was = $("pw")._s || "", cur = trayOrder().map(function (t) { return t.c + t.at; }).join(","), wl = was ? was.split(",") : [], cl = cur ? cur.split(",") : [], ti = 0; while (ti < cl.length && wl[ti] === cl[ti]) ti++; $("pw").innerHTML = tr; if (ti < cl.length) { /* the first tile that changed: a new letter, or one that just found its place */ var nt = $("pw").querySelectorAll(".tt")[ti]; if (nt) nt.classList.add("new"); } $("pw")._h = tr; $("pw")._s = cur; }
-    if ($("clue")._t !== V.clue) { $("clue").innerHTML = V.clue ? '<span class="ck">Clue</span>' + V.clue.replace(/</g, "&lt;") : ""; $("clue")._t = V.clue; }
+    var ct = (V.clue || "") + "|" + (V.hasClue ? 1 : 0); if ($("clue")._t !== ct) { $("clue").innerHTML = V.clue ? '<span class="ck">Clue</span>' + V.clue.replace(/</g, "&lt;") : V.hasClue ? '<span class="ck">Clue</span><i class="locked">Spend a level to see it</i>' : ""; $("clue")._t = ct; }
     for (q = 0; q < HX.TRIES; q++) tp += '<i class="' + (q < HX.TRIES - V.triesLeft ? "used" : "") + '"></i>'; $("tries").innerHTML = tp;
     $("p_tree").innerHTML = COIN + "<i>" + pts + "</i>"; $("p_tree").setAttribute("aria-label", pts + (pts === 1 ? " level" : " levels") + " to spend"); $("p_tree").className = "ichip coin" + (pts ? " has glow" : "");
     $("solve").disabled = busy || !S || S.over || V.solved || !V.triesLeft; }
@@ -292,7 +302,7 @@
       if (!V.over && V.triesLeft) { h += '<div class="otp wrow" id="otp">'; for (k = 0; k < V.len; k++) h += '<span class="ob"></span>'; h += "</div>"; for (i = 1; i < V.triesLeft; i++) { h += '<div class="wrow e">'; for (k = 0; k < V.len; k++) h += "<span></span>"; h += "</div>"; } }
       $("wgrid").innerHTML = h; show(); }
     var KB = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"], kb = KB.map(function (row, ri) { return '<div class="krow">' + row.split("").map(function (c) { return '<button class="k" data-c="' + c + '">' + c + "</button>"; }).join("") + (ri === 2 ? '<button class="k kdel" id="kdel" aria-label="Delete">' + ico("del") + "</button>" : "") + "</div>"; }).join("");
-    sheet('<div class="vh">' + VA.vault(true) + '</div>' + (V.clue ? '<p class="clue door"><span class="ck">Clue</span>' + V.clue.replace(/</g, "&lt;") + "</p>" : "") + '<div class="wgrid" id="wgrid"></div><div class="trayrow">' + ico("key") + '<div class="tray big">' + trayHTML(false) + '</div></div><div class="kb" id="kb">' + kb + '</div><div class="two">' + (V.dead ? "" : '<button class="btn line" id="nv">Back</button>') + '<button class="btn solid gold-b" id="say2"></button></div>');
+    sheet('<div class="vh">' + VA.vault(true) + '</div>' + (V.clue ? '<p class="clue door"><span class="ck">Clue</span>' + V.clue.replace(/</g, "&lt;") + "</p>" : V.hasClue ? '<p class="clue door"><span class="ck">Clue</span><i class="locked">Not taken</i></p>' : "") + '<div class="wgrid" id="wgrid"></div><div class="trayrow">' + ico("key") + '<div class="tray big">' + trayHTML(false) + '</div></div><div class="kb" id="kb">' + kb + '</div><div class="two">' + (V.dead ? "" : '<button class="btn line" id="nv">Back</button>') + '<button class="btn solid gold-b" id="say2"></button></div>');
     function label() { $("say2").textContent = warned ? "Try anyway" : HX.TRIES === 1 ? "Open the vault" : "Try · " + V.triesLeft + " left"; } grid(-1); keys(); label();
     function type(c) { if (busy || V.over) return; if ($("otp")) $("otp").classList.remove("bad"); if (c === "del") typed = typed.slice(0, -1); else if (typed.length < freeN) typed += c; if (warned && full() !== warned) { warned = ""; label(); } tone("triangle", c === "del" ? 300 : 700 + typed.length * 30, 600, 0.04, 0.03); show(); }
     [].forEach.call($("kb").querySelectorAll(".k[data-c]"), function (b) { b.onclick = function () { type(b.dataset.c); }; }); $("kdel").onclick = function () { type("del"); };
@@ -344,10 +354,11 @@
   // How often a person without a word finder opens with one try, by letters known (placed ones count too), for a broad clue.
   // From the head-solver model (category clue, about 100 words fit it); an estimate to retune after real playtests.
   var PERSON_DOOR = [0.01, 0.03, 0.11, 0.32, 0.6, 0.83, 0.94, 0.98, 1];
+  var PERSON_NOCLUE = [0, 0.001, 0.002, 0.008, 0.032, 0.098, 0.252, 0.482, 0.696]; // the same model, with no clue
   var PERSON_BARS = [[25, 18], [20, 8], [30, 8], [33, 10], [34, 4], [40, 6], [50, 14], [10, 5], [15, 3], [24, 3], [26, 3], [49, 3], [51, 2], [60, 4], [75, 3], [100, 6]]; // round numbers and fair shares, a few greedy
   function standIn(id) { var B = HX.start(S.key, null, S.clue), pick = HP.P.person(Math.floor(Math.random() * 1e9) + id, { heed: 0.25, greed: 1 }), nerve = 0.5 + Math.random() * 0.4, g = 0, odds = 0, w = 0, k, t;
-    function door() { var e = Math.min(8, B.got.length + B.placed.filter(function (c) { return c; }).length); return PERSON_DOOR[e]; }
-    function spend() { while (B.spent < B.earned) { var free = B.got.filter(function (c, i) { return B.got.indexOf(c) === i && B.got.filter(function (x) { return x === c; }).length > B.placed.filter(function (x) { return x === c; }).length; });
+    function door() { var e = Math.min(8, B.got.length + B.placed.filter(function (c) { return c; }).length); return (B.clueOn ? PERSON_DOOR : PERSON_NOCLUE)[e]; }
+    function spend() { while (B.spent < B.earned) { if (HX.canClue(B) && Math.random() < (B.got.length ? 0.35 : 0.5) && HX.claim(B, "clue")) continue; var free = B.got.filter(function (c, i) { return B.got.indexOf(c) === i && B.got.filter(function (x) { return x === c; }).length > B.placed.filter(function (x) { return x === c; }).length; });
       if (!((B.got.length >= 4 && free.length && Math.random() < 0.3 && HX.claim(B, "place:" + free[0])) || HX.claim(B, "letter"))) break; } }
     while (!B.dead && g++ < 120) { spend(); if (door() >= nerve) break; HX.pick(B, pick(HX.view(B))); } // opens as soon as it feels sure enough, or when the hearts run out
     spend(); // levels reached on the last pick
@@ -420,7 +431,7 @@
     if (V.dead) { mind("No hearts left. You can still try the door.", "hit"); return timers.push(setTimeout(openSolve, 900)); }
     if (!V.hist.length) return think(function () { say("<b>Round 1.</b> " + V.net + " traps are down. The red figure beside each row says how many are in it; where in the row, it does not say."); });
     counts = V.rows; render(); mind("You're back, " + who() + ". Round " + V.round + ".", ""); say("<b>Round " + V.round + ":</b> " + V.net + " traps down. Tap a number to see its odds.");
-    if (V.earned > V.spent && (V.got.length < V.len || V.canPlace)) timers.push(setTimeout(function () { choiceSheet(null); }, 700));
+    if (V.earned > V.spent && (V.got.length < V.len || V.canPlace || V.canClue)) timers.push(setTimeout(function () { choiceSheet(null); }, 700));
   }
   // the end of the real run: what this player did, and the table once the GameMaster has counted
   function realEnd() {
@@ -441,8 +452,8 @@
     sheet('<h3>How it works</h3><div class="howv">' +
       row('<span class="mini">47</span>' + ico("flame", "fl"), "Tap twice to burn it. Bank its value.") +
       row('<span class="minired">2<small>/9</small></span>', "Traps hiding in that row.") +
-      row('<span class="lvb sm">3</span>' + COIN, "Every level: a new letter, or where one of yours goes.") +
-      row('<span class="minipw w x"><i>G</i><i>O</i><i>L</i><i>D</i></span>', "Letters come scrambled, with a clue. " + (HX.TRIES === 1 ? "One try at the door." : HX.TRIES + " tries at the door, each just right or wrong.")) +
+      row('<span class="lvb sm">3</span>' + COIN, "Every level: a new letter, where one of yours goes, or the clue.") +
+      row('<span class="minipw w x"><i>G</i><i>O</i><i>L</i><i>D</i></span>', "Letters come scrambled. The clue costs a level. " + (HX.TRIES === 1 ? "One try at the door." : HX.TRIES + " tries at the door, each just right or wrong.")) +
       row('<span class="minibars">' + VA.ingot("mi") + VA.ingot("mi") + VA.ingot("mi") + '</span>', "Take gold bars. Total over 100? The greediest goes. Tied? Fewer rounds wins.") +
       '</div><button class="btn solid" id="ok">' + (then ? "Begin" : "Back") + "</button>");
     $("ok").onclick = function () { closeSheet(); if (then) then(); };

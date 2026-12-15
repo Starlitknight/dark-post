@@ -1,5 +1,14 @@
 # Dark Post
 
+## The clue costs a level, 15 Dec 2026
+
+- **A third choice at each level.** A level now buys a letter, a letter's place, or the clue (`claim(S, "clue")`, once). The clue is hidden until it is bought: `HX.view` sends it only then, with `hasClue` and `canClue`; the server no longer sends the clue in a player's view at all. Taking it costs the level, so one letter fewer.
+- **On the page.** The level's fork has three cards (Letter, Place, Clue); the clue turns over like a letter, on a wide card. Until then the clue line reads "Spend a level to see it", and the door says "Not taken". The rules sheet says so.
+- **The stand-ins.** Some take the clue (half at their first level, a third later on); without it they open far less often (the head-solver model's no-clue curve).
+- **The GM.** The console shows who took the clue and in which round, in the card, the facts and the timeline, and in practice games.
+- **The manual.** Levels: "Letter, place or clue". The password: "Buy the clue. One try." Goal: "Each level buys a letter, its place, or the clue."
+- **Tests.** `tests/hundred_api.mjs`: the clue is sent to nobody before it is bought, costs the level, cannot be bought twice, and the GM sees it (73 checks).
+
 ## The tester plays on its own, and the console on a wide screen, 15 Dec 2026
 
 - **The tester's sandbox.** The GM's tester no longer needs the final set up or started. It plays a final of its own (`hu_tester`): always open, on a test password and clue the GM sets in the Tester tab (the final's, until then; a practice word is allowed), never in the final's players, projection or count. Saving a new test password starts the test run afresh. Its own log shows in the Tester tab. The page calls it a test run.

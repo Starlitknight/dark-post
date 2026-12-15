@@ -99,18 +99,20 @@
     if (!ok && !anyway && !isWord(g)) return { notWord: true };
     S.tries++; S.guesses.push({ g: g }); if (ok) { S.solved = true; S.over = true; S.next = null; S.openAt = S.hist.length; } else if (S.tries >= TRIES) { S.over = true; S.next = null; }
     return { ok: ok, left: TRIES - S.tries, over: S.over }; }
-  function claim(S, what) { // every level brings one point, spent on ONE of: "letter" (a new letter, scrambled), or "place:C" (where one of your C's goes)
+  function claim(S, what) { // every level brings one point, spent on ONE of: "letter" (a new letter, scrambled), "place:C" (where one of your C's goes), or "clue" (the GM's clue, once)
     if (S.over || S.solved || S.earned <= S.spent) return false;
     if (what === "letter") { if (S.got.length >= S.key.length) return false; S.got.push(S.key[S.order[S.got.length]]); }
     else if (/^place:[A-Z]$/.test(what)) { var c = what.slice(6), held = S.got.filter(function (x) { return x === c; }).length, done = S.placed.filter(function (x) { return x === c; }).length, spots = [], i;
       if (done >= held) return false; for (i = 0; i < S.key.length; i++) if (S.key[i] === c && !S.placed[i]) spots.push(i); if (!spots.length) return false;
       i = spots[(S.seed + S.spent) % spots.length]; S.placed[i] = c; S.lastPlaced = i; } // a doubled letter shows one of its places
+    else if (what === "clue") { if (!canClue(S)) return false; S.clueOn = true; S.clueAt = S.round; } // the clue is bought like a letter: it costs the level
     else return false;
     S.spent++; return true; }
+  function canClue(S) { return !!S.clue && !S.clueOn; }
   function canPlace(S) { return S.got.some(function (c) { return S.got.filter(function (x) { return x === c; }).length > S.placed.filter(function (x) { return x === c; }).length; }); }
-  function start(key, rnd, clue) { // clue: the GM's one-line clue, shown to the player from the start // key: the password (the GM's in the final); rnd: a 0..1 source for the order its letters are sold in
+  function start(key, rnd, clue) { // clue: the GM's one-line clue, hidden until the player spends a level on it // key: the password (the GM's in the final); rnd: a 0..1 source for the order its letters are sold in
     var K = norm(key || KEY), ord = [], q, t, r = rnd || Math.random; for (q = 0; q < K.length; q++) ord.push(q); for (q = K.length - 1; q > 0; q--) { t = Math.floor(r() * (q + 1)); var sw = ord[q]; ord[q] = ord[t]; ord[t] = sw; }
-    var S = { seed: 0, rs: 0, key: K, clue: String(clue || ""), order: ord, got: [], guesses: [], dead: false, bars: null, earned: 0, spent: 0, placed: K.split("").map(function () { return ""; }), vault: 0, solved: false, tries: 0, burnt: new Array(N + 2).fill(false), hist: [], lives: LIVES, round: 1, score: 0, over: false, M: newModel(), next: null }; S.seed = S.rs = 1 + Math.floor(r() * 2147483645); S.next = setTraps(S); return S; }
+    var S = { seed: 0, rs: 0, key: K, clue: String(clue || ""), order: ord, got: [], guesses: [], dead: false, bars: null, earned: 0, spent: 0, clueOn: false, clueAt: null, placed: K.split("").map(function () { return ""; }), vault: 0, solved: false, tries: 0, burnt: new Array(N + 2).fill(false), hist: [], lives: LIVES, round: 1, score: 0, over: false, M: newModel(), next: null }; S.seed = S.rs = 1 + Math.floor(r() * 2147483645); S.next = setTraps(S); return S; }
   function pick(S, x) { // burn x. Returns what happened, or null if x cannot be burned
     if (S.over || S.dead || !(x >= 1 && x <= N) || x !== Math.floor(x) || S.burnt[x]) return null;
     var traps = S.next, caught = traps.indexOf(x) >= 0, rows = rowCounts(traps), c = context(S), ev = { round: S.round, x: x, traps: traps, rows: rows, caught: caught, gain: caught ? 0 : x, inRow: rows[rowOf(x)], free: c.rows[rowOf(x)].length, nerve: Math.round(S.M.nerve) };
@@ -123,7 +125,7 @@
   }
   function view(S) { // what a player may see: the count of traps in each row, never the traps themselves, for the round being played
     return { n: N, rows: S.next ? rowCounts(S.next) : null, burnt: S.burnt.slice(), hist: S.hist.map(function (e) { return { round: e.round, x: e.x, traps: e.traps.slice(), caught: e.caught, gain: e.gain }; }), lives: S.lives, maxLives: LIVES, round: S.round, score: S.score, net: S.over ? 0 : netSize(S.round), over: S.over,
-      len: S.key.length, got: S.got.slice(), guesses: S.guesses.map(function (x) { return { g: x.g }; }), openAt: S.openAt == null ? null : S.openAt, triesLeft: TRIES - S.tries, dead: S.dead, earned: S.earned, spent: S.spent, cpPrev: S.earned ? cpAt(S.earned) : 0, cpNext: cpAt(S.earned + 1), placed: S.placed.slice(), clue: S.clue, lastPlaced: S.lastPlaced == null ? -1 : S.lastPlaced, canPlace: canPlace(S), vault: S.vault, solved: S.solved, key: S.over ? S.key : null };
+      len: S.key.length, got: S.got.slice(), guesses: S.guesses.map(function (x) { return { g: x.g }; }), openAt: S.openAt == null ? null : S.openAt, triesLeft: TRIES - S.tries, dead: S.dead, earned: S.earned, spent: S.spent, cpPrev: S.earned ? cpAt(S.earned) : 0, cpNext: cpAt(S.earned + 1), placed: S.placed.slice(), clue: S.clueOn ? S.clue : null, hasClue: !!S.clue, canClue: canClue(S), clueAt: S.clueAt == null ? null : S.clueAt, lastPlaced: S.lastPlaced == null ? -1 : S.lastPlaced, canPlace: canPlace(S), vault: S.vault, solved: S.solved, key: S.over ? S.key : null };
   }
   function result(S) { return { solved: S.solved, openAt: S.openAt == null ? null : S.openAt, letters: S.got.length, tries: S.tries, key: S.key, score: S.score, rounds: S.hist.length, safe: S.hist.filter(function (e) { return !e.caught; }).length, lives: S.lives, best: S.hist.reduce(function (m, e) { return e.caught ? m : Math.max(m, e.x); }, 0) }; }
   function times(n) { return n === 1 ? "once" : n === 2 ? "twice" : n + " times"; }
@@ -138,6 +140,6 @@
     if (backN) out.push({ k: "echo", share: back / backN, text: back ? "You went straight back onto a number it had just guarded " + times(back) + " in " + backN + " chances." : "You never went straight back onto a number it had just guarded." });
     return out;
   }
-  var HX = { TRIES: TRIES, isWord: isWord, BARS: BARS, take: take, resolve: resolve, KEY: KEY, cpAt: cpAt, norm: norm, solve: solve, claim: claim, N: N, LIVES: LIVES, K0: K0, KEVERY: KEVERY, rowOf: rowOf, rowCounts: rowCounts, netSize: netSize, start: start, pick: pick, view: view, result: result, read: read, pull: pull, _traps: function (S) { return S.next ? S.next.slice() : []; } };
+  var HX = { TRIES: TRIES, isWord: isWord, BARS: BARS, take: take, resolve: resolve, KEY: KEY, cpAt: cpAt, norm: norm, solve: solve, claim: claim, N: N, LIVES: LIVES, K0: K0, KEVERY: KEVERY, rowOf: rowOf, rowCounts: rowCounts, netSize: netSize, start: start, pick: pick, view: view, canClue: canClue, result: result, read: read, pull: pull, _traps: function (S) { return S.next ? S.next.slice() : []; } };
   root.HX = HX; if (typeof module !== "undefined" && module.exports) module.exports = HX;
 })(typeof window !== "undefined" ? window : globalThis);

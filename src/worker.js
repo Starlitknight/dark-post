@@ -5310,7 +5310,7 @@ export class Game extends DurableObject {
   hundredView(inv, g) {
     if (!g) return { status: "none", n: inv.number, roster: this.blackoutRoster(), out: !!inv.out };
     const playing = this.hundredIn(g, inv), p = playing ? g.players[this.hundredKey(inv)] : null;
-    const v = { status: g.status, playing, n: inv.number, roster: g.roster.slice(), out: !!inv.out, seq: p ? p.seq : 0, me: p ? this.hundredMine(p, g) : null, clue: g.status === "setup" ? null : g.clue };
+    const v = { status: g.status, playing, n: inv.number, roster: g.roster.slice(), out: !!inv.out, seq: p ? p.seq : 0, me: p ? this.hundredMine(p, g) : null }; // the clue reaches a player only inside their own run, once bought
     if (inv.tester) v.tester = true;
     if (g.sandbox) v.sandbox = true;
     if (g.status === "done" && g.end) v.end = { at: g.end.at, key: g.key, all: g.end.all, res: g.end.res };
@@ -5370,8 +5370,8 @@ export class Game extends DurableObject {
       const what = String(body.what || "");
       if (!HX.claim(S, what)) return back("That cannot be taken now.");
       r = true;
-      p.lv.push(what === "letter" ? [Date.now(), S.round, "L", S.got[S.got.length - 1]] : [Date.now(), S.round, "P", what.slice(6), S.lastPlaced]);
-      this.hundredLog(g, who, "level", what === "letter" ? "took a letter: " + S.got[S.got.length - 1] + " (holds " + S.got.join("") + ")." : "placed " + what.slice(6) + " as letter " + (S.lastPlaced + 1) + ".");
+      p.lv.push(what === "letter" ? [Date.now(), S.round, "L", S.got[S.got.length - 1]] : what === "clue" ? [Date.now(), S.round, "C", ""] : [Date.now(), S.round, "P", what.slice(6), S.lastPlaced]);
+      this.hundredLog(g, who, "level", what === "letter" ? "took a letter: " + S.got[S.got.length - 1] + " (holds " + S.got.join("") + ")." : what === "clue" ? "took THE CLUE (holds " + (S.got.join("") || "no letters") + ")." : "placed " + what.slice(6) + " as letter " + (S.lastPlaced + 1) + ".");
     } else if (a === "solve") {
       const t = String(body.t || "").slice(0, 40);
       const res = HX.solve(S, t, !!body.anyway);
@@ -5417,7 +5417,7 @@ export class Game extends DurableObject {
     return {
       id, t0: t(q.t0) || Date.now(), word: word(q.word, 8), clue: String(q.clue || "").slice(0, 60), end: q.end === true,
       hist: arr(q.hist, 100).filter(Array.isArray).map((e) => [num(e[0], 1, 100), e[1] ? 1 : 0, num(e[2], 0, 10), num(e[3], 0, 10), num(e[4], 0, 100), arr(e[5], 100).map((x) => num(x, 1, 100)).filter((x) => x != null), num(e[6], 0, 100000), t(e[7])]),
-      lv: arr(q.lv, 20).filter(Array.isArray).map((e) => [t(e[0]), num(e[1], 0, 101), e[2] === "P" ? "P" : "L", word(e[3], 1), num(e[4], 0, 7)]),
+      lv: arr(q.lv, 20).filter(Array.isArray).map((e) => [t(e[0]), num(e[1], 0, 101), e[2] === "P" ? "P" : e[2] === "C" ? "C" : "L", word(e[3], 1), num(e[4], 0, 7)]),
       no: arr(q.no, 30).filter(Array.isArray).map((e) => [t(e[0]), word(e[1], 12), String(e[2] || "").slice(0, 40)]),
       guesses: arr(q.guesses, 3).map((g) => word(g, 8)), got: word(q.got, 8), placed: word(q.placed, 8),
       lives: num(q.lives, 0, 9), score: num(q.score, 0, 5050), earned: num(q.earned, 0, 40), spent: num(q.spent, 0, 40), tries: num(q.tries, 0, 9),
@@ -5499,7 +5499,7 @@ export class Game extends DurableObject {
       return { began: p.began, at: p.at, round: S.round, rounds: S.hist.length, lives: S.lives, score: S.score, earned: S.earned, spent: S.spent,
         cpPrev: S.earned ? HX.cpAt(S.earned) : 0, cpNext: HX.cpAt(S.earned + 1), got: S.got.join(""), placed: S.placed.map((c) => c || "·").join(""),
         // the order the password's letters are dealt in: what this player would get next
-        deal: S.order.map((i) => S.key[i]).join(""), dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, tries: S.tries,
+        deal: S.order.map((i) => S.key[i]).join(""), clueOn: !!S.clueOn, clueAt: S.clueAt == null ? null : S.clueAt, dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, tries: S.tries,
         guesses: S.guesses.map((x) => x.g), bars: S.bars, over: S.over, vault: S.vault,
         // every burn: number, caught, traps in its row, numbers left in the row, banked, all of that round's traps, Wick's nerve, when
         hist: S.hist.map((e, i) => [e.x, e.caught ? 1 : 0, e.inRow, e.free, e.gain, e.traps.slice(), e.nerve == null ? null : e.nerve, tm[i] || null]),
