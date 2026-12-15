@@ -613,6 +613,7 @@ export class Game extends DurableObject {
         if (path === "/api/host/hoard" && method === "POST") return this.hostHoard(request);
         if (path === "/api/host/hundred" && method === "GET") return json(this.hostHundredView());
         if (path === "/api/host/hundred" && method === "POST") return this.hostHundred(request);
+        if (path === "/api/host/hundred/practice" && method === "GET") return this.hostHundredPracticeGame(url);
         if (path === "/api/host/pub" && (method === "GET" || method === "POST")) return this.hostPub(request, method);
         if (path === "/api/host/walk" && method === "GET") return this.hostWalk(request, "view");
         if (path === "/api/host/walk/enter" && method === "POST") return this.hostWalk(request, "enter");
@@ -5303,7 +5304,20 @@ export class Game extends DurableObject {
   hundredGet(request) {
     const inv = this.blackoutWho(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
-    return json(this.hundredView(inv, this.hundred()));
+    const g = this.hundred();
+    if (g && this.hundredIn(g, inv)) this.hundredSeen(g, inv, request, true);
+    return json(this.hundredView(inv, g));
+  }
+  // when each finalist (and the tester) opens the final's page, and from what: the first and last time, how many times,
+  // the device. Written at most once a minute per player, so polling never floods the store.
+  hundredSeen(g, inv, request, save) {
+    const k = this.hundredKey(inv), now = Date.now(), seen = g.seen || (g.seen = {}), s0 = seen[k] || (seen[k] = { first: now, last: 0, n: 0, ua: "" });
+    if (now - s0.last < 60000) return;
+    s0.last = now; s0.n++;
+    const ua = String(request.headers.get("User-Agent") || ""), dev = /iPhone|iPad/.test(ua) ? "iPhone/iPad" : /Android/.test(ua) ? "Android" : /Macintosh/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : ua ? "Other" : "";
+    const br = /CriOS|Chrome\//.test(ua) && !/Edg\//.test(ua) ? "Chrome" : /Edg\//.test(ua) ? "Edge" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "";
+    s0.ua = [dev, br].filter(Boolean).join(" · ");
+    if (save) this.hundredSave(g);
   }
   async hundredAct(request) {
     const inv = this.blackoutWho(request);
@@ -5319,13 +5333,15 @@ export class Game extends DurableObject {
       if (p) return back("Your run has already begun.");
       // the order the password's letters are dealt in, and the machine's seed, are rolled here, once, for this player
       const S = HX.start(g.key, () => this.hundredRand(), g.clue);
-      p = g.players[k] = { S, seq: 1, at: Date.now(), began: Date.now(), line: 1 + Math.floor(this.hundredRand() * 9e8) };
+      p = g.players[k] = { S, seq: 1, at: Date.now(), began: Date.now(), line: 1 + Math.floor(this.hundredRand() * 9e8), tm: [], lv: [], no: [], doorAt: 0, takeAt: 0 };
       this.hundredLog(g, who, "begin", "began the real run.");
       this.hundredSave(g); this.broadcast({ t: "news" });
       return json({ ok: true, r: true, view: this.hundredView(inv, g) });
     }
     if (!p) return back("Begin your run first.");
+    this.hundredSeen(g, inv, request, false);
     if (body.seq !== p.seq) return back("That was out of step. Here is where your run is.", { stale: true });
+    p.tm = p.tm || []; p.lv = p.lv || []; p.no = p.no || [];
     const S = p.S;
     let r = null;
     if (a === "pick") {
@@ -5333,11 +5349,13 @@ export class Game extends DurableObject {
       const ev = Number.isInteger(x) ? HX.pick(S, x) : null;
       if (!ev) return back("That number cannot be burned.");
       r = { round: ev.round, x: ev.x, traps: ev.traps.slice(), rows: ev.rows, caught: ev.caught, gain: ev.gain, inRow: ev.inRow, free: ev.free, vault: ev.vault, cp: ev.cp, lives: ev.lives, score: ev.score, over: ev.over };
+      p.tm.push(Date.now());
       this.hundredLog(g, who, ev.caught ? "trap" : "safe", "round " + ev.round + ": " + (ev.caught ? "CAUGHT on " + ev.x + " (" + ev.inRow + " of " + ev.free + " in the row). " + S.lives + " hearts left." : "burned " + ev.x + " (" + ev.inRow + " of " + ev.free + " in the row). Banked " + S.score + ".") + (ev.cp ? " Reached level " + S.earned + "." : "") + (S.dead ? " OUT OF HEARTS." : ""));
     } else if (a === "claim") {
       const what = String(body.what || "");
       if (!HX.claim(S, what)) return back("That cannot be taken now.");
       r = true;
+      p.lv.push(what === "letter" ? [Date.now(), S.round, "L", S.got[S.got.length - 1]] : [Date.now(), S.round, "P", what.slice(6), S.lastPlaced]);
       this.hundredLog(g, who, "level", what === "letter" ? "took a letter: " + S.got[S.got.length - 1] + " (holds " + S.got.join("") + ")." : "placed " + what.slice(6) + " as letter " + (S.lastPlaced + 1) + ".");
     } else if (a === "solve") {
       const t = String(body.t || "").slice(0, 40);
@@ -5348,36 +5366,89 @@ export class Game extends DurableObject {
       else if (res.notWord) r = { notWord: true };
       else {
         r = { ok: !!res.ok, left: res.left, over: !!res.over };
+        p.doorAt = Date.now();
         this.hundredLog(g, who, res.ok ? "open" : "wrong", (res.ok ? "OPENED the vault with " : "tried ") + HX.norm(t) + (res.ok ? " after " + S.hist.length + " rounds." : ". The door stays shut."));
       }
-      // a refused guess (a letter left out, a slip, an unknown word) costs nothing and changes nothing
-      if (!("ok" in r)) return json({ ok: true, r, view: this.hundredView(inv, g) });
+      // a refused guess (a letter left out, a slip, an unknown word) costs nothing and changes nothing in the run,
+      // but the GM sees it: what was typed, why it was refused, and when
+      if (!("ok" in r)) {
+        p.no.push([Date.now(), HX.norm(t), res.missing ? "left out " + res.missing.join(", ") : res.misplaced ? "moved a placed letter" : "not in the word list"]);
+        if (p.no.length > 60) p.no.splice(0, p.no.length - 60);
+        this.hundredLog(g, who, "refused", "typed " + HX.norm(t) + " at the door: refused (" + p.no[p.no.length - 1][2] + "). No try used.");
+        this.hundredSave(g);
+        return json({ ok: true, r, view: this.hundredView(inv, g) });
+      }
     } else if (a === "take") {
       const n = Number(body.n);
       if (!HX.take(S, n)) return back("Take a whole number of bars from 0 to 100, once.");
-      r = true;
+      r = true; p.takeAt = Date.now();
       this.hundredLog(g, who, "take", "TOOK " + n + " bars.");
     } else return back("Unknown move.");
     p.seq++; p.at = Date.now();
     this.hundredSave(g);
     return json({ ok: true, r, view: this.hundredView(inv, g) });
   }
+  // practice against the bots: each player's games, reported by their page while they play (a tick every few moves and at
+  // the end, and once more if the page is closed), kept in full: the last 30 games per player under hu_pg:<n>, plus counts
   hundredPractice() { try { return JSON.parse(this.get("hu_practice", "{}")) || {}; } catch (e) { return {}; } }
+  hundredPracticeGames(k) { try { const v = JSON.parse(this.get("hu_pg:" + k, "null")); return v && Array.isArray(v.games) ? v : { games: [] }; } catch (e) { return { games: [] }; } }
+  hundredPracticeClean(q) {
+    const num = (x, a, b) => (typeof x === "number" && isFinite(x) && x >= a && x <= b ? Math.round(x) : null);
+    const word = (x, n) => String(x || "").toUpperCase().replace(/[^A-Z·]/g, "").slice(0, n);
+    const arr = (x, n) => (Array.isArray(x) ? x.slice(0, n) : []);
+    const t = (x) => num(x, 1.7e12, 4.1e12);
+    const id = String(q.id || "");
+    if (!/^[a-z0-9]{4,16}$/i.test(id)) return null;
+    return {
+      id, t0: t(q.t0) || Date.now(), word: word(q.word, 8), clue: String(q.clue || "").slice(0, 60), end: q.end === true,
+      hist: arr(q.hist, 100).filter(Array.isArray).map((e) => [num(e[0], 1, 100), e[1] ? 1 : 0, num(e[2], 0, 10), num(e[3], 0, 10), num(e[4], 0, 100), arr(e[5], 100).map((x) => num(x, 1, 100)).filter((x) => x != null), num(e[6], 0, 100000), t(e[7])]),
+      lv: arr(q.lv, 20).filter(Array.isArray).map((e) => [t(e[0]), num(e[1], 0, 101), e[2] === "P" ? "P" : "L", word(e[3], 1), num(e[4], 0, 7)]),
+      no: arr(q.no, 30).filter(Array.isArray).map((e) => [t(e[0]), word(e[1], 12), String(e[2] || "").slice(0, 40)]),
+      guesses: arr(q.guesses, 3).map((g) => word(g, 8)), got: word(q.got, 8), placed: word(q.placed, 8),
+      lives: num(q.lives, 0, 9), score: num(q.score, 0, 5050), earned: num(q.earned, 0, 40), spent: num(q.spent, 0, 40), tries: num(q.tries, 0, 9),
+      solved: q.solved === true, openAt: num(q.openAt, 0, 100), bars: num(q.bars, 0, 100), dead: q.dead === true, over: q.over === true, nerve: num(q.nerve, 0, 100000),
+      stand: arr(q.stand, 4).map((o) => ({ id: num(o && o.id, 0, 999), open: !!(o && o.open), bars: num(o && o.bars, 0, 100), at: num(o && o.at, 0, 100), me: !!(o && o.me) })),
+      res: q.res && typeof q.res === "object" ? { winners: arr(q.res.winners, 4).map((x) => num(x, 0, 999)), tie: !!q.res.tie, solo: !!q.res.solo, early: !!q.res.early, steps: arr(q.res.steps, 4).map((st) => ({ sum: num(st && st.sum, 0, 400), out: arr(st && st.out, 4).map((x) => num(x, 0, 999)) })) } : null,
+      won: q.won === true, read: arr(q.read, 4).map((r) => ({ k: String((r && r.k) || "").slice(0, 10), text: String((r && r.text) || "").slice(0, 300) })),
+    };
+  }
   async hundredPracticeNote(request) {
     const inv = this.blackoutWho(request);
     if (!inv) return json({ error: "You are not in the hall yet." }, 403);
     const body = (await readJson(request)) || {}, all = this.hundredPractice(), k = this.hundredKey(inv);
-    const r = all[k] || (all[k] = { starts: 0, done: 0, games: [], at: 0 });
-    const num = (x, a, b) => (typeof x === "number" && isFinite(x) && x >= a && x <= b ? Math.round(x) : null);
+    const r = all[k] || (all[k] = { starts: 0, done: 0, at: 0 });
+    if (!["start", "tick", "done"].includes(body.e)) return json({ error: "Start, tick or done." }, 400);
+    const rec = body.g ? this.hundredPracticeClean(body.g) : null;
     if (body.e === "start") r.starts = Math.min(99999, r.starts + 1);
-    else if (body.e === "done") {
-      const q = body.g || {};
-      r.games.push({ at: Date.now(), solved: q.solved === true, letters: num(q.letters, 0, 8), rounds: num(q.rounds, 0, 100), score: num(q.score, 0, 5050), bars: num(q.bars, 0, 100), won: q.won === true });
-      r.done += 1; if (r.games.length > 40) r.games.splice(0, r.games.length - 40);
-    } else return json({ error: "Start or done." }, 400);
+    if (rec) {
+      const pg = this.hundredPracticeGames(k), i = pg.games.findIndex((x) => x.id === rec.id), was = i >= 0 ? pg.games[i] : null;
+      if (body.e === "done" && !(was && was.end)) r.done += 1;
+      if (body.e === "done") rec.end = true;
+      rec.at = Date.now();
+      if (was && was.end && !rec.end) return json({ ok: true }); // a late tick never undoes a finished game
+      if (i >= 0) pg.games[i] = rec; else pg.games.push(rec);
+      pg.games.sort((a, b) => a.t0 - b.t0); if (pg.games.length > 30) pg.games.splice(0, pg.games.length - 30);
+      this.set("hu_pg:" + k, JSON.stringify(pg));
+    }
     r.at = Date.now();
     this.set("hu_practice", JSON.stringify(all));
     return json({ ok: true });
+  }
+  // for the console: each player's practice, counted and summed up, and every game in one line (the full game is fetched on its own)
+  hundredPracticeAll() {
+    const all = this.hundredPractice(), out = {};
+    for (const k of Object.keys(all)) {
+      const r = all[k], G = this.hundredPracticeGames(k).games;
+      out[k] = { starts: r.starts || 0, done: r.done || 0, at: r.at || 0,
+        games: G.map((x) => ({ id: x.id, t0: x.t0, at: x.at, word: x.word, end: !!x.end, solved: x.solved, letters: (x.got || "").length, placed: (x.placed || "").replace(/·/g, "").length,
+          rounds: x.hist.length, caught: x.hist.filter((e) => e[1]).length, score: x.score, lives: x.lives, bars: x.bars, won: x.won, dead: x.dead, guesses: x.guesses, openAt: x.openAt })) };
+    }
+    return out;
+  }
+  hostHundredPracticeGame(url) {
+    const k = String(url.searchParams.get("k") || ""), id = String(url.searchParams.get("id") || "");
+    const g = this.hundredPracticeGames(k).games.find((x) => x.id === id);
+    return g ? json({ game: g }) : json({ error: "That practice game is not kept." }, 404);
   }
   hundredBrief(inv) {
     const g = this.hundred();
@@ -5407,14 +5478,27 @@ export class Game extends DurableObject {
   hostHundredView() {
     const g = this.hundred(), HX = globalThis.HX;
     const ts = this.blackoutTesterInvite(), seat = ts ? { code: ts.code, avatar: !!ts.avatar, entered: !!ts.entered_at, number: ts.number } : null;
-    const base = { game: HU_GAME, lives: HX.LIVES, tries: HX.TRIES, practice: this.hundredPractice(), testerSeat: seat };
+    const base = { game: HU_GAME, lives: HX.LIVES, tries: HX.TRIES, levels: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => HX.cpAt(k)), practice: this.hundredPracticeAll(), testerSeat: seat };
     if (!g) return Object.assign(base, { status: "none", roster: this.blackoutRoster() });
     const online = new Set(this.onlineNumbers());
-    const run = (p) => { if (!p) return null; const S = p.S; return { began: p.began, at: p.at, round: S.round, rounds: S.hist.length, lives: S.lives, score: S.score, earned: S.earned, spent: S.spent, got: S.got.join(""), placed: S.placed.map((c) => c || "·").join(""), dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, guesses: S.guesses.map((x) => x.g), bars: S.bars, over: S.over, hist: S.hist.map((e) => [e.x, e.caught ? 1 : 0, e.inRow, e.free]) }; };
+    const run = (p) => {
+      if (!p) return null;
+      const S = p.S, tm = p.tm || [];
+      return { began: p.began, at: p.at, round: S.round, rounds: S.hist.length, lives: S.lives, score: S.score, earned: S.earned, spent: S.spent,
+        cpPrev: S.earned ? HX.cpAt(S.earned) : 0, cpNext: HX.cpAt(S.earned + 1), got: S.got.join(""), placed: S.placed.map((c) => c || "·").join(""),
+        // the order the password's letters are dealt in: what this player would get next
+        deal: S.order.map((i) => S.key[i]).join(""), dead: S.dead, solved: S.solved, openAt: S.openAt == null ? null : S.openAt, tries: S.tries,
+        guesses: S.guesses.map((x) => x.g), bars: S.bars, over: S.over, vault: S.vault,
+        // every burn: number, caught, traps in its row, numbers left in the row, banked, all of that round's traps, Wick's nerve, when
+        hist: S.hist.map((e, i) => [e.x, e.caught ? 1 : 0, e.inRow, e.free, e.gain, e.traps.slice(), e.nerve == null ? null : e.nerve, tm[i] || null]),
+        // the round in play: where Wick's traps are right now (players never see this), how many per row, and how bold he thinks they are
+        next: S.next ? S.next.slice() : null, rows: S.next ? HX.rowCounts(S.next) : null, nerve: Math.round(S.M.nerve), trust: S.M.trust.map((x) => Math.round(x * 100) / 100),
+        read: HX.read(S), levels: p.lv || [], refused: p.no || [], doorAt: p.doorAt || 0, takeAt: p.takeAt || 0 };
+    };
     return Object.assign(base, {
       status: g.status, roster: g.roster, key: g.key, clue: g.clue, startedAt: g.startedAt || 0, end: g.end || null, log: g.log || [],
-      players: g.roster.map((n) => ({ n, online: online.has(n), run: run(g.players[String(n)]) })),
-      tester: run(g.players.T),
+      players: g.roster.map((n) => ({ n, online: online.has(n), run: run(g.players[String(n)]), seen: (g.seen || {})[String(n)] || null })),
+      tester: run(g.players.T), testerSeen: (g.seen || {}).T || null,
       projection: g.status === "open" ? this.hundredCount(g) : null,
     });
   }

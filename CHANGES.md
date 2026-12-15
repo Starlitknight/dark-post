@@ -1,5 +1,16 @@
 # Dark Post
 
+## The final's console, the arena's set, films that stay retired, 15 Dec 2026
+
+- **The console follows the final alone.** Games 1 to 6 are hidden and no longer polled; only the Game 7 panel and the estate tools drawer show. The tester seat can be made from the Game 7 panel.
+- **Every aspect of a real run.** The server now keeps the time of every burn, every letter and place (`lv`), every refused guess (`no`), when the door was tried and when the bars were taken, and when each finalist (and the tester) opens the page, from what device (`g.seen`, written at most once a minute). The GM's view adds, for each run: every burn with that round's traps and Wick's nerve, the traps Wick has down for the round in play and how many per row, Wick's nerve and how much he trusts each habit, the order the password's letters are dealt in, and `HX.read` (what Wick learned). Players are sent none of it.
+- **The panel.** Key numbers (began, finished, opened, online, practice games) and what the count would do now; Overview (a card per finalist with a live mini board); Runs (the board with Wick's traps now, the bank against the levels, the risk taken each round, every move in order with times and gaps, letters and deal order, the door, visits, Wick's read); Count; Practice; Log (by player and by kind); Tester. Works on a phone.
+- **Practice in full.** The page reports each practice game as it is played (a moment after each move, at the end, and on leaving the page with `sendBeacon`): every burn with its traps and time, letters and places, refused guesses, the door, the bars, the stand-ins and the count, and Wick's read. The server keeps the last 30 games per player under `hu_pg:<n>`; the console sums them up per player and opens any game in full (`GET /api/host/hundred/practice?k=&id=`). Games left halfway show as such.
+- **The arena's set.** `public/art/rooms/arena-hundred.webp`: the plain arena with The Hundred in its case (the board of a hundred, Wick's vault, Wick, a THE HUNDRED plaque). Shown once Dragon Hoard is over.
+- **Tighter practice clues.** All 45 practice clues now point at one answer ("What solar panels catch" for SUNLIGHT, "Whoever holds the title" for CHAMPION) instead of a broad category; none holds four letters in a row of its word.
+- **Films stay retired.** "Later" on the card of a count film (Heist, Ten Doors, Blackout, Dragon Hoard) now marks it seen, as "Watch" does: it stopped coming back at every sign-in. Each is still one tap away in the menu.
+- **Tests.** `tests/hundred_api.mjs` now also checks the practice records, the GM's new fields, and that players are sent none of them (59 checks).
+
 ## Game 7: The Hundred, the final, 15 Dec 2026
 
 - **The game.** A hundred numbers, ten rows of ten. Each round a finalist burns one and banks its value, unless Wick (a machine that learns how they pick) set a trap on it: then they bank nothing and lose one of 4 hearts. Each row shows how many traps it holds, never where. Banked points reach levels (100, 220, 360, ...); each level buys a letter of Wick's 8-letter password (scrambled) or the place of one they hold. One clue, one try at the door. The password opens a vault of 100 gold bars: take any number. At the count, while the openers' total is over 100 the greediest goes out; most bars left wins Dark Post, ties to whoever opened in fewer rounds.

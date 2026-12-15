@@ -2724,12 +2724,12 @@
   function dressWorld() {
     var n = hall && hall.night;
     // once The Ladder is over, the arena is dressed for The Labyrinth; once the Labyrinth is over, for The Heist
-    var set = hall && (hall.hoard || hoardSoon()) ? "hoard" : blackoutArena() ? "blackout" : doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
+    var set = hundredOn() || hundredSoon() ? "hundred" : hall && (hall.hoard || hoardSoon()) ? "hoard" : blackoutArena() ? "blackout" : doorsOn() ? "doors" : raceOver() ? "heist" : n && n.game === "ladder" && n.status !== "open" && hall.maze && hall.maze.on ? "maze" : n ? n.game : "";
     WORLD.setArena(set);
     WORLD.setShop(!!(n && n.status === "open" && n.game !== "ladder")); // the shop sells clues, and only Six Vaults has them
     WORLD.setBets(betsOn(), hall && hall.bets ? hall.bets.stage : 0);
     WORLD.setClockFound(heard("ck_found") || (stage && stage.room === "clock"));
-    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" || set === "blackout" || set === "hoard" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
+    return (n ? n.game + ":" + n.status : "") + (set === "maze" || set === "heist" || set === "doors" || set === "blackout" || set === "hoard" || set === "hundred" ? "+" + set : "") + (hall && hall.bettingOpen ? "+b" : "") + (betsOn() ? "+bets" + hall.bets.stage : "");
   }
 
   function buildRoom(first) {
@@ -3391,7 +3391,8 @@
       var done = function () { mega = null; if (stage) drawBell(); if (hall && hall.lastWords && hall.lastWords.due && !ui.lwShown) { ui.lwShown = true; go("lastwords"); } };
       var film = window.DP_BLACKOUT_REVEAL.play({ view: v, looks: looks, now: !!now, onClose: done,
         onStart: function () { markHeard(BO_FILM); },
-        onAction: function (a) { done(); if (a === "blackout") location.href = "/blackout.html"; } });
+        // "Later" on the card retires the film too (the game is over): it stays one tap away in the menu, and stops coming back at every sign-in
+        onAction: function (a) { done(); if (a === "later") markHeard(BO_FILM); if (a === "blackout") location.href = "/blackout.html"; } });
       mega = { box: document.getElementById("bk"), timers: [], finale: true, film: film };
     }).catch(function (err) { mega = null; toast(err.message); });
   }
@@ -3465,7 +3466,7 @@
       var done = function () { mega = null; if (stage) drawBell(); if (hall && hall.lastWords && hall.lastWords.due && !ui.lwShown) { ui.lwShown = true; go("lastwords"); } };
       var film = window.DP_HOARD_REVEAL.play({ view: v, looks: looks, now: !!now, onClose: done,
         onStart: function () { markHeard(HD_FILM); },
-        onAction: function (a) { done(); if (a === "hoard") hoardOpen(false); } });
+        onAction: function (a) { done(); if (a === "later") markHeard(HD_FILM); if (a === "hoard") hoardOpen(false); } });
       mega = { box: document.getElementById("hf"), timers: [], finale: true, film: film };
     }).catch(function (err) { mega = null; toast(err.message); });
   }
@@ -3501,7 +3502,7 @@
       var done = function () { mega = null; if (stage) drawBell(); };
       var film = window.DP_DOORS_REVEAL.play({ view: v, looks: looks, now: !!now, onClose: done,
         onStart: function () { markHeard(DOORS_FILM); markHeard(DOORS_END); },
-        onAction: function (a) { done(); if (a === "doors") location.href = "/doors.html"; } });
+        onAction: function (a) { done(); if (a === "later") { markHeard(DOORS_FILM); markHeard(DOORS_END); } if (a === "doors") location.href = "/doors.html"; } });
       mega = { box: document.getElementById("dr"), timers: [], finale: true, film: film };
     }).catch(function (err) { mega = null; toast(err.message); });
   }
@@ -3662,7 +3663,8 @@
       if (!v || !v.end || (v.status !== "bribe" && v.status !== "done")) return toast("The count has not started yet.");
       if (v.status === "bribe") act = "count";
       else if (!act || act === "count") act = "both";
-      // a part counts as seen once it plays: "Later" on the card leaves it to be shown again, so nobody misses part 1
+      // a part counts as seen once it plays. While bribes were open "Later" left it to be shown again, so nobody missed part 1;
+      // now that The Heist is over, "Later" retires it like the other films
       var seen = function () { markHeard(HEIST_COUNT); if (v.status === "done" && act !== "count") markHeard(HEIST_END); };
       var looks = {};
       (hall.seats || []).forEach(function (st) { if (st.avatar && st.number != null) looks[st.number] = st.avatar; });
@@ -3670,7 +3672,7 @@
       var gate = act === "count" ? { title: "The count is in", sub: "Who got away, and who was caught" } : act === "bribes" ? { title: gm ? "The verdict is in" : "The bribes are in", sub: gm ? "Who leaves the estate" : "Who paid their way out" } : { title: "The Heist is over", sub: "The count, the bribes, and the truth" };
       var done = function () { mega = null; if (stage) drawBell(); if (v.status === "done") setTimeout(heistLedgerCheck, 700); };
       var film = window.DP_HEIST_REVEAL.play({ view: v, looks: looks, act: act, now: !!now, gate: gate, onStart: seen, onClose: done,
-        onAction: function (a) { done(); if (a === "bribe") location.href = "/heist.html#bribe"; else if (a === "truth") location.href = "/heist.html#truth"; } });
+        onAction: function (a) { done(); if (a === "later" && v.status === "done") seen(); if (a === "bribe") location.href = "/heist.html#bribe"; else if (a === "truth") location.href = "/heist.html#truth"; } });
       mega = { box: document.getElementById("hr"), timers: [], finale: true, film: film };
     }).catch(function (err) { mega = null; toast(err.message); });
   }

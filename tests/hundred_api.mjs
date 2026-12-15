@@ -39,7 +39,13 @@ ok("no move before set-up", (await act(A, { a: "begin" })).http === 409);
 ok("no seat, no final", (await call("GET", "/api/hundred")).http === 403);
 ok("the GM's view needs the GM", (await call("GET", "/api/host/hundred")).http !== 200 && (await call("POST", "/api/host/hundred", { do: "setup", word: KEY, clue: CLUE }, seat(A))).http !== 200);
 ok("practice is noted for a seat", (await call("POST", "/api/hundred/practice", { e: "start" }, seat(A))).http === 200);
-ok("a practice game is noted", (await call("POST", "/api/hundred/practice", { e: "done", g: { solved: true, letters: 4, rounds: 18, score: 900, bars: 33, won: true } }, seat(A))).http === 200);
+// a practice game, as its page reports it: begun, a tick part-way, and the end with the stand-ins and the count
+const PG = { id: "pgtest1", t0: Date.now() - 60000, word: "MARIGOLD", clue: "Grows in a garden", hist: [[97, 0, 1, 9, 97, [12, 34, 51, 66, 92], 150, Date.now() - 50000], [88, 1, 2, 9, 0, [13, 35, 52, 67, 88, 93], 150, Date.now() - 40000]], lv: [[Date.now() - 45000, 2, "L", "M"]], no: [[Date.now() - 20000, "QQQQQQQQ", "left out M"]], guesses: [], got: "M", placed: "········", lives: 3, score: 97, earned: 1, spent: 1, tries: 0, solved: false, bars: null, dead: false, over: false, nerve: 150 };
+ok("a practice game begins", (await call("POST", "/api/hundred/practice", { e: "start", g: { id: "pgtest1", t0: PG.t0, word: "MARIGOLD", clue: "Grows in a garden", hist: [] } }, seat(A))).http === 200);
+ok("a tick part-way", (await call("POST", "/api/hundred/practice", { e: "tick", g: PG }, seat(A))).http === 200);
+ok("junk in a report is cleaned, not stored", (await call("POST", "/api/hundred/practice", { e: "tick", g: { id: "<script>", hist: "x" } }, seat(A))).http === 200);
+ok("the end, with the stand-ins and the count", (await call("POST", "/api/hundred/practice", { e: "done", g: Object.assign({}, PG, { guesses: ["MARIGOLD"], solved: true, openAt: 2, bars: 33, over: true, stand: [{ id: A, open: true, bars: 33, at: 2, me: true }, { id: B, open: true, bars: 50, at: 14 }], res: { winners: [A], tie: false, steps: [] }, won: true, read: [{ k: "digit", text: "Your favourite last digit was 8." }] }) }, seat(A))).http === 200);
+ok("a late tick never undoes a finished game", (await call("POST", "/api/hundred/practice", { e: "tick", g: PG }, seat(A))).http === 200);
 ok("a password must be 8 letters", (await H({ do: "setup", word: "GOLD", clue: CLUE })).http === 400);
 ok("a word outside the list is refused", /word list/.test((await H({ do: "setup", word: "QZXQZXQZ", clue: CLUE })).error || ""));
 ok("a clue is needed", (await H({ do: "setup", word: KEY, clue: "  " })).http === 400);
@@ -118,13 +124,24 @@ let vc = await get(C);
 ok("C's wrong guess shuts the door for good", vc.me.over && !vc.me.solved && vc.me.triesLeft === 0 && c.leaks === 0);
 // D never begins
 v = await get(D);
-ok("D never began: nothing of anyone else's", v.me === null && !v.raw.includes(KEY) && !/"bars":\s*(70|40)/.test(v.raw));
+ok("D has not begun yet: nothing of anyone else's", v.me === null && !v.raw.includes(KEY) && !/"bars":\s*(70|40)/.test(v.raw));
 // the GM sees everything, and the count it would run
 hv = await HV();
 ok("the GM sees each run and the password", hv.key === KEY && hv.players.length === 4 && hv.players.find((p) => p.n === A).run.bars === 70);
+{ const vt = await act(D, { a: "begin" }); const hd = (await HV()).players.find((p) => p.n === D).run;
+  ok("the GM sees Wick's traps for the round in play, the players never do", hd.next && hd.next.length === 5 && hd.rows.reduce((a, b) => a + b, 0) === 5 && !/"next"/.test(vt.raw) && !/"deal"/.test(vt.raw)); }
 ok("the projection: A out for greed, B wins", hv.projection.res && hv.projection.res.winners.join() === String(B) && hv.projection.res.steps[0].out.join() === String(A));
 ok("the log has every move", hv.log.length > 20);
-ok("practice shows for the GM", hv.practice[String(A)] && hv.practice[String(A)].done === 1);
+const pa = hv.practice[String(A)];
+ok("practice shows for the GM, summed up", pa && pa.done === 1 && pa.starts === 2 && pa.games.length === 1 && pa.games[0].end && pa.games[0].won && pa.games[0].rounds === 2 && pa.games[0].caught === 1);
+const pg = await call("GET", "/api/host/hundred/practice?k=" + A + "&id=pgtest1", null, host);
+ok("one practice game in full for the GM", pg.http === 200 && pg.game.hist.length === 2 && pg.game.hist[1][5].includes(88) && pg.game.no.length === 1 && pg.game.stand.length === 2 && pg.game.read.length === 1 && pg.game.end === true && pg.game.bars === 33);
+ok("a player cannot read practice games", (await call("GET", "/api/host/hundred/practice?k=" + A + "&id=pgtest1", null, seat(B))).http !== 200);
+const ra = hv.players.find((p) => p.n === A).run, rc = hv.players.find((p) => p.n === C).run;
+ok("the GM sees every burn with its traps, nerve and time", ra.hist.length > 0 && ra.hist.every((e) => e.length === 8 && Array.isArray(e[5]) && e[7] > 0));
+ok("the GM sees the letter order, levels and what Wick learned", ra.deal.length === 8 && [...ra.deal].sort().join() === [...KEY].sort().join() && ra.levels.length >= 1 && ra.levels.length === ra.got.length && ra.levels.every((l) => l[2] === "L" && ra.got.includes(l[3])) && Array.isArray(ra.read));
+ok("the GM sees the refused guess and the door", hv.players.find((p) => p.n === B).run.refused.length === 1 && ra.doorAt > 0 && ra.takeAt > 0);
+ok("visits are recorded", hv.players.find((p) => p.n === A).seen && hv.players.find((p) => p.n === A).seen.n >= 1);
 // the tester: the GM's own seat, played with the host cookie
 const T = { ...host, "X-Tester": "1" };
 let tj = await call("POST", "/api/hundred/act", { a: "begin" }, T);

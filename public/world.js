@@ -687,6 +687,7 @@ window.DP_WORLD = (function () {
     if (id === 'arena' && arenaSet === 'doors') return 'arena-doors';
     if (id === 'arena' && arenaSet === 'blackout') return 'arena-blackout';
     if (id === 'arena' && arenaSet === 'hoard') return 'arena-hoard';
+    if (id === 'arena' && arenaSet === 'hundred') return 'arena-hundred';
     if (id === 'shop' && shopOpen) return 'shop-open';
     if (id === 'betting') return betStage ? 'betting-open' : 'betting-casino';
     return id;

@@ -513,7 +513,7 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-map td.on { background: #2a2210; color: #f3d98f; font-weight: 800; border-color: #6b5420; }
 
 /* ---- Blackout only: the console shows this game and one drawer of estate tools ---- */
-#console.bo-only > :not(.bar):not(#g5-panel):not(#g6-panel):not(#g7-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
+#console.bo-only > :not(.bar):not(#g7-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
 #console.bo-only #g5-panel, #console.bo-only #g6-panel, #console.bo-only #g7-panel { margin-top: 18px; }
 .bo-more { margin-top: 26px; } .bo-more > summary { font-size: 14px; } .bo-more > .panel { margin-top: 14px; }
 .g5-steps { display: flex; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; flex-wrap: wrap; }
@@ -587,7 +587,42 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g6-log { padding: 5px 0; border-bottom: 1px solid #1f1f1f; color: #ccc; } .g6-log time { color: var(--muted); margin-right: 8px; font-size: 12px; } .g6-log b { color: #fff; margin-right: 4px; }
 .g6-log.woke { color: #ff8a7a; } .g6-log.near { color: var(--gold); } .g6-log.end { color: #8c8; font-weight: 700; }
 
-/* Game 7, The Hundred: a run's burns in order, red where Wick's trap caught them */
-.g7-burns { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; }
-.g7-b { min-width: 30px; padding: 4px 6px; border-radius: 6px; background: #1b1a17; color: #e8e2d0; font-size: 13px; font-weight: 700; text-align: center; }
-.g7-b.hit { background: #3a1512; color: #ff9a8a; box-shadow: inset 0 0 0 1px #7a2a22; }
+/* Game 7, The Hundred: the final's console. Cards, boards, charts and the timeline. */
+.g7-chip { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 12px; font-weight: 800; letter-spacing: .04em; white-space: nowrap; background: #222; color: #ccc; }
+.g7-chip.blue { background: #10243a; color: #9fd0ff; } .g7-chip.gold { background: #2a2210; color: var(--gold); } .g7-chip.amber { background: #2e1f08; color: #ffc46b; } .g7-chip.red { background: #2e1210; color: #ff9a8a; } .g7-chip.idle { background: #1b1b1b; color: #8c8c8c; }
+.g7-proj { margin: -4px 0 14px; font-size: 15px; color: #ddd; } .g7-verdict { font-size: 16px; color: #fff; font-weight: 700; }
+.g7-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 700px) { .g7-cards { grid-template-columns: minmax(0, 1fr); } }
+.g7-card { display: block; width: 100%; padding: 14px; border: 1px solid #2c2c2c; border-radius: 12px; background: #0d0d0d; color: #ddd; font: inherit; text-align: left; cursor: pointer; }
+.g7-card:hover, .g7-card:focus-visible { border-color: var(--gold); }
+.g7-card-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 16px; } .g7-card-h b { color: #fff; }
+.g7-card-b { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 14px; margin-top: 10px; align-items: start; }
+.g7-card-f { display: flex; flex-direction: column; gap: 5px; font-size: 13px; } .g7-card-f small { color: var(--muted); }
+.g7-empty { width: 140px; height: 140px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 10px; box-sizing: border-box; border: 1px dashed #333; border-radius: 8px; color: var(--muted); font-size: 12px; }
+.g7-board { display: block; width: 140px; height: auto; background: #070707; border-radius: 8px; }
+.g7-board.big { width: 100%; max-width: 440px; border-radius: 10px; padding: 6px; box-sizing: border-box; }
+.g7c { fill: #1d1c19; } .g7c.s { fill: #a8842c; } .g7c.h { fill: #c2372b; } .g7c.t { fill: #1d1c19; stroke: #ff5a4a; stroke-width: 2.2; } .g7c.g { fill: #1d1c19; stroke: #6a6862; stroke-width: 1.5; stroke-dasharray: 3 2; } .g7c.l { stroke: #fff; stroke-width: 2.2; }
+.g7-board:not(.big) .g7c.t { stroke-width: 1.4; } .g7-board:not(.big) .g7c.l { stroke-width: 1.2; }
+.g7n { fill: #8c8a84; font-size: 12px; font-weight: 700; text-anchor: middle; pointer-events: none; } .g7n.s { fill: #1a1408; } .g7n.h { fill: #fff; } .g7n.t { fill: #ffb4a8; }
+.g7rc { fill: #6a6862; font-size: 12px; font-weight: 800; text-anchor: end; } .g7rc.on { fill: #ff8a7a; }
+.g7-key i { border-radius: 50%; } .g7-key i.s { background: #a8842c; } .g7-key i.h { background: #c2372b; } .g7-key i.t { background: transparent; box-shadow: inset 0 0 0 2px #ff5a4a; } .g7-key i.g { background: transparent; box-shadow: inset 0 0 0 1.5px #6a6862; }
+.g7-run { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .g7-run { grid-template-columns: minmax(0, 1fr); } }
+.g7-run h3 { margin: 0 0 6px; color: #fff; font-size: 18px; } .g5-body h4 { margin: 20px 0 8px; font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
+.g7-ts { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
+.g7-t { position: relative; min-width: 22px; padding: 3px 5px; border-radius: 4px; background: #1a1916; box-shadow: inset 0 0 0 1px #4a4640; color: #e8e2d0; font-family: var(--serif); font-weight: 700; font-size: 15px; text-align: center; }
+.g7-t.on { box-shadow: inset 0 0 0 1px var(--gold-lo); color: var(--gold); } .g7-t.nx { box-shadow: inset 0 0 0 2px #ff8a7a; } .g7-t.dim { opacity: .45; }
+.g7-t sub { font-family: var(--sans); font-size: 9px; color: #b9b4a8; margin-left: 1px; }
+.g7-none { color: var(--muted); } .g7-sub { color: var(--muted); }
+.g7-hs { letter-spacing: 1px; } .g7-h { color: #e0453a; font-style: normal; font-size: 15px; } .g7-h.off { color: #3a3836; }
+.g7-chart { display: block; width: 100%; max-width: 620px; height: auto; background: #0b0b0b; border-radius: 8px; }
+.g7-chart .lv { stroke: #2a2a2a; stroke-dasharray: 4 4; } .g7-chart .lvt { fill: #8c8c8c; font-size: 10px; text-anchor: end; }
+.g7-chart .bank { fill: none; stroke: var(--gold); stroke-width: 2.5; stroke-linejoin: round; } .g7-chart .hit { fill: #e0453a; stroke: #000; stroke-width: 1; }
+.g7-chart .rb { fill: #a8842c; } .g7-chart .rb.hit { fill: #e0453a; } .g7-chart .ax { fill: #8c8c8c; font-size: 10px; } .g7-chart .ax.e { text-anchor: end; }
+.g7-read { margin: 0; padding-left: 18px; line-height: 1.5; color: #ddd; font-size: 14px; } .g7-read li { margin-bottom: 6px; }
+.g7-tl td { white-space: nowrap; } .g7-tl td small { color: var(--muted); }
+.g7-ev { text-align: left !important; font-size: 13px; color: #ddd; } .g7-ev.lv { background: #15120a; } .g7-ev.no { background: #1c1410; color: #ffc46b; } .g7-ev.ok { background: #102014; } .g7-ev.bad { background: #2a1010; }
+.g7-click tr[data-g7] { cursor: pointer; } .g7-click tr[data-g7]:hover td { background: #141414; } .g7-click tr.on td { background: #1d180b; }
+.g7-filters { gap: 14px; margin-bottom: 8px; } .g7-filters select { background: #0d0d0d; color: #fff; border: 1px solid #444; padding: 6px 8px; font: inherit; }
+.g7-form input { max-width: 260px; } .g7-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.g6-log.trap b, .g6-log.wrong b { color: #ff9a8a; } .g6-log.open b, .g6-log.take b { color: var(--gold); } .g6-log.refused { color: #ffc46b; }
