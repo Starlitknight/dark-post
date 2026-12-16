@@ -1,5 +1,9 @@
 # Dark Post
 
+## Abandon a practice game, 15 Dec 2026
+
+- **An ✕ button on the practice board** asks "Abandon this game?" (Keep playing / Abandon). Abandoning shows the word, then Home or New game. It is hidden in the real run. The GM's console marks the game "abandoned".
+
 ## TREASURE leaves practice, 15 Dec 2026
 
 - **TREASURE is no longer a practice word**, so the GM can use it as the final's password; HEDGEROW (part of a landscape) takes its place, keeping the pool at 500.

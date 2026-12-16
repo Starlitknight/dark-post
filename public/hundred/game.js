@@ -355,7 +355,7 @@
     pool.sort(function (a, b) { return b[0] - a[0]; }); return pool.length ? pool[Math.floor(Math.random() * Math.min(5, pool.length))][1] : ""; }
   // ---------- a run, start to table ----------
   function start() {
-    timers.forEach(clearTimeout); timers = []; typeT++; streak = 0; scanning = false; lastLives = ""; $("eye").classList.remove("dark"); said = []; once = []; claim = null; var w0 = WORDS[Math.floor(Math.random() * WORDS.length)]; REAL = false; S = HX.start(w0, null, CLUES[w0], lieFor(w0)); V = view(); if (PR && !PR.done) { var old = prec(); if (old && old.hist.length) report({ e: "tick", g: old }); } PR = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), t0: Date.now(), tm: [], lv: [], no: [] }; report({ e: "start", g: prec() }); sel = 0; hot = 0; busy = false; ghost = {}; shown = {}; counts = V.rows; shownRound = 1; shownNet = V.net; bank = 0; seed = Math.floor(Math.random() * 1e9); $("bank").textContent = "0";
+    timers.forEach(clearTimeout); timers = []; typeT++; streak = 0; scanning = false; lastLives = ""; $("eye").classList.remove("dark"); said = []; once = []; claim = null; var w0 = WORDS[Math.floor(Math.random() * WORDS.length)]; REAL = false; $("quit").hidden = false; S = HX.start(w0, null, CLUES[w0], lieFor(w0)); V = view(); if (PR && !PR.done) { var old = prec(); if (old && old.hist.length) report({ e: "tick", g: old }); } PR = { id: Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), t0: Date.now(), tm: [], lv: [], no: [] }; report({ e: "start", g: prec() }); sel = 0; hot = 0; busy = false; ghost = {}; shown = {}; counts = V.rows; shownRound = 1; shownNet = V.net; bank = 0; seed = Math.floor(Math.random() * 1e9); $("bank").textContent = "0";
     Object.keys(cell).forEach(function (x) { cell[x]._c = ""; cell[x].classList.remove("fresh", "burning", "lit"); }); P = []; F = []; flames = {}; screen("play"); fit(); render(); say(""); hook(); think(function () { say("<b>Round 1.</b> " + V.net + " traps are down. The red figure beside each row says how many are in it; where in the row, it does not say."); });
   }
   // ---------- the stand-ins: the other three finalists, each playing a run the way a person does ----------
@@ -408,6 +408,15 @@
   // ---------- the title: practice is always there; the real run is offered when the server has one for this player ----------
   function practice() { if (!seenRules) { seenRules = true; rules(start); } else start(); }
   function home() { REAL = false; screen("title"); hall(); }
+  // abandon a practice game: it counts for nothing, so show the word and go home. The GameMaster sees it as abandoned.
+  function abandon() { if (REAL || !S || S.over) return;
+    sheet('<p class="kick">Practice</p><h3 class="vd">Abandon this game?</h3><p class="vds">It counts for nothing. You can start a new one any time.</p><div class="two"><button class="btn line" id="qno">Keep playing</button><button class="btn solid" id="qyes">Abandon</button></div>');
+    $("qno").onclick = closeSheet;
+    $("qyes").onclick = function () { timers.forEach(clearTimeout); timers = [];
+      if (PR && !PR.done) { var g = prec(); PR.done = true; clearTimeout(PR.tt); if (g) { g.abandoned = true; report({ e: "done", g: g }); } }
+      var key = S.key; S = null; busy = false;
+      sheet('<p class="kick">Abandoned</p><p class="keyrev">' + key.split("").map(function (c) { return "<i>" + c + "</i>"; }).join("") + '</p><p class="vds">That was the word.</p><div class="two"><button class="btn line" id="qhome">Home</button><button class="btn solid" id="qagain">New game</button></div>');
+      $("qhome").onclick = function () { closeSheet(); home(); }; $("qagain").onclick = function () { closeSheet(); start(); }; }; }
   function hall() {
     api("GET", "/api/hundred").then(function (v) { useView(v); realBox(v); }, function () { realBox(null); }); }
   function realBox(v) {
@@ -430,7 +439,7 @@
     if (SV && SV.me) return startReal(); asking = true;
     api("POST", "/api/hundred/act", { a: "begin", seq: 0 }).then(function (j) { asking = false; useView(j.view); startReal(); }, function (e) { asking = false; if (e.data && e.data.view) useView(e.data.view); toast(e.message); }); }
   function startReal() {
-    if (!SV || !SV.me) return; REAL = true; RV = SV.me; mirror();
+    if (!SV || !SV.me) return; REAL = true; $("quit").hidden = true; RV = SV.me; mirror();
     timers.forEach(clearTimeout); timers = []; typeT++; streak = 0; scanning = false; lastLives = ""; $("eye").classList.remove("dark"); said = []; once = []; claim = null;
     V = view(); sel = 0; hot = 0; busy = false; ghost = {}; shown = {}; counts = V.rows; shownRound = V.round; shownNet = V.net; bank = V.score; seed = RV.lineSeed || 1; $("bank").textContent = V.score.toLocaleString("en-US");
     var last = V.hist[V.hist.length - 1]; if (last && !V.over) last.traps.forEach(function (t) { if (!V.burnt[t]) ghost[t] = 1; });
@@ -480,7 +489,7 @@
     hall();
     $("go").onclick = function () { ac(); practice(); };
     $("how").onclick = function () { ac(); rules(null); }; $("help").onclick = function () { rules(null); };
-    $("mute").onclick = function () { muted = !muted; $("mute").classList.toggle("off", muted); };
+    $("mute").onclick = function () { muted = !muted; $("mute").classList.toggle("off", muted); }; $("quit").onclick = abandon;
     $("burn").onclick = burn; $("solve").onclick = openSolve; $("p_tree").onclick = usePower;  $("keyic").innerHTML = ico("key"); $("solve").innerHTML = ico("key") + "<span>Open</span>"; window.addEventListener("resize", function () { if (S) fit(); }); hook();
   }
   boot();

@@ -1559,7 +1559,7 @@
     var time = G.reduce(function (s, x) { return s + Math.max(0, (x.at || 0) - (x.t0 || 0)); }, 0);
     return { n: G.length, fin: fin.length, left: G.filter(function (x) { return !x.end; }).length, op: op.length, won: won.length, rounds: avg(fin, function (x) { return x.rounds; }), letters: avg(fin, function (x) { return x.letters; }), bars: avg(op.filter(function (x) { return x.bars != null; }), function (x) { return x.bars; }), best: G.reduce(function (m, x) { return Math.max(m, x.score || 0); }, 0), time: time };
   }
-  function g7PracResult(x) { return !x.end ? (Date.now() - (x.at || 0) < 120000 ? '<span class="g7-chip blue">playing now</span>' : '<span class="g7-chip idle">left halfway</span>') : x.won ? '<span class="g7-chip gold">won vs bots</span>' : x.solved ? '<span class="g7-chip amber">opened · ' + (x.bars != null ? x.bars + " bars" : "no bars") + "</span>" : '<span class="g7-chip red">shut out</span>'; }
+  function g7PracResult(x) { return x.abandoned ? '<span class="g7-chip idle">abandoned</span>' : !x.end ? (Date.now() - (x.at || 0) < 120000 ? '<span class="g7-chip blue">playing now</span>' : '<span class="g7-chip idle">left halfway</span>') : x.won ? '<span class="g7-chip gold">won vs bots</span>' : x.solved ? '<span class="g7-chip amber">opened · ' + (x.bars != null ? x.bars + " bars" : "no bars") + "</span>" : '<span class="g7-chip red">shut out</span>'; }
   function g7Prac(v) {
     var P = v.practice || {}, ks = Object.keys(P).sort(function (a, b) { return (P[b].at || 0) - (P[a].at || 0); });
     if (!ks.length) return '<p class="g3-small">Nobody has practised yet. Every practice game against the bots shows up here as it is played: every burn, letter, guess and bar.</p>';

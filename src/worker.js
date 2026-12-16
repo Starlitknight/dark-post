@@ -5417,7 +5417,7 @@ export class Game extends DurableObject {
     const id = String(q.id || "");
     if (!/^[a-z0-9]{4,16}$/i.test(id)) return null;
     return {
-      id, t0: t(q.t0) || Date.now(), word: word(q.word, 8), clue: String(q.clue || "").slice(0, 60), decoy: String(q.decoy || "").slice(0, 60), end: q.end === true,
+      id, t0: t(q.t0) || Date.now(), word: word(q.word, 8), clue: String(q.clue || "").slice(0, 60), decoy: String(q.decoy || "").slice(0, 60), end: q.end === true, abandoned: q.abandoned === true,
       hist: arr(q.hist, 100).filter(Array.isArray).map((e) => [num(e[0], 1, 100), e[1] ? 1 : 0, num(e[2], 0, 10), num(e[3], 0, 10), num(e[4], 0, 100), arr(e[5], 100).map((x) => num(x, 1, 100)).filter((x) => x != null), num(e[6], 0, 100000), t(e[7])]),
       lv: arr(q.lv, 20).filter(Array.isArray).map((e) => [t(e[0]), num(e[1], 0, 101), e[2] === "P" ? "P" : e[2] === "C" ? "C" : "L", word(e[3], 1), num(e[4], 0, 7)]),
       no: arr(q.no, 30).filter(Array.isArray).map((e) => [t(e[0]), word(e[1], 12), String(e[2] || "").slice(0, 40)]),
@@ -5458,7 +5458,7 @@ export class Game extends DurableObject {
       const r = all[k], G = this.hundredPracticeGames(k).games;
       out[k] = { starts: r.starts || 0, done: r.done || 0, at: r.at || 0,
         games: G.map((x) => ({ id: x.id, t0: x.t0, at: x.at, word: x.word, end: !!x.end, solved: x.solved, letters: (x.got || "").length, placed: (x.placed || "").replace(/·/g, "").length,
-          rounds: x.hist.length, caught: x.hist.filter((e) => e[1]).length, score: x.score, lives: x.lives, bars: x.bars, won: x.won, dead: x.dead, guesses: x.guesses, openAt: x.openAt })) };
+          rounds: x.hist.length, caught: x.hist.filter((e) => e[1]).length, score: x.score, lives: x.lives, bars: x.bars, won: x.won, dead: x.dead, guesses: x.guesses, openAt: x.openAt, abandoned: !!x.abandoned })) };
     }
     return out;
   }
