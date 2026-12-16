@@ -513,8 +513,8 @@ select.g5-in { width: auto; } .g5-sq { width: 70px; text-transform: uppercase; }
 .g5-map td.on { background: #2a2210; color: #f3d98f; font-weight: 800; border-color: #6b5420; }
 
 /* ---- Blackout only: the console shows this game and one drawer of estate tools ---- */
-#console.bo-only > :not(.bar):not(#g7-panel):not(#bo-more):not(#toast):not(script) { display: none !important; }
-#console.bo-only #g5-panel, #console.bo-only #g6-panel, #console.bo-only #g7-panel { margin-top: 18px; }
+#console.bo-only > :not(.bar):not(#g7-panel):not(#bo-play):not(#bo-more):not(#toast):not(script) { display: none !important; }
+#console.bo-only #g5-panel, #console.bo-only #g6-panel, #console.bo-only #g7-panel, #console.bo-only #bo-play { margin-top: 18px; }
 .bo-more { margin-top: 26px; } .bo-more > summary { font-size: 14px; } .bo-more > .panel { margin-top: 14px; }
 .g5-steps { display: flex; gap: 6px; margin: 4px 0 14px; padding: 0; list-style: none; flex-wrap: wrap; }
 .g5-steps li { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid #333; border-radius: 20px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }

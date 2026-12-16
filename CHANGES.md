@@ -1,5 +1,9 @@
 # Dark Post
 
+## Play Blackout from the console, 15 Dec 2026
+
+- **A "Play Blackout" card in the GM console**, under Game 7, opens Blackout against seven bots (`/blackout.html?practice=1`). Game 5 is over, so practice is the playable mode; nothing is sent or counted.
+
 ## Abandon, easier to find, 15 Dec 2026
 
 - **The abandon button is now a red "✕ Abandon" pill** beside the round label instead of a small ✕ among the round icons. On narrow screens with a big bank it drops to its own line.
