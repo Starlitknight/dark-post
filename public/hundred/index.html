@@ -30,13 +30,13 @@
 <section id="play" class="screen">
   <header class="hud">
     <div class="hudL">
-      <span class="lab" id="roundL">Round 1</span>
+      <div class="roundrow"><span class="lab" id="roundL">Round 1</span><button class="quitp" id="quit" aria-label="Abandon this practice game" hidden>✕ Abandon</button></div>
       <div class="lives" id="lives" aria-label="Lives"></div>
     </div>
     <div class="hudR">
       <b class="bank" id="bank">0</b>
     </div>
-    <div class="hudB"><button class="round" id="quit" aria-label="Abandon this practice game" hidden>✕</button><button class="round" id="mute" aria-label="Sound on or off">♪</button><button class="round" id="help" aria-label="How it works">?</button></div>
+    <div class="hudB"><button class="round" id="mute" aria-label="Sound on or off">♪</button><button class="round" id="help" aria-label="How it works">?</button></div>
   </header>
   <div class="mach"><span class="bot" id="eye" role="img" aria-label="Wick"><svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke-width="1.5" stroke-linecap="round"><path class="st" d="M16 7V3.500"/><circle class="tip" cx="16" cy="3" r="1.500"/><rect class="st" x="5.750" y="7.750" width="20.500" height="18.500" rx="3.500"/><path class="st" d="M3 14.500v5M29 14.500v5"/><rect class="e" x="10.500" y="13" width="3.500" height="3.500"/><rect class="e" x="18" y="13" width="3.500" height="3.500"/><path class="st m" d="M12 21.500h8"/></svg></span><div class="bubble"><p class="mind" id="mind" aria-live="polite"></p></div></div>
   <div class="prog">

@@ -1,5 +1,9 @@
 # Dark Post
 
+## Abandon, easier to find, 15 Dec 2026
+
+- **The abandon button is now a red "✕ Abandon" pill** beside the round label instead of a small ✕ among the round icons. On narrow screens with a big bank it drops to its own line.
+
 ## Abandon a practice game, 15 Dec 2026
 
 - **An ✕ button on the practice board** asks "Abandon this game?" (Keep playing / Abandon). Abandoning shows the word, then Home or New game. It is hidden in the real run. The GM's console marks the game "abandoned".
